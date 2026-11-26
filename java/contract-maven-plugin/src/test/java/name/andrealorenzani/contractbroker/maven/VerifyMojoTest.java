@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+package name.andrealorenzani.contractbroker.maven;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class VerifyMojoTest {
+  private static final String POST =
+      "POST /services/billing/versions/1.0.0-SNAPSHOT/verifications";
+  private static final String CONSUMERS = "GET /services/billing/consumers?environment=test";
+  private static final String PAYMENTS =
+      "GET /services/billing/versions/1.0.0-SNAPSHOT/external/payments/swagger";
+
+  @TempDir static Path directory;
+  private static Path classes;
+
+  private FakeBroker broker;
+  private MavenFixture maven;
+
+  @BeforeAll
+  static void compile() throws Exception {
+    classes = MavenFixture.billing().compile(directory);
+  }
+
+  private static String definition(String consumer, String path, String field) {
+    return """
+        {"service":"%s","version":"7","source":"deployed","definition":{
+         "schemaVersion":1,"service":"%s","version":"7","calls":[
+          {"id":"a","library":"restclient","provider":"billing","providerSource":"annotation",
+           "method":"GET","path":"%s","response":{"type":"object",
+           "properties":{"%s":{"type":"integer"}}}},
+          {"id":"b","method":"GET","path":"/other","provider":"someone-else"}]}}
+        """
+        .formatted(consumer, consumer, path, field);
+  }
+
+  private static String resolved(String service, String openApi) {
+    return "{\"service\":\"" + service + "\",\"version\":\"3\",\"source\":\"latest\","
+        + "\"definition\":" + openApi + "}";
+  }
+
+  private static final String ORDERS =
+      """
+      {"openapi":"3.0.3","paths":{"/orders/{orderId}":{"get":{
+        "parameters":[{"name":"orderId","in":"path","required":true,
+                       "schema":{"type":"integer","format":"int64"}}],
+        "responses":{"200":{"content":{"application/json":{"schema":{"type":"object",
+          "properties":{"id":{"type":"integer","format":"int64"},
+                        "state":{"type":"string"}}}}}}}}}}}
+      """;
+
+  private static final String MAIL =
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/queue\":{\"delete\":{\"responses\":{}}}}}";
+
+  private static final String PAY =
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/charges\":{\"post\":{\"responses\":"
+          + "{\"200\":{\"content\":{\"text/plain\":{\"schema\":{\"type\":\"string\"}}}}}}}}}";
+
+  @BeforeEach
+  void start() throws Exception {
+    broker = new FakeBroker();
+    maven = new MavenFixture(directory, classes);
+    broker.answer(
+        CONSUMERS,
+        200,
+        "{\"consumers\":[" + definition("shop", "/invoices/{n}", "id") + ","
+            + definition("audit", "/invoices/{n}", "removed") + "]}");
+    broker.answer(
+        "GET /services/orders/endpoints/resolve?environment=test", 200,
+        resolved("orders", ORDERS));
+    broker.answer(
+        "GET /services/mail/endpoints/resolve?environment=test", 200, resolved("mail", MAIL));
+    broker.answer(PAYMENTS, 200, PAY);
+    broker.answer(POST, 201, "{\"id\":1}");
+  }
+
+  @AfterEach
+  void stop() {
+    broker.close();
+  }
+
+  private VerifyMojo goal() {
+    return maven.goal(new VerifyMojo(), broker.url());
+  }
+
+  private JsonNode posted() {
+    return broker.requests.stream()
+        .filter(r -> r.method().equals("POST"))
+        .findFirst()
+        .orElseThrow()
+        .json();
+  }
+
+  private static List<String> findings(JsonNode run) {
+    List<String> lines = new ArrayList<>();
+    run.path("findings")
+        .forEach(
+            f ->
+                lines.add(
+                    f.path("status").asText() + " " + f.path("check").asText() + " "
+                        + f.path("consumer").asText() + " " + f.path("provider").asText() + " "
+                        + f.path("counterpartVersion").asText()));
+    return lines;
+  }
+
+  // covers: REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-024, REQ-026, REQ-027, REQ-028
+  @Test
+  void bothDirectionsAreCheckedReportedAndFailTheBuild() {
+    MojoFailureException failure =
+        assertThrows(MojoFailureException.class, () -> goal().execute());
+    assertTrue(failure.getMessage().contains("4 problem(s)"), maven.log.text());
+    JsonNode run = posted();
+    assertEquals("test", run.path("environment").asText());
+    assertEquals("fail", run.path("outcome").asText());
+    List<String> lines = findings(run);
+    for (String expected :
+        List.of(
+            // Consumers of this build, at the version the broker chose.
+            "pass broken_contract shop billing 7 (deployed)",
+            "fail broken_contract audit billing 7 (deployed)",
+            // Calls of this build: provider definition, external file, unknown provider.
+            "pass broken_contract billing orders 3 (latest)",
+            "pass broken_contract billing mail 3 (latest)",
+            "pass broken_contract billing payments external file",
+            "fail undeclared_provider billing ghost null",
+            "fail unannotated_call billing null null",
+            "fail unresolved_call billing null null")) {
+      assertTrue(lines.contains(expected), expected + " in " + lines);
+    }
+    assertEquals(8, lines.size(), lines.toString());
+    assertTrue(
+        maven.log.text().contains("response.removed is read but the provider no longer has it"));
+    assertEquals(
+        "Bearer cbt_env",
+        broker.requests.get(broker.requests.size() - 1).authorization());
+    assertTrue(
+        broker.requests.stream()
+            .filter(r -> r.method().equals("GET"))
+            .allMatch(r -> r.authorization() == null));
+    assertFalse(maven.log.text().contains("cbt_env"));
+  }
+
+  // covers: REQ-024
+  @Test
+  void eachModeLowersItsOwnCheck() throws Exception {
+    VerifyMojo goal = goal();
+    goal.brokenContract = "warn";
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "warn";
+    goal.undeclaredProvider = "ignore";
+    goal.execute();
+    JsonNode run = posted();
+    assertEquals("warn", run.path("outcome").asText());
+    List<String> lines = findings(run);
+    assertTrue(lines.stream().noneMatch(l -> l.contains("unannotated")), lines.toString());
+    assertTrue(lines.stream().noneMatch(l -> l.contains("undeclared")), lines.toString());
+    assertTrue(lines.stream().anyMatch(l -> l.startsWith("warn unresolved_call")));
+    assertTrue(lines.stream().anyMatch(l -> l.startsWith("warn broken_contract audit")));
+  }
+
+  // covers: REQ-018, REQ-019
+  @Test
+  void anExternalProviderWithoutAFileIsNotValidatedAndThePomCanDeclareOne() throws Exception {
+    broker.answer(PAYMENTS, 404, "{}");
+    broker.answer(CONSUMERS, 200, "{\"consumers\":[{\"service\":\"odd\",\"definition\":5}]}");
+    VerifyMojo goal = goal();
+    goal.externalProviders = List.of("ghost");
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "ignore";
+    goal.brokenContract = "warn";
+    goal.execute();
+    List<String> lines = findings(posted());
+    assertTrue(lines.stream().noneMatch(l -> l.contains("ghost")), lines.toString());
+    assertTrue(lines.stream().noneMatch(l -> l.contains("payments")), lines.toString());
+    assertTrue(lines.stream().anyMatch(l -> l.startsWith("warn broken_contract odd")));
+    assertTrue(maven.log.text().contains("payments are not validated"), maven.log.text());
+    assertFalse(
+        broker.lines().contains("GET /services/ghost/endpoints/resolve?environment=test"));
+  }
+
+  private static String swagger(String path) {
+    return """
+        swagger: "2.0"
+        info: {title: pay, version: "1"}
+        paths:
+          %s:
+            post:
+              produces: [text/plain]
+              responses:
+                200: {description: ok, schema: {type: string}}
+        """
+        .formatted(path);
+  }
+
+  /** A goal where only the contract checks can fail the build. */
+  private VerifyMojo withPaymentsFile(String file) {
+    VerifyMojo goal = goal();
+    goal.externalSwaggers = Map.of("payments", file);
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "ignore";
+    goal.undeclaredProvider = "ignore";
+    return goal;
+  }
+
+  // covers: REQ-009, REQ-019
+  @Test
+  void theFileOfThePomValidatesTheCallsOfANeverPublishedBuild() throws Exception {
+    Files.writeString(directory.resolve("pay.yaml"), swagger("/charges"));
+    // The broker knows nothing of this version yet: no file, no consumers.
+    broker.answer(PAYMENTS, 404, "{}");
+    broker.answer(CONSUMERS, 200, "{\"consumers\":[]}");
+    withPaymentsFile("pay.yaml").execute();
+    assertTrue(
+        findings(posted()).contains("pass broken_contract billing payments POM file"),
+        maven.log.text());
+    assertTrue(maven.log.text().contains("pay.yaml: Swagger 2.0 was converted"));
+    assertFalse(broker.lines().contains(PAYMENTS));
+  }
+
+  // covers: REQ-009, REQ-019
+  @Test
+  void theFileOfThePomWinsOverTheOneOfTheBroker() throws Exception {
+    // The broker's file would accept the call; the file of this build no longer has the path.
+    Files.writeString(directory.resolve("moved.yaml"), swagger("/payments"));
+    broker.answer(CONSUMERS, 200, "{\"consumers\":[]}");
+    VerifyMojo goal = withPaymentsFile("moved.yaml");
+    assertThrows(MojoFailureException.class, goal::execute);
+    assertTrue(
+        findings(posted()).contains("fail broken_contract billing payments POM file"),
+        maven.log.text());
+    assertTrue(maven.log.text().contains("no path /charges"), maven.log.text());
+    assertFalse(broker.lines().contains(PAYMENTS));
+  }
+
+  // covers: REQ-019, REQ-024
+  @Test
+  void aFileOfThePomThatCannotBeUsedFollowsTheContractMode() throws Exception {
+    Files.writeString(directory.resolve("bad.yaml"), "nothing: here\n");
+    broker.answer(CONSUMERS, 200, "{\"consumers\":[]}");
+    Map<String, String> reasons =
+        Map.of(
+            "bad.yaml", "bad.yaml is not usable: unknown format",
+            "absent.yaml", "cannot read absent.yaml (NoSuchFileException)",
+            " ", "no file path is written");
+    for (var file : reasons.entrySet()) {
+      broker.requests.clear();
+      VerifyMojo goal = withPaymentsFile(file.getKey());
+      assertThrows(MojoFailureException.class, goal::execute);
+      assertTrue(maven.log.text().contains(file.getValue()), maven.log.text());
+      assertTrue(
+          findings(posted()).contains("fail broken_contract billing payments POM file"));
+      // The stored file never replaces the declared one, and no local path leaves the machine.
+      assertFalse(broker.lines().contains(PAYMENTS));
+      assertFalse(posted().toString().contains(directory.toString()));
+      broker.requests.clear();
+      goal.brokenContract = "warn";
+      goal.execute();
+      assertTrue(
+          findings(posted()).contains("warn broken_contract billing payments POM file"));
+      broker.requests.clear();
+      goal.brokenContract = "ignore";
+      goal.execute();
+      assertTrue(findings(posted()).stream().noneMatch(l -> l.contains("payments")));
+    }
+  }
+
+  // covers: REQ-019, REQ-023
+  @Test
+  void theFileOfThePomIsCheckedWhenTheBrokerCannotBeReached() throws Exception {
+    Files.writeString(directory.resolve("gone.yaml"), swagger("/payments"));
+    broker.answer(CONSUMERS, 503, "");
+    VerifyMojo goal = withPaymentsFile("gone.yaml");
+    goal.unreachableBroker = "ignore";
+    assertThrows(MojoFailureException.class, goal::execute);
+    assertTrue(maven.log.text().contains("no path /charges"), maven.log.text());
+  }
+
+  // covers: REQ-023, REQ-024
+  @Test
+  void anUnreachableBrokerFailsUnlessTheModeSaysOtherwise() throws Exception {
+    broker.answer(CONSUMERS, 503, "");
+    MojoFailureException failure =
+        assertThrows(
+            MojoFailureException.class,
+            () -> {
+              VerifyMojo goal = goal();
+              goal.unannotatedCall = "ignore";
+              goal.unresolvedCall = "ignore";
+              goal.execute();
+            });
+    assertTrue(failure.getMessage().contains("1 problem"), maven.log.text());
+    assertTrue(maven.log.text().contains("unreachable_broker"));
+    assertFalse(broker.lines().contains(POST));
+    for (String mode : List.of("warn", "ignore")) {
+      VerifyMojo goal = goal();
+      goal.unannotatedCall = "ignore";
+      goal.unresolvedCall = "ignore";
+      goal.unreachableBroker = mode;
+      goal.execute();
+    }
+  }
+
+  // covers: REQ-023, REQ-026
+  @Test
+  void resultsThatCannotBeSentAreTold() throws Exception {
+    broker.answer(POST, 503, "");
+    VerifyMojo goal = goal();
+    goal.brokenContract = "ignore";
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "ignore";
+    goal.undeclaredProvider = "ignore";
+    assertThrows(MojoFailureException.class, goal::execute);
+    goal.unreachableBroker = "warn";
+    goal.execute();
+    broker.answer(POST, 403, "{\"message\":\"not yours\"}");
+    MojoExecutionException refused =
+        assertThrows(MojoExecutionException.class, goal::execute);
+    assertTrue(refused.getMessage().contains("403"), refused.getMessage());
+    // Without a token the checks run and the results stay local.
+    broker.requests.clear();
+    goal.environmentVariables = name -> null;
+    goal.execute();
+    assertFalse(broker.lines().contains(POST));
+    assertTrue(maven.log.text().contains("not sent"), maven.log.text());
+  }
+
+  // covers: REQ-015, REQ-021
+  @Test
+  void anEnvironmentIsRequired() {
+    VerifyMojo goal = goal();
+    goal.environment = " ";
+    assertThrows(MojoFailureException.class, goal::execute);
+    assertEquals(List.of(), broker.requests);
+  }
+}

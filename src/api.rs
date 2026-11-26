@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! REST routes under `/api/v1`: reads are open, writes check the token and its scope before the
+//! body is read.
+
+use std::{sync::Arc, time::Duration, time::Instant};
+
+use axum::{
+    Json, Router,
+    body::{Body, to_bytes},
+    extract::{Path, Query, Request, State},
+    http::{HeaderMap, StatusCode},
+    middleware::{self, Next},
+    response::Response,
+    routing::{get, post, put},
+};
+use http_body_util::LengthLimitError;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tower_http::timeout::TimeoutLayer;
+
+use crate::{
+    auth, definitions,
+    error::ApiError,
+    model::{Environment, ProviderName, ServiceName, Version},
+    resolve,
+    store::{DocumentKind, NewRun, Publication, Store},
+    web,
+};
+
+/// Runs returned by the verification listing.
+pub const RUN_LIMIT: i64 = 50;
+
+/// State shared by the handlers.
+#[derive(Debug)]
+pub struct AppState<S> {
+    /// Storage.
+    pub store: Arc<S>,
+    /// Largest accepted request body, in bytes.
+    pub body_limit: usize,
+}
+
+impl<S> Clone for AppState<S> {
+    fn clone(&self) -> Self {
+        Self {
+            store: Arc::clone(&self.store),
+            body_limit: self.body_limit,
+        }
+    }
+}
+
+type ApiResult<T> = Result<T, ApiError>;
+
+/// The whole HTTP service: REST API and web pages.
+pub fn router<S: Store>(state: AppState<S>, request_timeout: Duration) -> Router {
+    let api = Router::new()
+        .route("/services", get(services::<S>))
+        .route("/services/{service}/versions", get(versions::<S>))
+        .route(
+            "/services/{service}/versions/{version}/endpoints",
+            get(get_endpoints::<S>).put(put_endpoints::<S>),
+        )
+        .route(
+            "/services/{service}/versions/{version}/clients",
+            get(get_clients::<S>).put(put_clients::<S>),
+        )
+        .route(
+            "/services/{service}/versions/{version}/external/{provider}/swagger",
+            put(put_external::<S>).get(get_external::<S>),
+        )
+        .route(
+            "/services/{service}/versions/{version}/verifications",
+            post(post_verification::<S>),
+        )
+        .route(
+            "/services/{service}/environments/{environment}/deployment",
+            put(put_deployment::<S>),
+        )
+        .route("/services/{service}/deployments", get(deployments::<S>))
+        .route("/services/{service}/verifications", get(verifications::<S>))
+        .route("/services/{service}/consumers", get(consumers::<S>))
+        .route(
+            "/services/{service}/endpoints/resolve",
+            get(resolve_endpoints::<S>),
+        )
+        .fallback(unknown_route);
+    Router::new()
+        .nest("/api/v1", api)
+        .merge(web::routes::<S>())
+        .with_state(state)
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            request_timeout,
+        ))
+        .layer(middleware::from_fn(log_request))
+}
+
+/// Logs method, path, status and duration; never a header or a body.
+async fn log_request(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let start = Instant::now();
+    let response = next.run(request).await;
+    let status = response.status().as_u16();
+    let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    if matches!(status, 401 | 403 | 413 | 422) && method != axum::http::Method::GET {
+        tracing::warn!(%method, path, status, elapsed_ms, "write refused");
+    } else {
+        tracing::info!(%method, path, status, elapsed_ms, "request");
+    }
+    response
+}
+
+async fn unknown_route() -> ApiError {
+    ApiError::NotFound("unknown API route".into())
+}
+
+/// Reads a body within the limit and parses it.
+async fn read_json(body: Body, limit: usize) -> ApiResult<Value> {
+    let bytes = to_bytes(body, limit).await.map_err(|error| {
+        if error.into_inner().is::<LengthLimitError>() {
+            ApiError::TooLarge
+        } else {
+            ApiError::BadBody
+        }
+    })?;
+    Ok(definitions::parse(&bytes)?)
+}
+
+/// A service that the broker knows, else 404.
+async fn known_service<S: Store>(state: &AppState<S>, name: &str) -> ApiResult<ServiceName> {
+    let service = ServiceName::new(name)?;
+    if state.store.service_exists(&service).await? {
+        Ok(service)
+    } else {
+        Err(ApiError::NotFound(format!("unknown service {service}")))
+    }
+}
+
+#[derive(Deserialize)]
+struct EnvironmentQuery {
+    environment: Option<String>,
+}
+
+impl EnvironmentQuery {
+    fn required(self) -> ApiResult<Environment> {
+        let name = self.environment.ok_or_else(|| {
+            ApiError::Invalid("the query parameter 'environment' is required".into())
+        })?;
+        Ok(Environment::new(name)?)
+    }
+}
+
+async fn publish<S: Store>(
+    state: AppState<S>,
+    headers: HeaderMap,
+    (service, version): (String, String),
+    publication: Result<Publication, ApiError>,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let writer = auth::authorize(state.store.as_ref(), &headers, &service).await?;
+    let version = Version::new(version)?;
+    let publication = publication?;
+    let document = read_json(body, state.body_limit).await?;
+    match &publication {
+        Publication::Endpoints | Publication::External(_) => {
+            definitions::check_openapi(&document)?;
+        }
+        Publication::Clients => {
+            definitions::check_clients(&document, &writer.service, &version)?;
+        }
+    }
+    state
+        .store
+        .publish(
+            &writer.service,
+            &version,
+            &publication,
+            &document,
+            writer.token_id,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_endpoints<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(path): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    publish(state, headers, path, Ok(Publication::Endpoints), body).await
+}
+
+async fn put_clients<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(path): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    publish(state, headers, path, Ok(Publication::Clients), body).await
+}
+
+async fn put_external<S: Store>(
+    State(state): State<AppState<S>>,
+    Path((service, version, provider)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let publication = ProviderName::new(provider)
+        .map(Publication::External)
+        .map_err(ApiError::from);
+    publish(state, headers, (service, version), publication, body).await
+}
+
+#[derive(Deserialize)]
+struct DeploymentBody {
+    version: Version,
+}
+
+async fn put_deployment<S: Store>(
+    State(state): State<AppState<S>>,
+    Path((service, environment)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let writer = auth::authorize(state.store.as_ref(), &headers, &service).await?;
+    let environment = Environment::new(environment)?;
+    let body: DeploymentBody = serde_json::from_value(read_json(body, state.body_limit).await?)
+        .map_err(|error| ApiError::Invalid(format!("invalid deployment: {error}")))?;
+    state
+        .store
+        .deploy(
+            &writer.service,
+            &environment,
+            &body.version,
+            writer.token_id,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn post_verification<S: Store>(
+    State(state): State<AppState<S>>,
+    Path((service, version)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let writer = auth::authorize(state.store.as_ref(), &headers, &service).await?;
+    let version = Version::new(version)?;
+    let run: NewRun = serde_json::from_value(read_json(body, state.body_limit).await?)
+        .map_err(|error| ApiError::Invalid(format!("invalid verification run: {error}")))?;
+    let id = state
+        .store
+        .add_run(&writer.service, &version, &run, writer.token_id)
+        .await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+async fn services<S: Store>(State(state): State<AppState<S>>) -> ApiResult<Json<Value>> {
+    let services = state.store.services().await?;
+    Ok(Json(json!({ "services": services })))
+}
+
+async fn versions<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let service = known_service(&state, &service).await?;
+    let versions = state.store.versions(&service).await?;
+    Ok(Json(json!({ "versions": versions })))
+}
+
+async fn definition<S: Store>(
+    state: AppState<S>,
+    (service, version): (String, String),
+    kind: DocumentKind,
+) -> ApiResult<Json<Value>> {
+    let service = ServiceName::new(service)?;
+    let version = Version::new(version)?;
+    state
+        .store
+        .document(&service, version.as_str(), kind)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound(format!("no such definition for {service} {version}")))
+}
+
+async fn get_endpoints<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(path): Path<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    definition(state, path, DocumentKind::Endpoints).await
+}
+
+async fn get_clients<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(path): Path<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    definition(state, path, DocumentKind::Clients).await
+}
+
+async fn get_external<S: Store>(
+    State(state): State<AppState<S>>,
+    Path((service, version, provider)): Path<(String, String, String)>,
+) -> ApiResult<Json<Value>> {
+    let service = ServiceName::new(service)?;
+    let version = Version::new(version)?;
+    let provider = ProviderName::new(provider)?;
+    state
+        .store
+        .external(&service, &version, &provider)
+        .await?
+        .map(Json)
+        .ok_or_else(|| {
+            ApiError::NotFound(format!(
+                "no file attached for {provider} to {service} {version}"
+            ))
+        })
+}
+
+async fn deployments<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let service = known_service(&state, &service).await?;
+    let deployments = state.store.deployments(&service).await?;
+    Ok(Json(json!({ "deployments": deployments })))
+}
+
+async fn verifications<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let service = known_service(&state, &service).await?;
+    let runs = state.store.runs(&service, RUN_LIMIT).await?;
+    Ok(Json(json!({ "verifications": runs })))
+}
+
+/// A service nobody calls yet, even an unpublished one, has an empty list.
+async fn consumers<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+    Query(query): Query<EnvironmentQuery>,
+) -> ApiResult<Json<Value>> {
+    let service = ServiceName::new(service)?;
+    let environment = query.required()?;
+    let consumers = resolve::consumers(state.store.as_ref(), &service, &environment).await?;
+    Ok(Json(
+        json!({ "environment": environment, "consumers": consumers }),
+    ))
+}
+
+async fn resolve_endpoints<S: Store>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+    Query(query): Query<EnvironmentQuery>,
+) -> ApiResult<Json<resolve::Resolved>> {
+    let service = ServiceName::new(service)?;
+    let environment = query.required()?;
+    Ok(Json(
+        resolve::endpoints(state.store.as_ref(), &service, &environment).await?,
+    ))
+}

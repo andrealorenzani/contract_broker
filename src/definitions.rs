@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! Structural checks of uploaded documents. The plugin validates OpenAPI files in full; the
+//! broker only refuses what it cannot serve back or use.
+
+use serde_json::Value;
+
+use crate::model::{ServiceName, Version};
+
+/// Why a document is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct DocumentError(pub String);
+
+fn refuse<T>(reason: impl Into<String>) -> Result<T, DocumentError> {
+    Err(DocumentError(reason.into()))
+}
+
+/// Parses a JSON body. Nesting depth is limited by the parser, and the NUL character, which
+/// PostgreSQL cannot store, is refused.
+pub fn parse(body: &[u8]) -> Result<Value, DocumentError> {
+    let value: Value = serde_json::from_slice(body)
+        .map_err(|error| DocumentError(format!("invalid JSON: {error}")))?;
+    if has_nul(&value) {
+        return refuse("the character U+0000 is not accepted");
+    }
+    Ok(value)
+}
+
+fn has_nul(value: &Value) -> bool {
+    match value {
+        Value::String(text) => text.contains('\0'),
+        Value::Array(items) => items.iter().any(has_nul),
+        Value::Object(fields) => fields
+            .iter()
+            .any(|(key, value)| key.contains('\0') || has_nul(value)),
+        _ => false,
+    }
+}
+
+/// An OpenAPI 3.x document: endpoint definitions and external API files.
+pub fn check_openapi(document: &Value) -> Result<(), DocumentError> {
+    let Some(object) = document.as_object() else {
+        return refuse("an OpenAPI document must be a JSON object");
+    };
+    if object.contains_key("swagger") {
+        return refuse(
+            "Swagger 2.0 is not accepted by the broker: the Maven plugin converts it to \
+             OpenAPI 3.x before the upload (declare the file in externalSwaggers)",
+        );
+    }
+    if !object
+        .get("openapi")
+        .and_then(Value::as_str)
+        .is_some_and(|version| version.starts_with("3."))
+    {
+        return refuse("the field 'openapi' must name a 3.x version");
+    }
+    if object.get("paths").is_some_and(|paths| !paths.is_object()) {
+        return refuse("the field 'paths' must be an object");
+    }
+    Ok(())
+}
+
+/// A client definition (`schemaVersion` 1) for the service and version of the request path.
+pub fn check_clients(
+    document: &Value,
+    service: &ServiceName,
+    version: &Version,
+) -> Result<(), DocumentError> {
+    if document.get("schemaVersion").and_then(Value::as_u64) != Some(1) {
+        return refuse("a client definition must have schemaVersion 1");
+    }
+    for (field, expected) in [("service", service.as_str()), ("version", version.as_str())] {
+        if document.get(field).and_then(Value::as_str) != Some(expected) {
+            return refuse(format!(
+                "the field '{field}' must be '{expected}', as in the URL"
+            ));
+        }
+    }
+    let Some(calls) = document.get("calls").and_then(Value::as_array) else {
+        return refuse("the field 'calls' must be an array");
+    };
+    for (index, call) in calls.iter().enumerate() {
+        for field in ["id", "method", "path"] {
+            if !call.get(field).is_some_and(Value::is_string) {
+                return refuse(format!("calls[{index}].{field} must be a string"));
+            }
+        }
+        if !matches!(
+            call.get("provider"),
+            None | Some(Value::Null | Value::String(_))
+        ) {
+            return refuse(format!("calls[{index}].provider must be a string or null"));
+        }
+    }
+    if document
+        .get("unresolved")
+        .is_some_and(|unresolved| !unresolved.is_array())
+    {
+        return refuse("the field 'unresolved' must be an array");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn names() -> (ServiceName, Version) {
+        (
+            ServiceName::new("billing").unwrap(),
+            Version::new("1.0.0-SNAPSHOT").unwrap(),
+        )
+    }
+
+    #[test]
+    fn parse_refuses_bad_json_nul_and_deep_nesting() {
+        assert!(parse(b"{\"a\":[1,true,null,\"x\"]}").is_ok());
+        assert!(parse(b"{").is_err());
+        assert!(parse(br#"{"a":["\u0000"]}"#).is_err());
+        assert!(parse(br#"{"\u0000":1}"#).is_err());
+        let deep = "[".repeat(100_000);
+        assert!(parse(deep.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn openapi_must_be_a_3_x_object() {
+        // covers: REQ-001
+        for version in ["3.0.3", "3.1.0"] {
+            assert!(check_openapi(&json!({"openapi": version, "paths": {}})).is_ok());
+        }
+        for bad in [
+            json!([]),
+            json!({}),
+            json!({"openapi": 3}),
+            json!({"openapi": "2.0"}),
+            json!({"openapi": "3.0.3", "paths": []}),
+        ] {
+            assert!(check_openapi(&bad).is_err(), "{bad}");
+        }
+        let swagger = check_openapi(&json!({"swagger": "2.0"})).unwrap_err();
+        assert!(swagger.0.contains("plugin converts"), "{swagger}");
+    }
+
+    #[test]
+    fn client_definition_matches_the_path() {
+        // covers: REQ-002
+        let (service, version) = names();
+        let good = json!({
+            "schemaVersion": 1, "service": "billing", "version": "1.0.0-SNAPSHOT",
+            "calls": [{"id": "c1", "method": "GET", "path": "/orders", "provider": null}],
+            "unresolved": []
+        });
+        assert_eq!(check_clients(&good, &service, &version), Ok(()));
+        for (pointer, value) in [
+            ("/schemaVersion", json!(2)),
+            ("/service", json!("other")),
+            ("/version", json!("2")),
+            ("/calls", json!({})),
+            ("/calls/0/id", json!(1)),
+            ("/calls/0/method", json!(null)),
+            ("/calls/0/path", json!([])),
+            ("/calls/0/provider", json!(5)),
+            ("/unresolved", json!("x")),
+        ] {
+            let mut bad = good.clone();
+            *bad.pointer_mut(pointer).unwrap() = value;
+            assert!(
+                check_clients(&bad, &service, &version).is_err(),
+                "{pointer}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_the_definition_written_by_the_plugin() {
+        // The same file is the expected output of a test of the Maven plugin.
+        let document = parse(include_bytes!(
+            "../java/contract-core/src/test/resources/client-definition.json"
+        ))
+        .unwrap();
+        let service = ServiceName::new("billing").unwrap();
+        let version = Version::new("1.0.0-SNAPSHOT").unwrap();
+        assert_eq!(check_clients(&document, &service, &version), Ok(()));
+    }
+}

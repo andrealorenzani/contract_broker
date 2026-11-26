@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+package name.andrealorenzani.contractbroker.maven;
+
+import name.andrealorenzani.contractbroker.client.BrokerAddress;
+import name.andrealorenzani.contractbroker.core.check.Check;
+import name.andrealorenzani.contractbroker.core.check.CheckMode;
+import java.io.File;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.function.UnaryOperator;
+import org.apache.maven.artifact.Artifact;
+import org.apache.maven.artifact.DependencyResolutionRequiredException;
+import org.apache.maven.execution.MavenSession;
+import org.apache.maven.model.Model;
+import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.MavenProject;
+import org.codehaus.plexus.util.xml.Xpp3Dom;
+
+/** The configuration shared by the goals, and the checks made before any work. */
+abstract class AbstractContractMojo extends AbstractMojo {
+  static final String TOKEN_PROPERTY = "contractbroker.token";
+  static final String TOKEN_VARIABLE = "CONTRACTBROKER_TOKEN";
+
+  @Parameter(defaultValue = "${project}", readonly = true, required = true)
+  MavenProject project;
+
+  @Parameter(defaultValue = "${session}", readonly = true, required = true)
+  MavenSession session;
+
+  /** The URL of the broker. */
+  @Parameter(property = "contractbroker.url")
+  String brokerUrl;
+
+  /** The name of this service in the broker. */
+  @Parameter(property = "contractbroker.serviceName", defaultValue = "${project.artifactId}")
+  String serviceName;
+
+  /** The environment the build is checked against. */
+  @Parameter(property = "contractbroker.environment")
+  String environment;
+
+  /** Mode of a broken contract: fail, warn or ignore. */
+  @Parameter(property = "contractbroker.brokenContract", defaultValue = "fail")
+  String brokenContract;
+
+  /** Mode of a call without provider name: fail, warn or ignore. */
+  @Parameter(property = "contractbroker.unannotatedCall", defaultValue = "fail")
+  String unannotatedCall;
+
+  /** Mode of a call that cannot be read: fail, warn or ignore. */
+  @Parameter(property = "contractbroker.unresolvedCall", defaultValue = "fail")
+  String unresolvedCall;
+
+  /** Mode of a provider unknown to the broker: fail, warn or ignore. */
+  @Parameter(property = "contractbroker.undeclaredProvider", defaultValue = "fail")
+  String undeclaredProvider;
+
+  /** Mode of a broker that cannot be reached: fail, warn or ignore. */
+  @Parameter(property = "contractbroker.unreachableBroker", defaultValue = "fail")
+  String unreachableBroker;
+
+  /** The only branch whose builds are published. */
+  @Parameter(property = "contractbroker.publishBranch", defaultValue = "main")
+  String publishBranch;
+
+  /** Switches publication off. */
+  @Parameter(property = "contractbroker.publish", defaultValue = "true")
+  boolean publish;
+
+  /** The current branch, when it cannot be read from .git/HEAD. */
+  @Parameter(property = "contractbroker.branch")
+  String currentBranch;
+
+  /** Accepts plain HTTP to a broker on another machine, which exposes the token. */
+  @Parameter(property = "contractbroker.allowInsecureHttp", defaultValue = "false")
+  boolean allowInsecureHttp;
+
+  /** Providers outside the organisation. */
+  @Parameter List<String> externalProviders;
+
+  /** API files of external providers: provider name to file path. */
+  @Parameter Map<String, String> externalSwaggers;
+
+  /** Longest wait for the broker, in seconds. */
+  @Parameter(property = "contractbroker.timeoutSeconds", defaultValue = "30")
+  int timeoutSeconds;
+
+  /** Skips the goal. */
+  @Parameter(property = "contractbroker.skip", defaultValue = "false")
+  boolean skip;
+
+  /** Replaced by tests. */
+  UnaryOperator<String> environmentVariables = System::getenv;
+
+  /** The work of the goal. */
+  abstract void run(Settings settings, Build build)
+      throws MojoExecutionException, MojoFailureException;
+
+  @Override
+  public void execute() throws MojoExecutionException, MojoFailureException {
+    if (skip) {
+      getLog().info("Skipped.");
+      return;
+    }
+    if ("pom".equals(project.getPackaging())) {
+      getLog().info("Skipped: a project of packaging pom has no code.");
+      return;
+    }
+    requireSpringBoot3();
+    run(settings(), build());
+  }
+
+  private void requireSpringBoot3() throws MojoFailureException {
+    String version =
+        project.getArtifacts().stream()
+            .filter(
+                a ->
+                    "org.springframework.boot".equals(a.getGroupId())
+                        && "spring-boot".equals(a.getArtifactId()))
+            .map(Artifact::getVersion)
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    new MojoFailureException(
+                        "This is not a Spring Boot project: only Spring Boot 3.x or later is "
+                            + "supported."));
+    int major;
+    try {
+      major = Integer.parseInt(version.split("[.-]", 2)[0]);
+    } catch (NumberFormatException e) {
+      major = 0;
+    }
+    if (major < 3) {
+      throw new MojoFailureException(
+          "Spring Boot " + version + " is not supported: only Spring Boot 3.x or later is.");
+    }
+  }
+
+  private Settings settings() throws MojoFailureException {
+    Map<Check, CheckMode> modes = new EnumMap<>(Check.class);
+    try {
+      modes.put(Check.BROKEN_CONTRACT, CheckMode.parse(brokenContract));
+      modes.put(Check.UNANNOTATED_CALL, CheckMode.parse(unannotatedCall));
+      modes.put(Check.UNRESOLVED_CALL, CheckMode.parse(unresolvedCall));
+      modes.put(Check.UNDECLARED_PROVIDER, CheckMode.parse(undeclaredProvider));
+      modes.put(Check.UNREACHABLE_BROKER, CheckMode.parse(unreachableBroker));
+      return new Settings(
+          BrokerAddress.parse(brokerUrl, allowInsecureHttp),
+          serviceName,
+          environment,
+          modes,
+          publishBranch,
+          publish,
+          currentBranch,
+          token(),
+          externalProviders == null ? new HashSet<>() : new HashSet<>(externalProviders),
+          externalSwaggers == null ? Map.of() : externalSwaggers,
+          Duration.ofSeconds(Math.max(1, timeoutSeconds)));
+    } catch (IllegalArgumentException e) {
+      throw new MojoFailureException(e.getMessage());
+    }
+  }
+
+  /**
+   * The team token, from the property (command line or settings) or the environment variable. A
+   * token written in a POM is refused.
+   */
+  private String token() throws MojoFailureException {
+    for (MavenProject current = project; current != null; current = current.getParent()) {
+      if (writtenIn(current.getOriginalModel())) {
+        throw tokenInPom();
+      }
+    }
+    Xpp3Dom configuration =
+        (Xpp3Dom)
+            java.util.Optional.ofNullable(
+                    project.getPlugin(
+                        "name.andrealorenzani.contractbroker:contract-maven-plugin"))
+                .map(org.apache.maven.model.Plugin::getConfiguration)
+                .orElse(null);
+    if (configuration != null && configuration.getChild("token") != null) {
+      throw tokenInPom();
+    }
+    for (Properties properties :
+        new Properties[] {
+          session.getUserProperties(), session.getSystemProperties(), project.getProperties()
+        }) {
+      String value = properties.getProperty(TOKEN_PROPERTY);
+      if (value != null && !value.isBlank()) {
+        return value;
+      }
+    }
+    String value = environmentVariables.apply(TOKEN_VARIABLE);
+    return value == null || value.isBlank() ? null : value;
+  }
+
+  private static boolean writtenIn(Model model) {
+    return model != null
+        && (model.getProperties().containsKey(TOKEN_PROPERTY)
+            || model.getProfiles().stream()
+                .anyMatch(p -> p.getProperties().containsKey(TOKEN_PROPERTY)));
+  }
+
+  private static MojoFailureException tokenInPom() {
+    return new MojoFailureException(
+        "The team token must not be written in a POM: use the environment variable "
+            + TOKEN_VARIABLE + " or -D" + TOKEN_PROPERTY + ".");
+  }
+
+  private Build build() throws MojoExecutionException {
+    Path output = Path.of(project.getBuild().getOutputDirectory());
+    List<Path> classpath = new ArrayList<>();
+    try {
+      for (String element : project.getCompileClasspathElements()) {
+        Path path = new File(element).toPath();
+        if (!path.equals(output)) {
+          classpath.add(path);
+        }
+      }
+    } catch (DependencyResolutionRequiredException e) {
+      throw new MojoExecutionException("the compile classpath is not resolved", e);
+    }
+    return new Build(project.getVersion(), project.getBasedir().toPath(), output, classpath);
+  }
+}

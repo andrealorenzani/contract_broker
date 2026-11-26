@@ -1,0 +1,51 @@
+{
+  "schemaVersion" : 1,
+  "service" : "billing",
+  "version" : "1.0.0-SNAPSHOT",
+  "calls" : [ {
+    "id" : "com.example.OrderClient#get:12",
+    "library" : "restclient",
+    "provider" : "orders",
+    "providerSource" : "annotation",
+    "method" : "GET",
+    "path" : "/orders/{id}",
+    "pathParams" : [ {
+      "name" : "id",
+      "schema" : {
+        "type" : "integer",
+        "format" : "int64"
+      }
+    } ],
+    "queryParams" : [ {
+      "name" : "expand",
+      "schema" : {
+        "type" : "string"
+      }
+    } ],
+    "headers" : [ ],
+    "requestBody" : null,
+    "response" : {
+      "type" : "object",
+      "properties" : {
+        "total" : {
+          "type" : "number"
+        }
+      }
+    },
+    "location" : {
+      "className" : "com.example.OrderClient",
+      "method" : "get",
+      "line" : 12
+    }
+  } ],
+  "unresolved" : [ {
+    "library" : "resttemplate",
+    "provider" : null,
+    "reason" : "the URL is computed at run time",
+    "location" : {
+      "className" : "com.example.OrderClient",
+      "method" : "any",
+      "line" : 20
+    }
+  } ]
+}

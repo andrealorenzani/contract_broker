@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ service }} - Contract broker{% endblock %}
+{% block content %}
+<h1>{{ service }}</h1>
+
+<h2>Versions</h2>
+<table>
+  <tr><th>Version</th><th>First published</th><th>Endpoints published</th><th>Calls published</th></tr>
+  {% for v in versions %}
+  <tr>
+    <td>{{ v.version }}</td>
+    <td>{{ v.created_at.format("%Y-%m-%d %H:%M:%S UTC") }}</td>
+    <td>{% if let Some(at) = v.endpoints_published_at %}<a href="/api/v1/services/{{ service }}/versions/{{ v.version }}/endpoints">{{ at.format("%Y-%m-%d %H:%M:%S UTC") }}</a>{% else %}-{% endif %}</td>
+    <td>{% if let Some(at) = v.clients_published_at %}<a href="/api/v1/services/{{ service }}/versions/{{ v.version }}/clients">{{ at.format("%Y-%m-%d %H:%M:%S UTC") }}</a>{% else %}-{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h2>Deployments</h2>
+<table>
+  <tr><th>Environment</th><th>Version</th><th>Recorded</th></tr>
+  {% for d in deployments %}
+  <tr><td>{{ d.environment }}</td><td>{{ d.version }}</td><td>{{ d.deployed_at.format("%Y-%m-%d %H:%M:%S UTC") }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Who calls it</h2>
+<table>
+  <tr><th>Consumer</th><th>Version</th><th>Used as</th><th>Call</th></tr>
+  {% for c in callers %}
+  <tr><td><a href="/services/{{ c.consumer }}">{{ c.consumer }}</a></td><td>{{ c.version }}</td><td>{{ c.used }}</td><td><code>{{ c.call }}</code></td></tr>
+  {% endfor %}
+</table>
+
+<h2>What it calls</h2>
+<table>
+  <tr><th>Provider</th><th>Version</th><th>Used as</th><th>Call</th></tr>
+  {% for c in callees %}
+  <tr><td>{{ c.provider }}</td><td>{{ c.version }}</td><td>{{ c.used }}</td><td><code>{{ c.call }}</code></td></tr>
+  {% endfor %}
+</table>
+
+<h2>Verification results</h2>
+{% if runs.is_empty() %}
+<p>No verification result yet.</p>
+{% endif %}
+{% for run in runs %}
+<h3 class="{{ run.outcome.as_str() }}">{{ run.outcome.as_str() }}: version {{ run.version }} in {{ run.environment }}, {{ run.created_at.format("%Y-%m-%d %H:%M:%S UTC") }}</h3>
+<table>
+  <tr><th>Status</th><th>Check</th><th>Consumer</th><th>Provider</th><th>Call</th><th>Counterpart version</th><th>Message</th></tr>
+  {% for f in run.findings %}
+  <tr class="{{ f.status.as_str() }}">
+    <td>{{ f.status.as_str() }}</td>
+    <td>{{ f.check.as_str() }}</td>
+    <td>{{ f.consumer.as_deref().unwrap_or("-") }}</td>
+    <td>{{ f.provider.as_deref().unwrap_or("-") }}</td>
+    <td><code>{{ f.call.as_deref().unwrap_or("-") }}</code></td>
+    <td>{{ f.counterpart_version.as_deref().unwrap_or("-") }}</td>
+    <td>{{ f.message }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endfor %}
+{% endblock %}

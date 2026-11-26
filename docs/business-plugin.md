@@ -1,0 +1,30 @@
+# Business: Maven plugin
+
+The plugin is a Maven plugin in `java/`. It is added to a Spring Boot 3.x project and works in two moments of the build: after the build it publishes the project's contracts; at test time it checks them (see the verification sub-document).
+
+## Scope of analysis
+
+- Only Spring Boot 3.x (or later) projects are analysed. For any other project the plugin stops with a clear message (assumption: stated by the user, no fallback).
+- Analysis is static: the code and its configuration are read; the application is not started.
+
+## Requirements
+
+- REQ-010 (implemented): After the build, the plugin analyses the built project and publishes to the broker, under the project's service name and version, its client definition (outgoing calls) and its endpoint definition (exposed endpoints).
+- REQ-011 (implemented): The endpoint definition is an OpenAPI document generated statically by the plugin from the project's code.
+- REQ-012 (implemented): The plugin finds the outgoing REST calls made with RestTemplate, RestClient, WebClient, OkHttp, OpenFeign clients and Spring `@HttpExchange` interfaces. It follows the clients set up in configuration classes and in application properties or YAML (for example base URLs), so that it knows which endpoints are called and which parameters are passed.
+- REQ-013 (implemented): For each outgoing call the plugin records the target provider, the HTTP method, the path, the path and query parameters, the headers, the request body, and the response fields and types the client deserialises.
+- REQ-014 (implemented): The target provider of a call is named with `@ContractProvider("name")`, placed on a client class, a client method, a Feign or `@HttpExchange` interface, or the `@Bean` that builds the HTTP client. When several apply, the nearest one wins.
+- REQ-015 (implemented): The plugin is configured in the POM: broker URL, service name, environment, the modes of the checks (REQ-024), and the branch and publication switch (REQ-016). The team's write token (REQ-030) is read from the environment variable `CONTRACTBROKER_TOKEN` or from the property `contractbroker.token`, and is never written in the POM. The branch is read from `contractbroker.branch`, or else from `.git/HEAD`. Plain HTTP to a broker that is not on the loopback address is refused unless `contractbroker.allowInsecureHttp=true` is set, because the token would travel unencrypted.
+- REQ-016 (implemented): By default the plugin publishes only from builds of the main branch. The branch and the on/off switch are configurable (decision by the Product Manager; see below).
+- REQ-017 (implemented): For any project that is not Spring Boot 3.x or later, the plugin stops the build with a clear message.
+- REQ-032 (implemented): The plugin publishes the Maven project version as it is, including a `-SNAPSHOT` suffix. Rebuilding the same version replaces the definitions already published for it (REQ-008).
+
+## Decisions
+
+- Publication from the main branch only is the default, so that feature branches do not overwrite what other teams see. It can be changed in the POM.
+- Calls whose target or parameters cannot be read statically are reported as unresolved (verification sub-document), not guessed.
+
+## Out of scope for the plugin in 0.0.1
+
+- Other build tools (Gradle) and other frameworks than Spring Boot 3.x.
+- HTTP libraries beyond the six listed above.

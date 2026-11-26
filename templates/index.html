@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Services</h1>
+{% if services.is_empty() %}
+<p>No service has been published yet.</p>
+{% else %}
+<ul>
+  {% for service in services %}
+  <li><a href="/services/{{ service.name }}">{{ service.name }}</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

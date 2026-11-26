@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! Storage traits and the records they exchange. [`postgres::PgStore`] implements them.
+
+pub mod postgres;
+
+use std::future::Future;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::model::{Environment, ProviderName, ServiceName, TeamName, Version};
+
+/// A failure of the store.
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    /// A referenced team, service or version does not exist.
+    #[error("unknown {0}")]
+    Unknown(&'static str),
+    /// The row to create already exists.
+    #[error("{0} already exists")]
+    Exists(&'static str),
+    /// The database failed.
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+    /// The embedded migrations could not be applied.
+    #[error("database migration failed: {0}")]
+    Migration(#[from] sqlx::migrate::MigrateError),
+}
+
+/// Result of a store operation.
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Which definition of a service version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentKind {
+    /// The OpenAPI document of the exposed endpoints.
+    Endpoints,
+    /// The client definition (outgoing calls).
+    Clients,
+}
+
+/// What a publication writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Publication {
+    /// Endpoint definition.
+    Endpoints,
+    /// Client definition.
+    Clients,
+    /// API definition of an external provider, owned by the consuming service.
+    External(ProviderName),
+}
+
+/// What the store knows about a token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Access {
+    /// Identifier of the token, kept with every write.
+    pub token_id: i64,
+    /// The administrator revoked the token.
+    pub revoked: bool,
+    /// The team of the token may write for the requested service.
+    pub granted: bool,
+}
+
+/// A service in a listing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceInfo {
+    /// Service name.
+    pub name: String,
+    /// First time the broker heard of it.
+    pub created_at: DateTime<Utc>,
+}
+
+/// A version of a service in a listing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionInfo {
+    /// Version.
+    pub version: String,
+    /// First publication.
+    pub created_at: DateTime<Utc>,
+    /// Last publication of the endpoint definition.
+    pub endpoints_published_at: Option<DateTime<Utc>>,
+    /// Last publication of the client definition.
+    pub clients_published_at: Option<DateTime<Utc>>,
+}
+
+/// The version deployed to an environment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Deployment {
+    /// Environment.
+    pub environment: String,
+    /// Deployed version.
+    pub version: String,
+    /// When it was recorded.
+    pub deployed_at: DateTime<Utc>,
+}
+
+/// The client definition of a consumer, at the version chosen for an environment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Consumer {
+    /// Consumer service.
+    pub service: String,
+    /// Chosen version.
+    pub version: String,
+    /// The version is deployed to the environment (otherwise it is the latest published one).
+    pub deployed: bool,
+    /// Its client definition.
+    pub definition: Value,
+}
+
+/// A client definition shown on the web page: the latest version of a service, or a deployed one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActiveClients {
+    /// Service that makes the calls.
+    pub service: String,
+    /// Its version.
+    pub version: String,
+    /// It is the latest published version with a client definition.
+    pub latest: bool,
+    /// Environments it is deployed to.
+    pub environments: Vec<String>,
+    /// The client definition.
+    pub definition: Value,
+}
+
+/// Outcome of a run, and status of a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    /// The check passed.
+    Pass,
+    /// A problem the team chose to only warn about.
+    Warn,
+    /// A problem that fails the build.
+    Fail,
+}
+
+impl Status {
+    /// Wire and database name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pass => "pass",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+        }
+    }
+
+    fn from_db(value: &str) -> Self {
+        match value {
+            "pass" => Self::Pass,
+            "warn" => Self::Warn,
+            // The column only accepts the three names: anything else would be corruption.
+            _ => Self::Fail,
+        }
+    }
+}
+
+/// The checks of a verification run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Check {
+    /// A call or a consumer does not match the definition of its counterpart.
+    BrokenContract,
+    /// A call without a provider name.
+    UnannotatedCall,
+    /// A call that cannot be read statically.
+    UnresolvedCall,
+    /// A provider without a definition that is not declared external.
+    UndeclaredProvider,
+    /// The broker could not be reached.
+    UnreachableBroker,
+}
+
+impl Check {
+    /// Wire and database name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BrokenContract => "broken_contract",
+            Self::UnannotatedCall => "unannotated_call",
+            Self::UnresolvedCall => "unresolved_call",
+            Self::UndeclaredProvider => "undeclared_provider",
+            Self::UnreachableBroker => "unreachable_broker",
+        }
+    }
+}
+
+/// One finding of a verification run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    /// The check that produced it.
+    pub check: Check,
+    /// Its status.
+    pub status: Status,
+    /// Consumer service.
+    #[serde(default)]
+    pub consumer: Option<String>,
+    /// Provider.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// The call, such as `GET /orders/{id}`.
+    #[serde(default)]
+    pub call: Option<String>,
+    /// Version of the counterpart that was used.
+    #[serde(default)]
+    pub counterpart_version: Option<String>,
+    /// Explanation.
+    pub message: String,
+}
+
+/// A verification run to store.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct NewRun {
+    /// Environment that was checked.
+    pub environment: Environment,
+    /// Outcome of the run.
+    pub outcome: Status,
+    /// Findings, passing ones included.
+    pub findings: Vec<Finding>,
+}
+
+/// A stored verification run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Run {
+    /// Identifier.
+    pub id: i64,
+    /// Verified version.
+    pub version: String,
+    /// Environment that was checked.
+    pub environment: String,
+    /// Outcome.
+    pub outcome: Status,
+    /// When the broker received it.
+    pub created_at: DateTime<Utc>,
+    /// Findings.
+    pub findings: Vec<Finding>,
+}
+
+/// A token in the administrator's listing. It never carries the token or its hash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenInfo {
+    /// Identifier used to revoke it.
+    pub id: i64,
+    /// Team.
+    pub team: String,
+    /// Creation time.
+    pub created_at: DateTime<Utc>,
+    /// Revocation time.
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+/// Definitions, deployments and verification results.
+pub trait Store: Send + Sync + 'static {
+    /// Looks a token up by its hash and tells whether its team may write for `service`.
+    fn access(
+        &self,
+        token_hash: &[u8],
+        service: &str,
+    ) -> impl Future<Output = Result<Option<Access>>> + Send;
+
+    /// Stores a document (the last publication wins) and records the publication, in one
+    /// transaction.
+    fn publish(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        publication: &Publication,
+        document: &Value,
+        token_id: i64,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Records the version deployed to an environment; the version must have been published.
+    fn deploy(
+        &self,
+        service: &ServiceName,
+        environment: &Environment,
+        version: &Version,
+        token_id: i64,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// All services, by name.
+    fn services(&self) -> impl Future<Output = Result<Vec<ServiceInfo>>> + Send;
+
+    /// Whether the broker knows the service.
+    fn service_exists(&self, service: &ServiceName) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Versions of a service, latest first.
+    fn versions(
+        &self,
+        service: &ServiceName,
+    ) -> impl Future<Output = Result<Vec<VersionInfo>>> + Send;
+
+    /// A stored definition.
+    fn document(
+        &self,
+        service: &ServiceName,
+        version: &str,
+        kind: DocumentKind,
+    ) -> impl Future<Output = Result<Option<Value>>> + Send;
+
+    /// The definition of an external provider attached to a consumer version.
+    fn external(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        provider: &ProviderName,
+    ) -> impl Future<Output = Result<Option<Value>>> + Send;
+
+    /// Deployments of a service, by environment.
+    fn deployments(
+        &self,
+        service: &ServiceName,
+    ) -> impl Future<Output = Result<Vec<Deployment>>> + Send;
+
+    /// Version of a service deployed to an environment.
+    fn deployed_version(
+        &self,
+        service: &ServiceName,
+        environment: &Environment,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
+
+    /// Latest version (by first publication) that has an endpoint definition.
+    fn latest_endpoints_version(
+        &self,
+        service: &ServiceName,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
+
+    /// For every service, the client definition of its version deployed to the environment, else
+    /// of its latest version, kept when that definition calls `provider`.
+    fn consumers(
+        &self,
+        provider: &ServiceName,
+        environment: &Environment,
+    ) -> impl Future<Output = Result<Vec<Consumer>>> + Send;
+
+    /// Latest and deployed client definitions of one service.
+    fn clients_of(
+        &self,
+        service: &ServiceName,
+    ) -> impl Future<Output = Result<Vec<ActiveClients>>> + Send;
+
+    /// Latest and deployed client definitions, of any service, that call `provider`.
+    fn callers_of(
+        &self,
+        provider: &ServiceName,
+    ) -> impl Future<Output = Result<Vec<ActiveClients>>> + Send;
+
+    /// Stores a verification run and returns its identifier.
+    fn add_run(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        run: &NewRun,
+        token_id: i64,
+    ) -> impl Future<Output = Result<i64>> + Send;
+
+    /// The latest runs of a service, newest first.
+    fn runs(
+        &self,
+        service: &ServiceName,
+        limit: i64,
+    ) -> impl Future<Output = Result<Vec<Run>>> + Send;
+}
+
+/// Teams, grants and tokens, used by the administration commands.
+pub trait AdminStore: Send + Sync {
+    /// Creates a team.
+    fn add_team(&self, team: &TeamName) -> impl Future<Output = Result<()>> + Send;
+
+    /// Lets a team write for a service.
+    fn grant(
+        &self,
+        team: &TeamName,
+        service: &ServiceName,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Removes a grant; false when there was none.
+    fn remove_grant(
+        &self,
+        team: &TeamName,
+        service: &ServiceName,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Stores the hash of a new token and returns its identifier. A team has one active token:
+    /// it must be revoked before another one is created.
+    fn add_token(
+        &self,
+        team: &TeamName,
+        token_hash: &[u8],
+    ) -> impl Future<Output = Result<i64>> + Send;
+
+    /// Revokes a token; false when no active token has this identifier.
+    fn revoke_token(&self, id: i64) -> impl Future<Output = Result<bool>> + Send;
+
+    /// All tokens, by identifier.
+    fn tokens(&self) -> impl Future<Output = Result<Vec<TokenInfo>>> + Send;
+}

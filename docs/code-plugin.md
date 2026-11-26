@@ -1,0 +1,91 @@
+# Code: Maven plugin
+
+Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.andrealorenzani.contractbroker`.
+
+## Modules
+
+| Module | Content |
+|---|---|
+| `contract-annotations` | `@ContractProvider(value, external)`, without any dependency; analysed projects depend on it |
+| `contract-core` | client definition records, findings, check modes, breaking-change rules (`ContractValidator`), external file reading and Swagger 2.0 conversion (`OpenApiReader`) |
+| `contract-broker-client` | `BrokerClient` (JDK HTTP client) and the check of the broker URL (`BrokerAddress`) |
+| `contract-analysis` | `ProjectAnalyzer`: endpoint definition (`EndpointExtractor`) and outgoing calls (package `clients`) |
+| `contract-maven-plugin` | goals `publish` (phase `package`) and `verify` (phase `test`) |
+
+## Using the plugin
+
+```xml
+<dependency>
+  <groupId>name.andrealorenzani.contractbroker</groupId>
+  <artifactId>contract-annotations</artifactId>
+  <version>0.0.1</version>
+</dependency>
+
+<plugin>
+  <groupId>name.andrealorenzani.contractbroker</groupId>
+  <artifactId>contract-maven-plugin</artifactId>
+  <version>0.0.1</version>
+  <configuration>
+    <brokerUrl>https://broker.example.com</brokerUrl>
+    <environment>test</environment>
+    <externalSwaggers>
+      <payments>src/contracts/payments.yaml</payments>
+    </externalSwaggers>
+  </configuration>
+  <executions>
+    <execution>
+      <goals>
+        <goal>verify</goal>
+        <goal>publish</goal>
+      </goals>
+    </execution>
+  </executions>
+</plugin>
+```
+
+| Setting | Property | Default |
+|---|---|---|
+| `brokerUrl` | `contractbroker.url` | required |
+| `serviceName` | `contractbroker.serviceName` | artifact id |
+| `environment` | `contractbroker.environment` | required by `verify` |
+| `brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker` | `contractbroker.<name>` | `fail` (`warn`, `ignore`) |
+| `publishBranch` | `contractbroker.publishBranch` | `main` |
+| `publish` | `contractbroker.publish` | `true` |
+| `currentBranch` | `contractbroker.branch` | read from `.git/HEAD` |
+| `allowInsecureHttp` | `contractbroker.allowInsecureHttp` | `false` |
+| `externalProviders` | none | empty |
+| `externalSwaggers` (provider to file) | none | empty |
+| `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
+| `skip` | `contractbroker.skip` | `false` |
+
+The team token comes from `-Dcontractbroker.token`, from a property of the Maven settings, or from the environment variable `CONTRACTBROKER_TOKEN`; a token written in a POM stops the build. Writes need it: `publish` fails without it, `verify` runs and warns that the results are not sent.
+
+## What verify checks
+
+1. Calls that cannot be read and calls without a provider name.
+2. The calls of each consumer of this service (the version in the environment) against the endpoints of this build.
+3. Each call of this build against the provider's definition in the environment or, for an external provider, against its API file:
+   - a file declared in `externalSwaggers` is read from the project (and converted, as `publish` does). It wins over a file stored in the broker, so the first build of a new version is validated too. It is checked before the broker is contacted, hence also when the broker cannot be reached;
+   - otherwise the file stored in the broker for this service and version is used; without one the call is not validated.
+
+A declared file that cannot be read or converted is a finding of the `brokenContract` check (`fail` by default) for each call to that provider; the stored file is not used instead. `publish` always fails on such a file. Only files of providers that the build calls are read by `verify`.
+
+## How the analysis works
+
+- Classes are read with ASM; no class of the project is loaded.
+- `clients.Interpreter` evaluates each method on symbolic values (constants, texts with unknown parts, builder objects) over all branches, following helper methods of the project up to three levels. `Injection` models what Spring injects: `@Value`, `@Bean`, `@Qualifier`, `@Primary`, configuration properties, fields set by constructors.
+- One model per library (`RestTemplateModel`, `FluentModel` for RestClient and WebClient, `OkHttpModel`, `UriModel`, `JdkModel`); OpenFeign and `@HttpExchange` interfaces are read from their annotations (`InterfaceClients`).
+- `UrlResolver` turns a URL into a path template and parameters, or gives the reason it cannot; nothing is guessed.
+- Configuration comes from `application*.properties|yml` of the build output; active profiles override the base files.
+- Endpoint definitions are OpenAPI 3.0.3. `x-open-query` and `x-open-headers` mark operations that accept any query parameter or header.
+
+## Limits of the analysis
+
+- A value computed at run time inside a path is accepted as a path variable only when it fills a segment (or is a number or a UUID); otherwise the call is unresolved.
+- A method that builds a client or URL beyond three helper levels is not followed.
+- OkHttp request bodies and responses are not typed.
+- Meta-annotations on controllers and mappings are not followed; `@FeignClient` and other client interfaces must be in the project itself.
+
+## Comparison rules
+
+Path variables are compared by position. A consumer type must fit the provider type for what it sends (and the reverse for what it reads); `integer` fits `number`, `int64` does not fit `int32`; unknown types are accepted. Standard HTTP headers, and headers of the provider's security schemes, need no declaration. A trailing slash is ignored. A base path of the `servers` of a document may be part of the called path.
