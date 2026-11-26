@@ -27,7 +27,7 @@ template .claude/agents/documenter.md e798f80e215c2236
 template .claude/agents/principal-engineer.md 95a37e3f15ae9eeb
 template .claude/commands/release.md 86958b5e834180dd
 template docs/workflow.md 7f9f8431b9f3d020
-template .github/workflows/build.yml f2b22c86197d9ffe
+template .github/workflows/build.yml d25cec761f4c2a9e
 template scripts/code-map.sh ceaf6c441e328d6b
 template scripts/collect-release.sh 04e31c11bf8883e2
 template scripts/coverage.sh d2454a4e5cef83d1
