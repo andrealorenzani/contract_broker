@@ -1,24 +1,30 @@
 # Architecture: broker
 
-The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the HTTP service) and admin subcommands (teams, grants, tokens). The library (`src/lib.rs` and its modules) holds all logic; `src/main.rs` only wires it.
+The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the HTTP service) and administration subcommands. The library (`src/lib.rs` and its modules) holds all logic; `src/main.rs` only wires it.
 
 ## Components
 
 | Module | Role |
 |---|---|
-| `config` | reads settings from environment variables and command-line flags: database URL, listen address, body limit, pool size |
-| `model` | validated types: `ServiceName`, `Version`, `Environment`, `TeamName`, `ProviderName`; invalid input never reaches the store |
-| `store` | a `Store` trait (async) with a PostgreSQL implementation (`sqlx`, parameterised queries, embedded migrations) |
-| `auth` | reads the bearer token, hashes it, finds the token and its team, checks the revocation time and the team's grants |
-| `api` | REST routes: reads (open) and writes (token and scope checked before the store is called) |
+| `config` | settings from environment variables and command-line flags: database URL, listen address, TLS certificate and key paths (0.1.0), body limit, pool size, request timeout |
+| `transport` | listener mode: HTTPS with a certificate and key, or plain HTTP on a loopback address only; certificate loading; TLS accept loop; HSTS (0.1.0, [transport](architecture-transport.md)) |
+| `model` | validated types: `ServiceName`, `Version`, `Environment`, `TeamName`, `ProviderName`, `Username`, `Role` (0.1.0); invalid input never reaches the store |
+| `store` | `Store`, `AdminStore` and `AccountStore` traits (async) with a PostgreSQL implementation (`sqlx`, parameterised queries, embedded migrations) |
+| `auth` | write tokens: reads the bearer token, hashes it, finds the token and its team, checks the revocation time and the team's grants |
+| `account` | password policy and hashing (0.1.0) |
+| `session` | sign-in cookie, sessions, CSRF checks (0.1.0) |
+| `rights` | pure function: which role may do what (0.1.0) |
+| `api` | REST routes: reads (open), writes (token and scope checked before the store is called), accounts and administration (session) |
 | `definitions` | structural checks of uploaded documents: OpenAPI 3.x JSON object (a Swagger 2.0 object is refused), client definition `schemaVersion` 1, size |
 | `resolve` | counterpart resolution: deployed version in the environment, else the latest published version |
-| `web` | read-only HTML pages rendered with askama, no JavaScript |
-| `admin` | the command-line administration, calling the same `store` |
+| `web` | HTML pages rendered with askama, read pages gated by session (0.1.0), login and configuration pages, no server-side data in scripts |
+| `admin` | command-line administration, calling the same stores; `app::run` takes the input as a reader (standard input in `main`), so tests need no process |
+
+Detail: [accounts and sign-in](architecture-accounts.md), [configuration page and administration API](architecture-config-page.md), [transport and TLS](architecture-transport.md), [container image](architecture-container.md).
 
 ## Data flow of a write
 
-1. `auth` hashes the bearer token (SHA-256), loads token, team and grants in one query; a missing, unknown or revoked token gives 401. This happens before the body is read.
+1. `auth` hashes the bearer token (SHA-256); token, team and grants in one query; a missing, unknown or revoked token gives 401, before the body is read. (Session writes: see [configuration page](architecture-config-page.md).)
 2. `model` validates the path names; `auth` checks that the service is granted to the team; otherwise 403 (REQ-031).
 3. The handler reads the body up to the body limit (10 MiB default); a larger body gives 413. Only authenticated writes buffer a body (ADR-038).
 4. `definitions` checks the document shape; the store writes the version row and a `publications` row in one transaction (REQ-008).
@@ -26,7 +32,7 @@ The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the H
 
 ## Data model (PostgreSQL, migrations embedded in the binary)
 
-- `teams(id, name unique)`, `team_services(team_id, service)` primary key on both: the grants (REQ-030).
+- `teams(id, name unique, removed_at null)`, `team_services(team_id, service)` primary key on both: the grants (REQ-030). `removed_at` set by a soft removal (ADR-051).
 - `api_tokens(id, team_id, token_hash unique, created_at, revoked_at null)`: no clear token is stored (REQ-004). One active token per team: partial unique index `api_tokens_active` on `team_id` where `revoked_at` is null (ADR-036).
 - `services(name primary key, created_at)`.
 - `service_versions(service, version, seq bigserial, created_at, endpoints jsonb null, clients jsonb null, endpoints_at, clients_at)`: primary key (service, version); `seq` is the insertion order (ADR-039). `created_at` is the first publication and orders "latest published"; re-publishing replaces `endpoints` or `clients` (last publish wins, REQ-008).
@@ -34,23 +40,24 @@ The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the H
 - `publications(id, service, version, kind, provider null, token_id, published_at)`: one row per publish, `kind` in `endpoints`, `clients`, `external_swagger` (REQ-008 publish time, REQ-004 who wrote).
 - `deployments(service, environment, version, deployed_at, token_id)`: primary key (service, environment); a new deployment replaces the row (REQ-003); `token_id` is the token that deployed (ADR-039). The version must already exist for the service.
 - `verification_runs(id, service, version, environment, outcome, created_at, token_id)` and `verification_findings(id, run_id, check, status, consumer, provider, call, counterpart_version, message)`: `status` in `fail`, `warn`, `pass`; findings in mode `ignore` are not sent (REQ-026).
+- 0.1.0, `users`, `sessions` (migration `0002_accounts.sql`): see [accounts](architecture-accounts.md).
 
-Indexes: the primary keys above, `api_tokens(token_hash)` unique, `api_tokens_active` (one active token per team), `deployments(service)`, `verification_runs(service, created_at)`.
+Indexes: the primary keys above, `api_tokens(token_hash)` unique, `api_tokens_active` (one active token per team), `deployments(service)`, `verification_runs(service, created_at)`, `sessions(user_id)`.
 
 ## REST API (JSON, base path `/api/v1`)
 
-Writes need `Authorization: Bearer <token>` and a granted service (REQ-004, REQ-031).
+Writes with a team token need `Authorization: Bearer <token>` and a granted service (REQ-004, REQ-031). Account and administration routes use the session cookie: [configuration page](architecture-config-page.md).
 
 - `PUT /services/{service}/versions/{version}/endpoints`: body OpenAPI 3.x JSON (REQ-001). 204.
 - `PUT /services/{service}/versions/{version}/clients`: body client definition, `schemaVersion` 1 (REQ-002). 204.
-- `PUT /services/{service}/versions/{version}/external/{provider}/swagger`: body OpenAPI 3.x JSON (REQ-009), sent by the plugin after it reads and converts the file (JSON or YAML; Swagger 2.0 converted to OpenAPI 3.x). 204. The file belongs to the consuming service (decision below).
+- `PUT /services/{service}/versions/{version}/external/{provider}/swagger`: body OpenAPI 3.x JSON (REQ-009), sent by the plugin after it reads and converts the file (JSON or YAML; Swagger 2.0 converted to OpenAPI 3.x). 204. The file belongs to the consuming service.
 - `PUT /services/{service}/environments/{environment}/deployment`: body `{"version": "..."}` (REQ-003). 204.
 - `POST /services/{service}/versions/{version}/verifications`: body a run with its findings (REQ-026). 201.
 
-Reads (no token):
+Reads (no token, no account; REQ-006, the plugin and pipelines depend on them):
 
-- `GET /services`, `GET /services/{service}/versions` (REQ-006).
-- `GET /services/{service}/versions/{version}/endpoints` and `/clients` (REQ-006).
+- `GET /services`, `GET /services/{service}/versions`.
+- `GET /services/{service}/versions/{version}/endpoints` and `/clients`.
 - `GET /services/{service}/deployments`, `GET /services/{service}/verifications`.
 - `GET /services/{provider}/consumers?environment=E`: for each consumer that has a client definition calling the provider, the client definition of the consumer version deployed to E, else its latest version (REQ-020, REQ-022).
 - `GET /services/{service}/endpoints/resolve?environment=E`: the endpoint definition of the service version deployed to E, else its latest version, with `version` and `source` (`deployed` or `latest`) (REQ-021, REQ-022).
@@ -60,36 +67,37 @@ Errors: JSON `{"error": "<code>", "message": "<text>"}`. 401 for a missing, unkn
 
 Path names are the models of `model`; the same names are used in the web page URLs.
 
-## Web page (REQ-007)
+## Web pages (REQ-007)
 
-Server-rendered HTML with askama, no JavaScript, no forms. Pages: service list (`/`), one service (`/services/{service}`: versions, who calls it, what it calls, deployments per environment, latest verification results). Responses carry a strict Content-Security-Policy (`default-src 'none'; style-src 'self'`) and `X-Content-Type-Options: nosniff`. Escaping is the askama default.
+Server-rendered HTML with askama. Read pages: service list (`/`), one service (`/services/{service}`: versions, who calls it, what it calls, deployments per environment, latest verification results). From 0.1.0 they need a session of role reader, writer or admin (see [configuration page](architecture-config-page.md)). Login (`/login`) and configuration (`/config`) pages use one script file, `static/app.js`; the read pages use none. Every page carries a strict Content-Security-Policy and `X-Content-Type-Options: nosniff`. Escaping is the askama default.
 
-## Administration (CLI, no HTTP admin API)
+## Administration (command line, kept)
 
-- `contract_broker admin team add <name>`, `admin team grant <team> <service>`, `admin team revoke <team> <service>`.
-- `contract_broker admin token issue <team>`: prints the token once; the broker keeps the hash only.
-- `contract_broker admin token revoke <id>`: sets `revoked_at`; the next request with that token is refused (REQ-030).
-- `contract_broker admin token list`: id, team, created and revoked times, never the token.
+- `contract_broker admin team add|grant|revoke|remove <...>`.
+- `contract_broker admin token issue <team>`: prints the token once; the broker keeps the hash only. `admin token revoke <id>`: sets `revoked_at`; the next request with that token is refused (REQ-030). `admin token list`: id, team, created and revoked times, never the token.
+- `contract_broker admin user list|role|enable|disable|set-password`: operator recovery of accounts; `set-password` reads the password from standard input.
 
-The administration needs a shell on the broker host and the database URL (decision below).
+The command line needs a shell on the broker host and the database URL.
 
 ## Non-functional points of the broker
 
-- Stateless process: all state in PostgreSQL, so several instances can run behind one database (not tested in 0.0.1).
+- Stateless process: all state in PostgreSQL, so several instances can run behind one database (not tested in 0.0.1 or 0.1.0). The initial administrator is created under an advisory lock.
 - Connection pool with a fixed maximum (default 10) and a statement timeout.
 - Migrations run at start-up in one transaction each; a failed migration stops the start.
-- Logs (`tracing`) carry method, path, status and duration; never a token or a document body.
+- Logs (`tracing`) carry method, path, status, duration and, for administration, the acting account and the change; never a token, a session, a password or a document body.
+- Transport: HTTPS served by the broker itself when given a certificate and key (TLS 1.3 only); without them, plain HTTP on a loopback address only, otherwise the broker does not start (see [transport](architecture-transport.md)).
+- Container image: see [container image](architecture-container.md).
 
 ## Decisions
 
 - **Rust, axum, tokio, sqlx**: required by the project's language; axum is tokio-native with tower middleware; sqlx is async, checks SQL without a database at build time (runtime queries), and embeds migrations. Alternatives: actix-web (own runtime), diesel (synchronous), tokio-postgres (no migrations, more hand-written code).
 - **Runtime SQL, no compile-time checked queries**: the build and the CI do not need a database to compile. Alternative: compile-time checked macros, which need a live database or offline data.
-- **Token = random 256-bit value, SHA-256 hash stored**: a high-entropy token does not need a slow hash; lookup by hash is indexed. Alternatives: plain storage (refused by the business rules), argon2 (slow for every request, no benefit here).
-- **Administration by CLI on the host, no admin HTTP API, no login** (business: operators administer; logins out of scope): an API would need its own admin credential and a larger attack surface. Consequence: an administrator needs shell access to the broker host. A remote administration API is a roadmap candidate.
+- **Token = random 256-bit value, SHA-256 hash stored**: a high-entropy token does not need a slow hash; lookup by hash is indexed (ADR-005).
+- **Administration by command line on the host, plus the session-protected administration API from 0.1.0** (ADR-006, ADR-046): the API serves the configuration page; the command line stays for operators.
 - **Revocation checked on every request**: a revoked token is refused at once (REQ-030), with no cache.
-- **One active token per team** (ADR-036): the database refuses a second active token for the same team; the team's old token is revoked first. Alternative: several active tokens per team (rotation without downtime), not in the business rules of 0.0.1.
-- **Body limit applied in the handler, after the token check** (ADR-038): an unauthenticated request never costs body memory and gets 401 before any 413. Alternative: a tower-http limit layer in front of the routes (413 before 401).
+- **One active token per team** (ADR-036): the database refuses a second active token for the same team; replacing it happens in one transaction (ADR-052).
+- **Body limit applied in the handler, after the token or session check** (ADR-038, ADR-056): an unauthenticated request never costs body memory and gets 401 before any 413.
 - **Latest published version = the version with the earliest first publication, most recent first**: re-publishing does not reorder versions, so "latest" is stable. Alternative: semantic version order (not all teams use semver).
 - **Deployment must reference a published version**: avoids a deployment that points to nothing.
 - **External Swagger stored per consuming service, version and provider** (product owner's answer, REQ-009; REQ-031 needs a service as the scope). Refused alternatives: per provider writable by any team (breaks REQ-031); per provider writable by one owner team (needs an admin setting).
-- **Web page without JavaScript**: smaller attack surface and no front-end build chain. Alternative: a single-page application (more code, more dependencies).
+- **Web page without JavaScript for the read pages** (ADR-014): smaller attack surface and no build chain; the configuration page uses one small script (ADR-045).

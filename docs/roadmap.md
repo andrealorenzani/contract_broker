@@ -4,17 +4,20 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Features
 
-- **SSO and external identity provider for tokens** — write tokens are created by administrators today; an external identity provider would remove manual token handling (source: 0.0.1, postponed in the business scope).
-- **Administrator login and accounts** — administration is done by the broker operators today; a login would give each administrator a personal account (source: 0.0.1, postponed in the business scope).
-- **Remote administration API** — administration is a command-line tool on the broker host; an HTTP admin API would allow remote administration (source: 0.0.1, architecture decision).
+- **Single sign-on** — accounts are local to the broker and their passwords are set by hand; an external identity provider would remove that manual work (source: 0.0.1, postponed in the business scope).
+- **Custom roles** — 0.1.0 has four fixed roles (`untrusted`, `reader`, `writer`, `admin`); roles built from a list of rights would fit other organisations (source: 0.1.0, business decision).
+- **Sign-in for REST reads** — the REST API stays open to reads in 0.1.0, so an untrusted account can read everything it shows; requiring an account for reads would close that gap (source: 0.1.0, business decision).
+- **Audit log of configuration changes** — changes made on the configuration page leave no record of who changed what (source: 0.1.0, postponed in the business scope).
 - **Broker-side Swagger 2.0 conversion** — only the Maven plugin converts Swagger 2.0 files in 0.0.1; the broker could convert them too (source: 0.0.1, postponed in the architecture decisions).
 - **Gradle support** — the Maven plugin only covers Maven builds (source: 0.0.1, out of scope).
 - **Spring Boot 2.x support** — projects on Spring Boot 2.x are refused today (source: 0.0.1, out of scope).
 - **Spring Boot 4 and Jackson 3 support** — Spring Boot 4 may use the Jackson 3 annotation packages; to check on a fixture and cover both packages if needed (source: 0.0.1, architecture risk).
 - **More HTTP libraries** — Apache HttpClient and Retrofit are not analysed yet (source: 0.0.1, out of scope).
+- **Internal certificate authority file for the plugin** — the Maven plugin trusts only the JDK trust store, so an internal certificate authority must be added to it by hand; a plugin property for a CA file would ease this (source: 0.1.0, architecture decision).
 - **Other protocols** — gRPC, GraphQL and messaging contracts are not checked (source: 0.0.1, out of scope).
-- **Editing in the web page** — the web page is read-only in 0.0.1 (source: 0.0.1, out of scope).
-- **Pagination of the REST API** — list responses are not paged, which would matter for large catalogues (source: 0.0.1, known limitation).
+- **Editing in the web page** — the web page is read-only for contract definitions (source: 0.0.1, out of scope).
+- **Pagination of the lists** — the REST API list responses and the user and team lists of the configuration page are not paged, which would matter for large catalogues (source: 0.0.1 and 0.1.0, known limitation).
+- **Accounts cannot be deleted** — an account can only be disabled, so the user list only grows (source: 0.1.0, business future work).
 - **Retention of verification runs** — verification runs are kept without limit, so the database grows; a retention rule would bound it (source: 0.0.1, known limitation).
 - **Externally declared Swagger files in REQ-015** — REQ-015 does not yet name the `externalSwaggers` setting that the plugin offers; add it to the requirement (source: 0.0.1, open item).
 
@@ -35,19 +38,39 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Packaging
 
-- **Broker container image** — the broker is delivered as an executable only in 0.0.1; a container image would ease deployment (source: 0.0.1, architecture).
+- **First registry push** — the publication to the GitHub Container Registry and the package visibility are unproven until the first `v*` tag; if the push is refused, REQ-042 reopens (source: 0.1.0, code).
+- **Other container registries** — 0.1.0 publishes the image to the GitHub Container Registry only; Docker Hub or another registry would reach other users (source: 0.1.0, business future work).
+- **Multi-architecture container images** — REQ-041 and REQ-042 do not state the processor architectures; images for several architectures would run on more hosts (source: 0.1.0, business future work).
+- **Container health check** — the image has no health check, so an orchestrator cannot tell a stuck broker from a working one; it needs the health route (source: 0.1.0, architecture).
+- **Base image digest pinning** — the Dockerfile names the distroless base by tag; pinning its digest would make the image build reproducible (source: 0.1.0, architecture security).
 - **Shading of plugin dependencies** — the plugin's libraries (ASM, Jackson, swagger-models, the Swagger converter) are not relocated, so they may clash with Maven's own libraries; the transitive libraries of swagger-parser may clash too, and need checking (source: 0.0.1, architecture risk).
 - **Split the first version into batches** — the first version covers the broker, the six HTTP libraries, the two-way checks, the web page and team tokens, which is a high delivery risk; the batches are set at the release (source: 0.0.1, risk).
 
 ## Security
 
+- **E-mail confirmation of registration** — accounts are created without proof of an e-mail address; a confirmation step would limit fake accounts (source: 0.1.0, business future work).
+- **Hidden input for set-password** — `admin user set-password` reads the password from standard input and shows what is typed (source: 0.1.0, code).
+- **Two-factor sign-in** — the sign-in uses a password only; a second factor would protect the configuration page (source: 0.1.0, business future work).
+- **Password policy beyond length** — 0.1.0 requires at least 12 characters; complexity or breach checks would strengthen passwords (source: 0.1.0, business future work).
+- **Login rate limit** — the broker does not limit failed sign-in attempts; a limit would slow password guessing (source: 0.1.0, business future work).
+- **Registration rate limit** — registration answers 409 for a taken name, so it discloses which names exist; a rate limit would slow name probing (source: 0.1.0, architecture decision).
+- **Automatic certificate issuance** — the broker uses the certificate and key the operator provides; issuing them itself would remove the manual renewal (source: 0.1.0, architecture decision).
+- **Certificate reload without restart** — renewing the certificate needs a restart today; a reload would avoid the downtime (source: 0.1.0, known limitation).
+- **Near-expiry warning at start-up** — the broker starts silently with a certificate that expires soon; a log warning would give time to renew (source: 0.1.0, architecture).
+- **OCSP stapling** — the broker does not send certificate status responses to clients; stapling would speed the revocation check (source: 0.1.0, known limitation).
 - **Dependency vulnerability scan in CI** — `cargo audit` or `cargo deny` for Rust and a vulnerability scan for the Java dependencies are not run yet (source: 0.0.1, architecture security).
 - **Per-client rate limit** — the broker does not limit the request rate of each client yet (source: 0.0.1, architecture).
-- **Header read timeout** — the broker sets no timeout for reading request headers; a reverse proxy should provide it (source: 0.0.1, known limitation).
-- **One write token per team, wording** — REQ-030 states one write token per team; its wording is to be confirmed with the owner (source: 0.0.1, open item).
 
 ## Quality
 
 - **Measure the non-functional targets** — the targets (broker read p95 under 200 ms, plugin analysis under 60 s on 500 classes) are not measured yet (source: 0.0.1, architecture quality).
 - **Several broker instances** — the stateless design should allow several instances on one database; this is not tested yet (source: 0.0.1, architecture).
+- **Tests for the header timeout and TLS 1.2 refusal** — confirm that tests cover the 30-second request header timeout and the refusal of TLS 1.2 clients (source: 0.1.0, code).
+- **ANSI colour codes in logs** — log lines carry colour codes even when written to a file or a pipe (source: 0.1.0, code).
 - **Health route** — the broker has no health route for load balancers and orchestrators (source: 0.0.1, known limitation).
+- **Automated test for the page JavaScript** — the scripts of the configuration page are checked by hand; a browser test would catch regressions (source: 0.1.0, architecture quality).
+- **Safari with Secure cookies over loopback HTTP** — Safari may refuse the Secure session cookie on plain loopback HTTP, so sign-in may fail there; test it on Safari and document the result (source: 0.1.0, architecture risk).
+
+## Not planned
+
+- **Self-signed certificate for local trials** — the broker never generates a certificate, and no option turns the loopback rule off; local trials use plain HTTP on loopback. A generated certificate would teach clients to accept untrusted certificates and let a fake broker pass (source: 0.1.0, user decision).

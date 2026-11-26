@@ -2,44 +2,59 @@
 
 ## Index of managed docs
 
-- README.md — stub with badges, what/installation/usage, latest changes, known limitations, licence, poem
+- README.md — badges, what the project is, installation, usage with snippets, documentation links, licence and poem
+- docs/usage.md — usage details, broker options, plugin settings, known limitations, latest changes (moved from README at 0.1.0)
 - docs/changelog.md — entries per version, newest first
 - docs/roadmap.md — future work by area (PM rewrites it at release, writes docs/roadmap_tasks.md)
-- docs/workflow.md — workflow description (no change in 0.0.1 so far)
-- docs/business.md, docs/business-broker.md, docs/business-plugin.md, docs/business-verification.md — owned by the product-manager; the index is ai-docs/business.md (checked against doc-index.sh on 0.0.1: line ranges correct)
-- docs/architecture.md, docs/architecture-broker.md, docs/architecture-plugin.md, docs/architecture-security.md, docs/architecture-quality.md — owned by the architect; the index is ai-docs/architecture.md
+- docs/workflow.md — workflow description (no change in 0.1.0 so far)
+- docs/business.md, docs/business-broker.md, docs/business-plugin.md, docs/business-verification.md, docs/business-access.md, docs/business-ui.md — owned by the product-manager; the index is ai-docs/business.md (line ranges checked with scripts/doc-index.sh at 0.1.0: match)
+- docs/architecture.md, docs/architecture-broker.md, docs/architecture-plugin.md, docs/architecture-security.md, docs/architecture-quality.md, docs/architecture-accounts.md, docs/architecture-config-page.md, docs/architecture-transport.md, docs/architecture-container.md — owned by the architect; the index is ai-docs/architecture.md (0.1.0 sub-documents added, not yet indexed by line range at the architecture part)
 
 ## Poem and README
 
-- Last README poem: 2026-11-26 (first poem, 0.0.1, "### Ode to the creator"). Rewritten only by /release POEM.
-- Latest changes: 0.0.1 (first version, user-facing) — README Latest changes lists it; no release published yet.
-- README usage section (0.0.1 code): broker run, tokens, plugin, @ContractProvider, externalSwaggers precedence, positional path parameters.
+- Last README poem: 2026-11-26 (first poem, 0.0.1, "### Ode to the creator"), unchanged at 0.1.0. Rewritten only by /release POEM.
+- README sections at 0.1.0: What the project is, Installation, Usage (snippets), Documentation, Licence (with the poem). Latest changes and known limitations are in docs/usage.md.
+- Latest changes: kept in docs/usage.md (0.1.0, 0.0.1), not in README: the user asked at 0.1.0 code that README keeps only What, Installation, Usage, Documentation, Licence (AGENTS rule 5 asks for Latest changes in README: to decide). No release published yet.
 
 ## Release hand-off: known limitations
 
-Current list (from the README, to be cleaned at RELEASE-CLEAN; the README list was extended at 0.0.1 code with the positional-path, POM-precedence, external-provider, verify/publish, meta-annotation, comparison, Kotlin, pagination, retention, health-route and header-timeout limits):
+Current list (from docs/usage.md, to be cleaned at RELEASE-CLEAN; the list was extended at 0.0.1 code with the positional-path, POM-precedence, external-provider, verify/publish, meta-annotation, comparison, Kotlin, pagination, retention, health-route and header-timeout limits):
 - Static analysis cannot see values computed only at runtime; reported as unresolved (business, REQ-028, 0.0.1).
 - Strict defaults can block a build on an external provider until declared or given a Swagger file (business, REQ-018/REQ-019, 0.0.1).
 - Only Spring Boot 3.x or later projects are analysed; Spring Boot 4 not tested yet (REQ-017, 0.0.1).
 - A leaked team token can write for that team's services until revoked (REQ-030, 0.0.1).
 - Last publish wins: a version can change without a new version number (REQ-008, 0.0.1).
-- Path template parameters are compared by position, not by name (architecture, 0.0.1); to be stated in the user documentation.
+- Path template parameters are compared by position, not by name (architecture, 0.0.1); stated in docs/usage.md.
 - Constant propagation is shallow (depth 3): some URL constructions are reported as unresolved (architecture risk, 0.0.1).
 
 ## Consistency checks
 
-- 0.0.1 business part: scripts/docs-check.sh clean except README poem (fixed by writing it); doc-index line ranges in ai-docs/business.md match scripts/doc-index.sh.
-- 0.0.1 architecture part: docs-check clean; REQ-009, REQ-015 and REQ-032 cross-references in docs/architecture*.md match docs/business*.md. Architecture sub-documents were not read in full by the documenter.
+- 0.1.0 business part: docs-check ok; PM index ranges match doc-index.sh; new docs/usage.md is not a sub-document (name without a hyphen area) so it needs no area index.
+- 0.1.0 business part: the business docs state that REQ-033 to REQ-042 are planned; the README and usage.md describe only what is implemented (0.0.1 behaviour). Revisit at the code part.
+- 0.1.0: README badges added for axum 0.8.9, sqlx 0.9.1, tokio 1.54.1, askama 0.16.1, clap 4.6.10 (main dependencies of Cargo.toml). Java main libraries have no badge yet (not required by the rule for Cargo.toml only).
 - Cargo.toml rust-version = "1.100" looks like a placeholder; README badge follows it. Owner: principal-engineer (not changed here).
+- Business sub-doc docs/business-access.md states the initial password `password` in clear (REQ-038). Public documentation of a default credential: flagged to the product-manager and to the architect; not changed here.
 
 ## Open items
 
-- rust-version "1.100" to confirm (Cargo.toml looks like a placeholder; README badge follows it; owner principal-engineer).
-- Roadmap items added at 0.0.1 code from the Principal Engineer's future work; the Product Manager prioritises them at release.
+- rust-version "1.100" to confirm (owner principal-engineer).
+- Roadmap items delivered by the 0.1.0 code and removed: administrator accounts, container image, header read timeout, remote administration API. The "One write token per team, wording" open item was removed at 0.1.0 (wording decided by the user in REQ-030).
+- Known limitations hand-off: the list above is the 0.0.1 one; at RELEASE-CLEAN take the "Known limitations" of docs/usage.md (updated at 0.1.0 code) instead.
+- 0.1.0 code part: the TLS/HSTS/cookie, container and accounts limitations are in docs/usage.md; the "Tests for the header timeout and TLS 1.2 refusal" roadmap item asks to confirm the tests.
+- Roadmap: "Single sign-on" item rewritten at 0.1.0 (merged the postponed SSO and the business SSO item).
+- The changelog 0.1.0 bullet for the business part is one line for REQ-033 to REQ-042; split it at the code part into Added/Changed/Fixed as the code lands.
+
+- 0.1.0 architecture part (open, for the PM): docs/business-access.md REQ-038 says the initial password must be changed at first sign-in but does not state the 12-character exemption; docs/architecture-accounts.md exempts `password` from the 12-character policy until changed. Business to state it or architecture to drop it (owner product-manager / architect).
+- 0.1.0 architecture part: roadmap updated (registration rate limit, certificate issuance and reload, near-expiry warning, OCSP stapling, plugin CA file, container health check, digest pinning, JavaScript test, Safari check; Not planned: self-signed certificate for trials).
+- 0.1.0 architecture part: docs-check ok, version consistent; ADR-041 to ADR-062 referenced; no other inconsistency found in architecture-transport, architecture.md, architecture-security.md (read in full or grep-checked against REQ-038, REQ-043 to REQ-045).
 
 ## Development log
 
 - 0.0.1 business (2026-11-26): README created (stub replaced), roadmap written, changelog 0.0.1 grouped, docs/business*.md indexed.
-- 0.0.1 architecture (2026-11-26): changelog bullet added, roadmap reworked by area with the architecture future work (Features, Verification, Packaging, Security, Quality), known limitations extended for the hand-off.
-- 0.0.1 close (2026-11-26 08:31 +0000): README Installation rewritten to "nothing released, build from source" (cargo build --release, mvn -f java/pom.xml install); Usage checked against src/config.rs, java poms and Mojo parameters (admin team add step and local install added); changelog Changed bullet; docs-check ok, version consistent.
-- 0.0.1 code (2026-11-26 08:29 +0000): version already 0.0.1; changelog code bullet added and "planned" wording fixed; coverage badges set to 98.2% (Rust) and 92.9% (Java); roadmap got the code future work (no duplicates); README rewritten for the implemented features (usage, plugin, tokens, POM precedence, positional path parameters, limitations, latest changes).
+- 0.0.1 architecture (2026-11-26): changelog bullet added, roadmap reworked by area with the architecture future work, known limitations extended for the hand-off.
+- 0.0.1 close (2026-11-26 08:31 +0000): README Installation rewritten to "nothing released, build from source"; Usage checked against the code; changelog Changed bullet; docs-check ok, version consistent.
+- 0.0.1 code (2026-11-26 08:29 +0000): coverage badges 98.2% (Rust) and 92.9% (Java); roadmap got the code future work; README rewritten for the implemented features.
+- 0.1.0 business (2026-11-26 19:32 +0000): version set to 0.1.0; changelog 0.1.0 entry (Added, Changed); README reduced (What, Installation, Usage with snippets, Documentation, Licence + poem), Latest changes and known limitations moved to docs/usage.md; roadmap gets the 0.1.0 future work (SSO merged, custom roles, REST read sign-in, audit log, e-mail confirmation, two-factor, password policy, login rate limit, other registries, multi-architecture); docs-check ok, version consistent.
+- 0.1.0 architecture part (2026-11-26 20:33 +0000): changelog 0.1.0 business bullet extended to REQ-045 and architecture bullet added; roadmap got the architecture and business future work with a Not planned section; docs-check ok, version consistent.
+- 0.1.0 code part (2026-11-26 21:07 +0000): badges 98.1% (Rust) and 92.9% (Java); changelog 0.1.0 code bullets and Removed group; README reduced to the five requested sections (poem kept, Latest changes in usage.md); docs/usage.md rewritten for HTTPS, accounts, page, container, commands and headers; roadmap: 4 delivered items removed, 5 added, pagination extended; docs-check run.
+- 0.1.0 close (2026-11-26 21:07 +0000): README checked (badges 98.1% and 92.9% match the code report, five sections, poem unchanged, no AI/workflow terms, no Latest changes by user request); docs/usage.md headings and changelog 0.1.0 entry checked; docs-check ok, version consistent; no roadmap change.

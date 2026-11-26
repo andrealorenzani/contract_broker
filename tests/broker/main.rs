@@ -3,8 +3,12 @@
 
 //! Integration tests of the broker against a real PostgreSQL (Docker is required).
 
+mod accounts;
 mod admin;
 mod api;
+mod config_page;
+mod delivery;
 mod store;
 mod support;
+mod transport;
 mod web;

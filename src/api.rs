@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! REST routes under `/api/v1`: reads are open, writes check the token and its scope before the
-//! body is read.
+//! REST routes under `/api/v1`: reads are open and token writes check the token and its scope
+//! before the body is read; the account and administration routes use the sign-in session.
+
+mod account;
+mod admin;
 
 use std::{sync::Arc, time::Duration, time::Instant};
 
 use axum::{
     Json, Router,
-    body::{Body, to_bytes},
+    body::{Body, Bytes, to_bytes},
     extract::{Path, Query, Request, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::Response,
     routing::{get, post, put},
@@ -21,11 +24,14 @@ use serde_json::{Value, json};
 use tower_http::timeout::TimeoutLayer;
 
 use crate::{
-    auth, definitions,
+    account::Passwords,
+    auth,
+    config::RuntimeSettings,
+    definitions,
     error::ApiError,
     model::{Environment, ProviderName, ServiceName, Version},
     resolve,
-    store::{DocumentKind, NewRun, Publication, Store},
+    store::{Broker, DocumentKind, NewRun, Publication, Store},
     web,
 };
 
@@ -39,6 +45,22 @@ pub struct AppState<S> {
     pub store: Arc<S>,
     /// Largest accepted request body, in bytes.
     pub body_limit: usize,
+    /// Password hashing, shared so that its limit holds for the whole service.
+    pub passwords: Passwords,
+    /// Start-up settings shown on the configuration page.
+    pub settings: Arc<RuntimeSettings>,
+}
+
+impl<S> AppState<S> {
+    /// The state of a service over this store, with empty settings.
+    pub fn new(store: S, body_limit: usize) -> Self {
+        Self {
+            store: Arc::new(store),
+            body_limit,
+            passwords: Passwords::default(),
+            settings: Arc::default(),
+        }
+    }
 }
 
 impl<S> Clone for AppState<S> {
@@ -46,6 +68,8 @@ impl<S> Clone for AppState<S> {
         Self {
             store: Arc::clone(&self.store),
             body_limit: self.body_limit,
+            passwords: self.passwords.clone(),
+            settings: Arc::clone(&self.settings),
         }
     }
 }
@@ -53,7 +77,7 @@ impl<S> Clone for AppState<S> {
 type ApiResult<T> = Result<T, ApiError>;
 
 /// The whole HTTP service: REST API and web pages.
-pub fn router<S: Store>(state: AppState<S>, request_timeout: Duration) -> Router {
+pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Router {
     let api = Router::new()
         .route("/services", get(services::<S>))
         .route("/services/{service}/versions", get(versions::<S>))
@@ -84,6 +108,12 @@ pub fn router<S: Store>(state: AppState<S>, request_timeout: Duration) -> Router
             "/services/{service}/endpoints/resolve",
             get(resolve_endpoints::<S>),
         )
+        .merge(
+            account::routes::<S>()
+                .merge(admin::routes::<S>())
+                // These answers carry accounts, session or write tokens.
+                .layer(middleware::map_response(no_store)),
+        )
         .fallback(unknown_route);
     Router::new()
         .nest("/api/v1", api)
@@ -94,6 +124,14 @@ pub fn router<S: Store>(state: AppState<S>, request_timeout: Duration) -> Router
             request_timeout,
         ))
         .layer(middleware::from_fn(log_request))
+}
+
+/// Keeps an answer out of every cache.
+async fn no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 /// Logs method, path, status and duration; never a header or a body.
@@ -116,16 +154,20 @@ async fn unknown_route() -> ApiError {
     ApiError::NotFound("unknown API route".into())
 }
 
-/// Reads a body within the limit and parses it.
-async fn read_json(body: Body, limit: usize) -> ApiResult<Value> {
-    let bytes = to_bytes(body, limit).await.map_err(|error| {
+/// Reads a body within the limit.
+async fn read_body(body: Body, limit: usize) -> ApiResult<Bytes> {
+    to_bytes(body, limit).await.map_err(|error| {
         if error.into_inner().is::<LengthLimitError>() {
             ApiError::TooLarge
         } else {
             ApiError::BadBody
         }
-    })?;
-    Ok(definitions::parse(&bytes)?)
+    })
+}
+
+/// Reads a body within the limit and parses it.
+async fn read_json(body: Body, limit: usize) -> ApiResult<Value> {
+    Ok(definitions::parse(&read_body(body, limit).await?)?)
 }
 
 /// A service that the broker knows, else 404.

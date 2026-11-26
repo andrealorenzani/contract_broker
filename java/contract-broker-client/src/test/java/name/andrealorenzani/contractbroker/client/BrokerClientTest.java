@@ -200,7 +200,7 @@ class BrokerClientTest {
     }
   }
 
-  // covers: REQ-015
+  // covers: REQ-015, REQ-045
   @Test
   void plainHttpIsRefusedUnlessLocalOrAllowed() {
     for (String url :

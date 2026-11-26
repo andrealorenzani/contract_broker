@@ -5,8 +5,10 @@ use axum::http::StatusCode;
 use clap::Parser;
 use contract_broker::{
     app::{self, AppError},
-    config::{Cli, Command},
-    store::{AdminStore, Store, postgres::PgStore},
+    config::{Cli, Command, RuntimeSettings},
+    model::{Role, Username},
+    store::{AccountStore, AdminStore, Store, postgres::PgStore},
+    transport::Mode,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -16,6 +18,10 @@ use tokio::{
 use crate::support::{Db, pool_settings};
 
 async fn admin(db: &Db, args: &[&str]) -> Result<String, AppError> {
+    admin_with_input(db, args, "").await
+}
+
+async fn admin_with_input(db: &Db, args: &[&str], input: &str) -> Result<String, AppError> {
     let fixed = [
         "contract_broker",
         "--database-url",
@@ -24,7 +30,7 @@ async fn admin(db: &Db, args: &[&str]) -> Result<String, AppError> {
     ];
     let cli = Cli::try_parse_from([&fixed[..], args].concat()).unwrap();
     let mut out = Vec::new();
-    app::run(cli, async {}, &mut out).await?;
+    app::run(cli, async {}, &mut input.as_bytes(), &mut out).await?;
     Ok(String::from_utf8(out).unwrap())
 }
 
@@ -109,6 +115,81 @@ async fn the_administrator_creates_grants_and_revokes() {
     }
 }
 
+// covers: REQ-035, REQ-037, REQ-039
+#[tokio::test]
+async fn the_command_line_recovers_accounts_and_removes_teams() {
+    let db = Db::new().await;
+    app::bootstrap(&db.store).await.unwrap();
+    let ada: Username = "ada".parse().unwrap();
+    db.store
+        .create_user(&ada, "not a real hash", Role::Untrusted)
+        .await
+        .unwrap();
+    let listed = admin(&db, &["user", "list"]).await.unwrap();
+    assert!(listed.contains("ada\tuntrusted\tenabled\tno"), "{listed}");
+    assert!(listed.contains("admin\tadmin\tenabled\tyes"), "{listed}");
+    assert!(
+        !listed.contains("hash") && !listed.contains("argon2"),
+        "{listed}"
+    );
+
+    // The last enabled administrator stays one.
+    for args in [
+        &["user", "role", "admin", "writer"][..],
+        &["user", "disable", "admin"],
+    ] {
+        let error = admin(&db, args).await.unwrap_err().to_string();
+        assert!(error.contains("last enabled administrator"), "{error}");
+    }
+    admin(&db, &["user", "role", "ADA", "admin"]).await.unwrap();
+    admin(&db, &["user", "disable", "admin"]).await.unwrap();
+    let listed = admin(&db, &["user", "list"]).await.unwrap();
+    assert!(listed.contains("admin\tadmin\tdisabled"), "{listed}");
+    admin(&db, &["user", "enable", "admin"]).await.unwrap();
+
+    let secret = "a temporary password";
+    let report = admin_with_input(
+        &db,
+        &["user", "set-password", "ada"],
+        &format!("{secret}\n"),
+    )
+    .await
+    .unwrap();
+    assert!(
+        report.contains("temporary") && !report.contains(secret),
+        "{report}"
+    );
+    let stored = db.store.credentials(&ada).await.unwrap().unwrap();
+    assert!(stored.must_change_password);
+    assert!(stored.password_hash.starts_with("$argon2id$"));
+    for (args, input, expected) in [
+        (&["user", "set-password", "ada"][..], "short", "at least 12"),
+        (
+            &["user", "set-password", "nobody"],
+            "a temporary password",
+            "unknown user",
+        ),
+        (&["user", "disable", "nobody"], "", "unknown user"),
+        (&["team", "remove", "nobody"], "", "unknown team"),
+    ] {
+        let error = admin_with_input(&db, args, input)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{args:?}: {error}");
+    }
+
+    admin(&db, &["team", "add", "red"]).await.unwrap();
+    admin(&db, &["token", "issue", "red"]).await.unwrap();
+    let removed = admin(&db, &["team", "remove", "red"]).await.unwrap();
+    assert!(removed.contains("removed"), "{removed}");
+    assert!(db.store.tokens().await.unwrap()[0].revoked_at.is_some());
+    let again = admin(&db, &["team", "add", "red"]).await.unwrap_err();
+    assert_eq!(again.to_string(), "team already exists");
+    let gone = admin(&db, &["token", "issue", "red"]).await.unwrap_err();
+    assert_eq!(gone.to_string(), "unknown team");
+}
+
 #[tokio::test]
 async fn the_service_listens_answers_and_stops() {
     let db = Db::new().await;
@@ -122,7 +203,8 @@ async fn the_service_listens_answers_and_stops() {
     let store = PgStore::connect(&db.url, pool_settings()).await.unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(async move {
-        app::serve(listener, store, &args, async {
+        let settings = RuntimeSettings::default();
+        app::serve(listener, store, &args, Mode::Plain, settings, async {
             let _ = stopped.await;
         })
         .await
@@ -152,7 +234,13 @@ async fn the_service_listens_answers_and_stops() {
         "--database-url",
         &db.url,
     ]);
-    app::run(cli, async {}, &mut Vec::new()).await.unwrap();
+    app::run(cli, async {}, &mut std::io::empty(), &mut Vec::new())
+        .await
+        .unwrap();
+    // Starting the service created the initial administrator.
+    let initial = db.store.users().await.unwrap();
+    assert_eq!(initial.len(), 1);
+    assert!(initial[0].must_change_password);
     // A port already in use is reported.
     let taken = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = taken.local_addr().unwrap().to_string();
@@ -164,7 +252,9 @@ async fn the_service_listens_answers_and_stops() {
         "--database-url",
         &db.url,
     ]);
-    let error = app::run(cli, async {}, &mut Vec::new()).await.unwrap_err();
+    let error = app::run(cli, async {}, &mut std::io::empty(), &mut Vec::new())
+        .await
+        .unwrap_err();
     assert!(matches!(error, AppError::Io(_)), "{error}");
 }
 
@@ -172,9 +262,14 @@ async fn the_service_listens_answers_and_stops() {
 async fn a_database_must_be_configured() {
     let mut cli = Cli::try_parse_from(["contract_broker", "admin", "token", "list"]).unwrap();
     cli.database_url = None;
-    let error = app::run(cli, app::shutdown_signal(), &mut Vec::new())
-        .await
-        .unwrap_err();
+    let error = app::run(
+        cli,
+        app::shutdown_signal(),
+        &mut std::io::empty(),
+        &mut Vec::new(),
+    )
+    .await
+    .unwrap_err();
     assert!(
         error.to_string().contains("CONTRACTBROKER_DATABASE_URL"),
         "{error}"

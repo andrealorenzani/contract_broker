@@ -121,6 +121,105 @@ name_type!(
     NAME_MAX
 );
 
+/// Shortest username.
+pub const USERNAME_MIN: usize = 3;
+/// Longest username.
+pub const USERNAME_MAX: usize = 64;
+
+/// A rejected username.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "invalid username: use 3 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit"
+)]
+pub struct UsernameError;
+
+/// The name of an account. Upper-case ASCII letters are folded to lower case, so two names that
+/// differ only by case are the same account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Username(String);
+
+impl Username {
+    /// Folds and validates the value.
+    pub fn new(value: &str) -> Result<Self, UsernameError> {
+        let name = value.to_ascii_lowercase();
+        if name.len() >= USERNAME_MIN && is_valid(&name, USERNAME_MAX) {
+            Ok(Self(name))
+        } else {
+            Err(UsernameError)
+        }
+    }
+
+    /// The name as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::str::FromStr for Username {
+    type Err = UsernameError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::new(value)
+    }
+}
+
+impl fmt::Display for Username {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A rejected role name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("invalid role: use 'untrusted', 'reader', 'writer' or 'admin'")]
+pub struct RoleError;
+
+/// The role of an account. What each role may do is decided by [`crate::rights::allows`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// Sees only its own account: the role of every new account.
+    Untrusted,
+    /// Views the broker data.
+    Reader,
+    /// Also manages teams, write tokens and service grants.
+    Writer,
+    /// Also manages users and roles.
+    Admin,
+}
+
+impl Role {
+    /// Every role, from the least to the most trusted.
+    pub const ALL: [Self; 4] = [Self::Untrusted, Self::Reader, Self::Writer, Self::Admin];
+
+    /// Wire and database name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Untrusted => "untrusted",
+            Self::Reader => "reader",
+            Self::Writer => "writer",
+            Self::Admin => "admin",
+        }
+    }
+}
+
+impl std::str::FromStr for Role {
+    type Err = RoleError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|role| role.as_str() == value)
+            .ok_or(RoleError)
+    }
+}
+
+impl fmt::Display for Role {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,5 +253,31 @@ mod tests {
         let team: TeamName = "a-team".parse().unwrap();
         assert_eq!(serde_json::to_string(&team).unwrap(), "\"a-team\"");
         assert_eq!(String::from(team.clone()), team.to_string());
+    }
+
+    #[test]
+    fn usernames_are_folded_and_validated() {
+        // covers: REQ-033
+        assert_eq!(Username::new("Ada.L_2-x").unwrap().as_str(), "ada.l_2-x");
+        assert_eq!("BOB".parse::<Username>().unwrap().to_string(), "bob");
+        assert!(Username::new(&"a".repeat(USERNAME_MAX)).is_ok());
+        let long = "a".repeat(USERNAME_MAX + 1);
+        for name in [
+            "", "ab", "...", "-ab", "a b c", "a/bc", "abé", "ab\0", "<ab>", &long,
+        ] {
+            assert_eq!(Username::new(name), Err(UsernameError), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn roles_have_one_name() {
+        // covers: REQ-035
+        for role in Role::ALL {
+            assert_eq!(role.to_string().parse::<Role>(), Ok(role));
+            assert_eq!(serde_json::to_value(role).unwrap(), role.as_str());
+        }
+        for name in ["", "Admin", "root"] {
+            assert_eq!(name.parse::<Role>(), Err(RoleError), "{name:?}");
+        }
     }
 }

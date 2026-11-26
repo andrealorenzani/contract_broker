@@ -3,17 +3,20 @@
 
 //! PostgreSQL implementation. Every query is parameterised.
 
+mod accounts;
+
 use std::{collections::HashMap, str::FromStr, time::Duration};
 
 use serde_json::Value;
 use sqlx::{
-    PgPool, Row,
+    PgPool, Postgres, Row, Transaction,
     postgres::{PgConnectOptions, PgPoolOptions, PgRow},
 };
 
 use super::{
-    Access, ActiveClients, AdminStore, Check, Consumer, Deployment, DocumentKind, Finding, NewRun,
-    Publication, Result, Run, ServiceInfo, Status, Store, StoreError, TokenInfo, VersionInfo,
+    Access, ActiveClients, ActiveToken, AdminStore, Check, Consumer, Deployment, DocumentKind,
+    Finding, NewRun, Publication, Result, Run, ServiceInfo, Status, Store, StoreError,
+    TeamOverview, TokenInfo, VersionInfo,
 };
 use crate::model::{Environment, ProviderName, ServiceName, TeamName, Version};
 
@@ -119,13 +122,47 @@ impl PgStore {
         Ok(active)
     }
 
-    async fn team_id(&self, team: &TeamName) -> Result<i64> {
-        sqlx::query_scalar("SELECT id FROM teams WHERE name = $1")
-            .bind(team.as_str())
-            .fetch_optional(&self.pool)
-            .await?
-            .ok_or(StoreError::Unknown("team"))
+    /// Starts a transaction that holds the row of a team which is not removed, so a concurrent
+    /// removal cannot leave a grant or an active token behind.
+    async fn lock_team(&self, team: &TeamName) -> Result<(Transaction<'static, Postgres>, i64)> {
+        let mut tx = self.pool.begin().await?;
+        let id = sqlx::query_scalar(
+            "SELECT id FROM teams WHERE name = $1 AND removed_at IS NULL FOR UPDATE",
+        )
+        .bind(team.as_str())
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::Unknown("team"))?;
+        Ok((tx, id))
     }
+}
+
+/// Stores a token of a team that has no active one.
+async fn insert_token(
+    tx: &mut Transaction<'_, Postgres>,
+    team_id: i64,
+    token_hash: &[u8],
+) -> Result<i64> {
+    sqlx::query_scalar(
+        "INSERT INTO api_tokens (team_id, token_hash) VALUES ($1, $2)
+         ON CONFLICT (team_id) WHERE revoked_at IS NULL DO NOTHING RETURNING id",
+    )
+    .bind(team_id)
+    .bind(token_hash)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(StoreError::Exists("active token for this team"))
+}
+
+/// Revokes the active token of a team; false when it had none.
+async fn revoke_active(tx: &mut Transaction<'_, Postgres>, team_id: i64) -> Result<bool> {
+    let done = sqlx::query(
+        "UPDATE api_tokens SET revoked_at = now() WHERE team_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(team_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(done.rows_affected() > 0)
 }
 
 fn check_from_db(value: &str) -> Check {
@@ -551,39 +588,35 @@ impl AdminStore for PgStore {
     }
 
     async fn grant(&self, team: &TeamName, service: &ServiceName) -> Result<()> {
-        let id = self.team_id(team).await?;
+        let (mut tx, id) = self.lock_team(team).await?;
         sqlx::query(
             "INSERT INTO team_services (team_id, service) VALUES ($1, $2)
              ON CONFLICT (team_id, service) DO NOTHING",
         )
         .bind(id)
         .bind(service.as_str())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
 
     async fn remove_grant(&self, team: &TeamName, service: &ServiceName) -> Result<bool> {
-        let id = self.team_id(team).await?;
+        let (mut tx, id) = self.lock_team(team).await?;
         let done = sqlx::query("DELETE FROM team_services WHERE team_id = $1 AND service = $2")
             .bind(id)
             .bind(service.as_str())
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(done.rows_affected() > 0)
     }
 
     async fn add_token(&self, team: &TeamName, token_hash: &[u8]) -> Result<i64> {
-        let team_id = self.team_id(team).await?;
-        sqlx::query_scalar(
-            "INSERT INTO api_tokens (team_id, token_hash) VALUES ($1, $2)
-             ON CONFLICT (team_id) WHERE revoked_at IS NULL DO NOTHING RETURNING id",
-        )
-        .bind(team_id)
-        .bind(token_hash)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(StoreError::Exists("active token for this team"))
+        let (mut tx, team_id) = self.lock_team(team).await?;
+        let id = insert_token(&mut tx, team_id, token_hash).await?;
+        tx.commit().await?;
+        Ok(id)
     }
 
     async fn revoke_token(&self, id: i64) -> Result<bool> {
@@ -613,5 +646,63 @@ impl AdminStore for PgStore {
             })
         })
         .collect()
+    }
+
+    async fn teams(&self) -> Result<Vec<TeamOverview>> {
+        sqlx::query(
+            "SELECT t.name, t.removed_at IS NOT NULL AS removed,
+                    ARRAY(SELECT s.service FROM team_services s
+                           WHERE s.team_id = t.id ORDER BY s.service) AS services,
+                    a.id AS token_id, a.created_at AS token_created_at
+               FROM teams t
+               LEFT JOIN api_tokens a ON a.team_id = t.id AND a.revoked_at IS NULL
+              ORDER BY t.name",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            let id: Option<i64> = row.try_get("token_id")?;
+            let created_at = row.try_get("token_created_at")?;
+            Ok(TeamOverview {
+                name: row.try_get("name")?,
+                removed: row.try_get("removed")?,
+                services: row.try_get("services")?,
+                token: id
+                    .zip(created_at)
+                    .map(|(id, created_at)| ActiveToken { id, created_at }),
+            })
+        })
+        .collect()
+    }
+
+    async fn remove_team(&self, team: &TeamName) -> Result<()> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        revoke_active(&mut tx, id).await?;
+        sqlx::query("DELETE FROM team_services WHERE team_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE teams SET removed_at = now() WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn replace_token(&self, team: &TeamName, token_hash: &[u8]) -> Result<i64> {
+        let (mut tx, team_id) = self.lock_team(team).await?;
+        revoke_active(&mut tx, team_id).await?;
+        let id = insert_token(&mut tx, team_id, token_hash).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    async fn revoke_team_token(&self, team: &TeamName) -> Result<bool> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        let revoked = revoke_active(&mut tx, id).await?;
+        tx.commit().await?;
+        Ok(revoked)
     }
 }

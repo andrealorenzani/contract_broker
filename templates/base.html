@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Contract broker{% endblock %}</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
 </head>
 <body>
-  <header><a href="/">Contract broker</a></header>
+  <header><a href="/">Contract broker</a> <a href="/config">Account and configuration</a></header>
   <main>
   {% block content %}{% endblock %}
   </main>

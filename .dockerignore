@@ -1,0 +1,13 @@
+# Only what the build of the broker needs reaches the image build.
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!src
+!migrations
+!templates
+!static
+# Never a certificate or a key, wherever it lies.
+**/*.pem
+**/*.crt
+**/*.key

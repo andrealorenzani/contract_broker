@@ -1,0 +1,19 @@
+body { font-family: system-ui, sans-serif; margin: 0; color: #1c2430; }
+header { background: #1c2430; padding: 0.75rem 1.5rem; }
+header a { color: #fff; text-decoration: none; font-weight: 600; }
+main { padding: 0 1.5rem 2rem; }
+table { border-collapse: collapse; margin-bottom: 1rem; }
+th, td { border: 1px solid #d0d7de; padding: 0.3rem 0.6rem; text-align: left; vertical-align: top; }
+h3.pass, tr.pass td:first-child { color: #116329; }
+h3.warn, tr.warn td:first-child { color: #7d4e00; }
+h3.fail, tr.fail td:first-child { color: #a40e26; }
+header a + a { margin-left: 1.5rem; font-weight: 400; }
+form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin-bottom: 1rem; }
+label { display: flex; flex-direction: column; font-size: 0.9rem; }
+input, select, button { font: inherit; padding: 0.25rem 0.5rem; }
+td form { margin: 0.3rem 0 0; }
+td button { margin-right: 0.3rem; }
+#message { padding: 0.5rem 0.75rem; border: 1px solid #d0d7de; }
+#message.fail { border-color: #a40e26; color: #a40e26; }
+#new-token { border: 1px solid #7d4e00; padding: 0 0.75rem; }
+code { overflow-wrap: anywhere; }

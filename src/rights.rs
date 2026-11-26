@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! What each role may do: the only place where roles get rights. Pure, no I/O.
+//!
+//! Seeing and changing one's own account needs no right: every signed-in account may.
+
+use crate::model::Role;
+
+/// Something a role may be allowed to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Right {
+    /// View the broker data on the web page.
+    ViewData,
+    /// Manage teams, service grants and write tokens.
+    ManageTeams,
+    /// Manage users and roles, and reset passwords.
+    ManageUsers,
+    /// View the start-up settings.
+    ViewSettings,
+}
+
+/// Whether the role has the right.
+pub fn allows(role: Role, right: Right) -> bool {
+    match role {
+        Role::Untrusted => false,
+        Role::Reader => matches!(right, Right::ViewData),
+        Role::Writer => matches!(right, Right::ViewData | Right::ManageTeams),
+        Role::Admin => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // covers: REQ-036, REQ-040
+    #[test]
+    fn the_full_matrix_of_roles_and_rights() {
+        let rights = [
+            Right::ViewData,
+            Right::ManageTeams,
+            Right::ManageUsers,
+            Right::ViewSettings,
+        ];
+        let expected = [
+            (Role::Untrusted, [false, false, false, false]),
+            (Role::Reader, [true, false, false, false]),
+            (Role::Writer, [true, true, false, false]),
+            (Role::Admin, [true, true, true, true]),
+        ];
+        for (role, row) in expected {
+            for (right, allowed) in rights.into_iter().zip(row) {
+                assert_eq!(allows(role, right), allowed, "{role} {right:?}");
+            }
+        }
+    }
+}

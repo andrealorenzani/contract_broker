@@ -4,6 +4,7 @@
 //! One PostgreSQL container shared by the tests that run at the same time, one database per test.
 
 use std::{
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError, Weak,
         atomic::{AtomicU32, Ordering},
@@ -17,11 +18,12 @@ use axum::{
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use contract_broker::{
+    account::Passwords,
     api::{self, AppState},
     auth,
-    config::DEFAULT_BODY_LIMIT,
-    model::{ServiceName, TeamName},
-    store::{AdminStore, postgres::PgStore, postgres::PoolSettings},
+    config::{DEFAULT_BODY_LIMIT, RuntimeSettings},
+    model::{Role, ServiceName, TeamName, Username},
+    store::{AccountStore, AdminStore, postgres::PgStore, postgres::PoolSettings},
 };
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
@@ -143,6 +145,62 @@ impl Reply {
     }
 }
 
+/// The password of the test accounts.
+pub const PASSWORD: &str = "a long test password";
+
+/// What a signed-in browser holds.
+#[derive(Debug, Clone)]
+pub struct Browser {
+    /// `cb_session=...`
+    pub cookie: String,
+    /// The CSRF token of the session.
+    pub csrf: String,
+}
+
+impl Browser {
+    /// The browser after a successful sign-in.
+    pub fn of(reply: &Reply) -> Self {
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+        let set = reply.headers[header::SET_COOKIE].to_str().unwrap();
+        Self {
+            cookie: set.split(';').next().unwrap().to_owned(),
+            csrf: reply.json()["csrf_token"].as_str().unwrap().to_owned(),
+        }
+    }
+}
+
+/// Settings that the configuration page can show.
+pub fn settings() -> RuntimeSettings {
+    RuntimeSettings {
+        listen: "127.0.0.1:8080".into(),
+        transport: "plain_loopback",
+        database_host: "db.internal".into(),
+        database_name: Some("contracts".into()),
+        ..RuntimeSettings::default()
+    }
+}
+
+/// A directory of its own, removed at the end.
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    pub fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("cb-it-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// The HTTP service over a fresh database.
 pub struct App {
     pub db: Db,
@@ -157,8 +215,8 @@ impl App {
     pub async fn with_limit(body_limit: usize) -> Self {
         let db = Db::new().await;
         let state = AppState {
-            store: Arc::new(db.store.clone()),
-            body_limit,
+            settings: Arc::new(settings()),
+            ..AppState::new(db.store.clone(), body_limit)
         };
         let router = api::router(state, Duration::from_secs(30));
         Self { db, router }
@@ -171,9 +229,25 @@ impl App {
         token: Option<&str>,
         body: impl Into<Body>,
     ) -> Reply {
+        let bearer = token.map(|token| format!("Bearer {token}"));
+        let headers: Vec<(&str, &str)> = bearer
+            .iter()
+            .map(|value| ("authorization", value.as_str()))
+            .collect();
+        self.request(method, path, &headers, body).await
+    }
+
+    /// A request with exactly these headers.
+    pub async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: impl Into<Body>,
+    ) -> Reply {
         let mut request = Request::builder().method(method).uri(path);
-        if let Some(token) = token {
-            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        for (name, value) in headers {
+            request = request.header(*name, *value);
         }
         let response = self
             .router
@@ -189,6 +263,47 @@ impl App {
             headers,
             text: String::from_utf8(bytes.to_vec()).unwrap(),
         }
+    }
+
+    /// A request as the broker's own page sends it: JSON, the cookie and the CSRF token.
+    pub async fn browse(
+        &self,
+        browser: &Browser,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> Reply {
+        let mut headers = vec![("cookie", browser.cookie.as_str())];
+        if method != Method::GET {
+            headers.push(("content-type", "application/json"));
+            headers.push(("x-csrf-token", browser.csrf.as_str()));
+        }
+        let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
+        self.request(method, path, &headers, body).await
+    }
+
+    /// An account of this role with [`PASSWORD`].
+    pub async fn account(&self, name: &str, role: Role) -> Username {
+        let name = Username::new(name).unwrap();
+        let hash = Passwords::default().hash(PASSWORD.into()).await.unwrap();
+        self.db.store.create_user(&name, &hash, role).await.unwrap();
+        name
+    }
+
+    pub async fn sign_in(&self, name: &str, password: &str) -> Reply {
+        self.request(
+            Method::POST,
+            "/api/v1/session",
+            &[("content-type", "application/json")],
+            json!({"username": name, "password": password}).to_string(),
+        )
+        .await
+    }
+
+    /// A browser signed in to a new account of this role.
+    pub async fn signed_in(&self, name: &str, role: Role) -> Browser {
+        self.account(name, role).await;
+        Browser::of(&self.sign_in(name, PASSWORD).await)
     }
 
     pub async fn get(&self, path: &str) -> Reply {

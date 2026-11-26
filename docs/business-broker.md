@@ -24,20 +24,28 @@ The broker is the shared store of contracts. It is a Rust web service in the rep
 - REQ-004 (implemented): Every write (publish a definition, record a deployment, attach an external Swagger file, store a verification result) requires a bearer token of a team (REQ-030) that covers the service written to (REQ-031). A missing, wrong or out-of-scope token is refused. Reads need no token.
 - REQ-005 (implemented): All data is stored in PostgreSQL and survives a restart of the broker.
 - REQ-006 (implemented): The REST API lists services, versions, endpoint definitions, client definitions, deployments per environment and verification results.
-- REQ-007 (implemented): A read-only web page shows the services, their versions, who calls whom, the deployments per environment and the verification results.
+- REQ-007 (implemented): A read-only web page shows the services, their versions, who calls whom, the deployments per environment and the verification results. From 0.1.0 the page is shown only after sign-in with an account of role reader, writer or admin; the REST API stays open (REQ-006).
 - REQ-008 (implemented): Publishing again the same service and version replaces the definitions of that version (the last publish wins). The broker keeps the time of each publish.
 - REQ-009 (implemented): A team can attach to the broker, for a consuming service, a version and an external provider, the API definition of that provider. The accepted formats are OpenAPI 3.x and Swagger 2.0; a Swagger 2.0 file is converted automatically, and the conversion may change types or names. The attached file belongs to the consuming service: it is stored per consuming service, version and provider, and it validates that service's calls to that provider, unless the service's POM declares its own file for that provider, which then wins (REQ-019).
-- REQ-030 (implemented): A broker administrator creates one write token per team and lists the services that team may write for. The administrator can revoke a token; a revoked token is refused at once.
+- REQ-030 (implemented): A writer or an administrator (REQ-036) creates, on the configuration page (REQ-039), one write token per team and lists the services that team may write for. The token is shown once. The same role can revoke a token; a revoked token is refused at once.
 - REQ-031 (implemented): A write token covers only the services listed for its team. A write for any other service is refused, whatever the kind of write.
+- REQ-041 (implemented): The broker ships a Dockerfile that builds a container image running `contract_broker serve`. The image takes all its settings from environment variables and holds no credentials. The operator mounts the TLS certificate and its private key into the container (REQ-043); without them the container does not start on its network address (REQ-044).
+- REQ-042 (implemented): For each version tag, the release pipeline publishes the image to the GitHub Container Registry, tagged with the version number, and with `latest` for the newest release. Registry choice: GitHub Container Registry, because it uses the repository's own access and needs no extra account. The pipeline is checked by a test that reads the workflow file; the real push is confirmed only by the first version tag after this release.
+- REQ-043 (implemented): The broker serves HTTPS itself. When the operator gives it a TLS certificate and its private key, every page and every REST call is served over HTTPS only; nothing is served over plain HTTP on that address.
+- REQ-044 (implemented): Without a certificate and key, the broker serves plain HTTP on a loopback address only (local use, or a reverse proxy on the same machine). It refuses to start on any other address until a certificate and key are given. It never generates a self-signed certificate, and no option turns this off.
+- REQ-045 (implemented): Credentials are never sent in clear. Passwords, write tokens and session cookies are accepted by the broker only over HTTPS, or on the plain HTTP listener of a loopback address (REQ-044). Session cookies are always marked Secure. The one exception is the Maven plugin's opt-in to plain HTTP for a remote broker (REQ-015), which is the user's own choice; the broker itself never accepts a credential in clear from a non-loopback address.
 
 ## Security
 
-- Writes need a bearer token; reads are open to everyone who can reach the broker.
-- Write tokens are per team, created and revoked by a broker administrator, and limited to the team's services (REQ-030, REQ-031). There is no shared write token.
+- Writes need a bearer token. REST reads are open to everyone who can reach the broker; from 0.1.0 the web page needs a signed-in account.
+- From 0.1.0 the broker serves HTTPS itself when the operator gives it a certificate and key, and credentials never travel in clear (REQ-043 to REQ-045). Without them, plain HTTP exists only on a loopback address. The Maven plugin alone may send its token over plain HTTP, and only when the user opts in (REQ-015).
+- Write tokens are per team, created and revoked by a writer or an administrator on the configuration page (from 0.1.0), and limited to the team's services (REQ-030, REQ-031). There is no shared write token.
 - Tokens are never stored in the clear by the broker (assumption, to be confirmed by the Architect).
-- Logins for the administrators themselves are not part of 0.0.1 (assumption: administration is done by the operators of the broker).
+- From 0.1.0, people sign in with accounts and roles on the configuration page (see [accounts and roles](business-access.md) and [configuration page](business-ui.md)).
 
 ## Known limitations (expected)
 
-- A leaked team token can write for that team's services until an administrator revokes it.
+- A leaked team token can write for that team's services until a writer or an administrator revokes it.
 - Last publish wins (REQ-008): a re-published version can change without a new version number.
+- The operator provides the certificate (no automatic issuance); a renewed certificate takes effect after a restart.
+- A deployment behind a reverse proxy is supported only when the broker serves HTTPS itself, or when the proxy and the broker share a machine (REQ-044).

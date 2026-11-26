@@ -1,10 +1,15 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.0.1-blue)
-![coverage](https://img.shields.io/badge/coverage-98.2%25-brightgreen)
+![version](https://img.shields.io/badge/version-0.1.0-blue)
+![coverage](https://img.shields.io/badge/coverage-98.1%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
+![axum](https://img.shields.io/badge/axum-0.8.9-blue)
+![sqlx](https://img.shields.io/badge/sqlx-0.9.1-blue)
+![tokio](https://img.shields.io/badge/tokio-1.54.1-blue)
+![askama](https://img.shields.io/badge/askama-0.16.1-blue)
+![clap](https://img.shields.io/badge/clap-4.6.10-blue)
 [![build](https://github.com/andrealorenzani/contract_broker/actions/workflows/build.yml/badge.svg)](https://github.com/andrealorenzani/contract_broker/actions/workflows/build.yml)
 
 ## What the project is
@@ -13,61 +18,86 @@ contract_broker keeps the API contracts of Spring Boot services in one place. It
 
 It has two parts:
 
-- **Broker** (Rust): stores the endpoint definitions (OpenAPI/Swagger) and client definitions of each service, per version, and the version deployed in each environment, in PostgreSQL. It offers a REST API and a read-only web page showing who calls whom.
+- **Broker** (Rust): stores the endpoint definitions (OpenAPI/Swagger) and client definitions of each service, per version, and the version deployed in each environment, in PostgreSQL. It offers a REST API and a web page showing who calls whom.
 - **Maven plugin** (Java): added to a Spring Boot 3.x or later project, it publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
 
 Teams get a single view of their callers and providers, and the build fails before a breaking change is merged.
 
-The project is in its first version (0.0.1): the broker and the Maven plugin are implemented, and no release has been published yet.
-
 ## Installation
 
-Nothing is released or published yet (no prebuilt executables, no Maven Central artefacts): build from source.
+No version has been released yet, so there are no published executables or artefacts: build from source, or build the container image.
 
+- **Container image** (broker): `docker build -t contract_broker .` in the repository root. Once a version is released, the image is published to `ghcr.io/andrealorenzani/contract_broker`.
 - **Broker** (Rust): install the latest stable Rust, clone the repository and run `cargo build --release`. The executable is `target/release/contract_broker`.
 - **Maven plugin** (Java, Maven): clone the repository and run `mvn -f java/pom.xml install`. This installs `contract-annotations` and `contract-maven-plugin` in the local Maven repository, where the projects that use them find them.
 
+Prebuilt executables and the Maven artefacts will be attached to the GitHub Releases.
+
 ## Usage
 
-**Running the broker.** Start `contract_broker serve` (the executable from the build, or `cargo run --release -- serve`) with `CONTRACTBROKER_DATABASE_URL` set to a PostgreSQL database; the tables are created or updated at start-up. Other options (listen address, body limit, pool size, request timeout) are listed in [code](docs/code-broker.md#running). The broker speaks plain HTTP: put a TLS reverse proxy in front of it when it is reached over a network.
+**Running the broker over HTTPS.** Set the database, the address, and the certificate and key in PEM format (the certificate chain, leaf first). The tables are created or updated at start-up:
 
-**Teams and tokens.** Operators create a team with `contract_broker admin team add <team>`, give it one write token with `contract_broker admin token issue <team>` (shown once), and give the team access to its services with `contract_broker admin team grant <team> <service>`. A team has one active token: to replace it, revoke it and issue a new one. The token is never written in a POM; the plugin reads it from `CONTRACTBROKER_TOKEN` or `-Dcontractbroker.token`.
+```sh
+export CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database
+export CONTRACTBROKER_LISTEN=0.0.0.0:8443
+export CONTRACTBROKER_TLS_CERT=/etc/contract-broker/tls.crt
+export CONTRACTBROKER_TLS_KEY=/etc/contract-broker/tls.key
+contract_broker serve
+```
 
-**Maven plugin.** Add `contract-annotations` and `contract-maven-plugin` (group `name.andrealorenzani.contractbroker`, version `0.0.1`, installed locally as described above) to a Spring Boot 3.x or later project, and set `brokerUrl` and `environment` in the plugin configuration. The goal `verify` (test phase) checks the project's contracts against the broker in both directions; `publish` (package phase) sends them, from the main branch by default. Builds fail on broken contracts by default; each check can be set to `fail`, `warn` or `ignore`. All settings are listed in [plugin settings](docs/code-plugin.md#using-the-plugin).
+Without a certificate and key the broker serves plain HTTP on `127.0.0.1:8080`, for local use only.
 
-**Naming the target of a call.** Mark the provider with `@ContractProvider("name")`, on a client class, a client method, a Feign or `@HttpExchange` interface, or the `@Bean` that builds the HTTP client. When several apply, the nearest one wins.
+**First sign-in.** On a new database the broker creates the account `admin` with the password `password`. Sign in at `https://broker.example.com:8443/login` and change that password at once, before the broker is reachable by anyone else.
 
-**External providers.** A provider that is not a service of the broker can be given a Swagger file with `externalSwaggers` (for example `<payments>src/contracts/payments.yaml</payments>`). A file declared in the POM takes precedence over the file held by the broker, and a declared file that cannot be used fails the calls.
+**Teams and tokens.** Operators create a team, give it one write token (shown once) and the services it may write for. The configuration page at `/config` does the same:
 
-**Path parameters** are compared by position, not by name: `/users/{id}` and `/users/{userId}` describe the same path.
+```sh
+contract_broker admin team add payments-team
+contract_broker admin team grant payments-team billing
+contract_broker admin token issue payments-team
+```
 
-## Latest changes
+The token is never written in a POM: the plugin reads it from `CONTRACTBROKER_TOKEN` or `-Dcontractbroker.token`.
 
-- **0.0.1** — first version: the broker (REST API, read-only web page, PostgreSQL storage, team tokens) and the Maven plugin (`verify` and `publish` of Spring Boot 3.x or later contracts, checks in both directions).
+**Container.** The image serves HTTPS on port 8443 and needs the certificate and key in a mounted directory:
 
-Older changes: [changelog](docs/changelog.md) and the release notes in [releases](releases/).
+```sh
+docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
+  -e CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database contract_broker
+```
+
+**Maven plugin.** Add the annotations and the plugin to a Spring Boot 3.x or later project, and set `brokerUrl` and `environment`:
+
+```xml
+<dependency>
+  <groupId>name.andrealorenzani.contractbroker</groupId>
+  <artifactId>contract-annotations</artifactId>
+  <version>0.1.0</version>
+</dependency>
+
+<plugin>
+  <groupId>name.andrealorenzani.contractbroker</groupId>
+  <artifactId>contract-maven-plugin</artifactId>
+  <version>0.1.0</version>
+  <configuration>
+    <brokerUrl>https://broker.example.com:8443</brokerUrl>
+    <environment>test</environment>
+  </configuration>
+</plugin>
+```
+
+The goal `verify` checks the contracts against the broker at test time, and `publish` sends them after the build. Builds fail on broken contracts by default.
+
+The details of every setting, the certificates, the accounts, the container, the commands, the external providers and the rules for naming and matching calls are in the [usage details](docs/usage.md).
 
 ## Documentation
 
+- [Usage details](docs/usage.md): broker options, HTTPS and certificates, accounts, configuration page, container, commands, plugin settings, known limitations, latest changes.
 - [Business](docs/business.md): purpose, users, requirements.
 - [Architecture](docs/architecture.md)
 - [Code](docs/code.md)
 - [Changelog](docs/changelog.md)
 - [Roadmap](docs/roadmap.md)
-
-## Known limitations
-
-- Static analysis cannot see values computed only at runtime; such calls are reported as unresolved, not skipped.
-- Constant values are followed to a depth of 3; deeper URL constructions are reported as unresolved.
-- Strict defaults can block a build on an external provider until the provider is declared or a Swagger file is attached.
-- An external provider with no file declared in the POM is validated only if the broker holds a file for that service and exact version.
-- `verify` reads only the declared files of the providers the build calls; `publish` catches the other broken files.
-- Only Spring Boot 3.x or later projects are analysed; Spring Boot 2.x is not supported, and Spring Boot 4 is not tested yet. Kotlin is not tested.
-- Annotations used as meta-annotations and calls through interface dispatch are not read; client interfaces and controllers are read only from the project's own classes.
-- The breaking-change comparison does not cover enum values, nullability, cookies or non-JSON content.
-- A leaked team token can write for that team's services until an administrator revokes it.
-- The last publish of a service and version replaces its definitions, so a version can change without a new version number.
-- The broker has no pagination, no health route, no retention of verification runs and no header-read timeout; use a reverse proxy for the timeout.
 
 ## Licence
 

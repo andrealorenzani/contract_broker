@@ -9,7 +9,9 @@ use contract_broker::{app, config::Cli};
 #[tokio::main]
 async fn main() -> ExitCode {
     app::init_logging();
-    match app::run(Cli::parse(), app::shutdown_signal(), &mut std::io::stdout()).await {
+    let (mut input, mut out) = (std::io::stdin(), std::io::stdout());
+    let run = app::run(Cli::parse(), app::shutdown_signal(), &mut input, &mut out);
+    match run.await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("error: {error}");

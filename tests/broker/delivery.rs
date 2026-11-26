@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! What the container image and its publication must hold, read from the files that define them.
+
+use std::path::Path;
+
+fn read(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// The lines without comments, with continued lines joined.
+fn instructions(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with('#') && !line.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("\\\n", " ")
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+// covers: REQ-041, REQ-044
+#[test]
+fn the_image_runs_the_service_with_mounted_certificates_and_no_secret() {
+    let lines = instructions(&read("Dockerfile"));
+    let has = |expected: &str| {
+        assert!(
+            lines.iter().any(|line| line == expected),
+            "{expected}: {lines:#?}"
+        );
+    };
+    has("FROM rust:1-bookworm AS build");
+    has("RUN cargo build --release --locked --bin contract_broker");
+    has("FROM gcr.io/distroless/cc-debian12:nonroot");
+    has("ENV CONTRACTBROKER_LISTEN=0.0.0.0:8443 \
+         CONTRACTBROKER_TLS_CERT=/run/contract-broker/tls/tls.crt \
+         CONTRACTBROKER_TLS_KEY=/run/contract-broker/tls/tls.key");
+    has("EXPOSE 8443");
+    has("USER nonroot:nonroot");
+    has(r#"ENTRYPOINT ["/usr/local/bin/contract_broker"]"#);
+    has(r#"CMD ["serve"]"#);
+    // Every source that is compiled in is copied, and nothing else from the build context.
+    let copies: Vec<&str> = lines
+        .iter()
+        .filter(|line| line.starts_with("COPY ") || line.starts_with("ADD "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        copies,
+        [
+            "COPY Cargo.toml Cargo.lock build.rs ./",
+            "COPY src ./src",
+            "COPY migrations ./migrations",
+            "COPY templates ./templates",
+            "COPY static ./static",
+            "COPY --from=build /build/target/release/contract_broker \
+             /usr/local/bin/contract_broker",
+        ]
+    );
+    let text = lines.join("\n");
+    for secret in ["DATABASE_URL", "TOKEN", "PASSWORD", "postgres://"] {
+        assert!(!text.contains(secret), "{secret}");
+    }
+}
+
+// covers: REQ-041
+#[test]
+fn only_the_sources_reach_the_image_build() {
+    let lines = instructions(&read(".dockerignore"));
+    assert_eq!(lines[0], "*", "everything is excluded first");
+    let kept: Vec<&str> = lines.iter().filter_map(|l| l.strip_prefix('!')).collect();
+    assert_eq!(
+        kept,
+        [
+            "Cargo.toml",
+            "Cargo.lock",
+            "build.rs",
+            "src",
+            "migrations",
+            "templates",
+            "static"
+        ]
+    );
+    // Certificates and keys are excluded after the exceptions, so none can slip back in.
+    let last_kept = lines
+        .iter()
+        .rposition(|line| line.starts_with('!'))
+        .unwrap();
+    for pattern in ["**/*.pem", "**/*.crt", "**/*.key"] {
+        let at = lines.iter().position(|line| line == pattern);
+        assert!(at.is_some_and(|at| at > last_kept), "{pattern}");
+    }
+}
+
+// covers: REQ-042
+#[test]
+fn a_version_tag_publishes_the_image_to_the_github_registry() {
+    let workflow = read(".github/workflows/build.yml");
+    assert!(
+        workflow.contains("tags: [\"v*\"]"),
+        "tags start the workflow"
+    );
+    let (before, job) = workflow
+        .split_once("\n  container:\n")
+        .expect("a container job");
+    for expected in [
+        "needs: [check]",
+        "if: startsWith(github.ref, 'refs/tags/v')",
+        "packages: write",
+        "uses: docker/login-action@",
+        "registry: ghcr.io",
+        "password: ${{ secrets.GITHUB_TOKEN }}",
+        "images: ghcr.io/${{ github.repository }}",
+        "type=semver,pattern={{version}}",
+        "type=raw,value=latest",
+        "uses: docker/build-push-action@",
+        "platforms: linux/amd64",
+        "push: true",
+        "tags: ${{ steps.image.outputs.tags }}",
+    ] {
+        assert!(job.contains(expected), "{expected}");
+    }
+    assert!(
+        !before.contains("packages: write"),
+        "only this job may write"
+    );
+    // Actions are pinned to a commit.
+    for line in job.lines().filter(|line| line.contains("uses: ")) {
+        let pin = line
+            .split('@')
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next());
+        assert!(
+            pin.is_some_and(|sha| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())),
+            "{line}"
+        );
+    }
+}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Sign in - Contract broker{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
+{% block content %}
+<noscript><p>This page needs JavaScript.</p></noscript>
+<p id="message" role="status" hidden></p>
+<h1>Sign in</h1>
+<form id="sign-in" method="post">
+  <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit">Sign in</button>
+</form>
+<h2>Register</h2>
+<p>A new account sees nothing until an administrator gives it a role. The password needs at least 12 characters.</p>
+<form id="register" method="post">
+  <label>Username <input name="username" autocomplete="username" required minlength="3" maxlength="64"></label>
+  <label>Password <input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+  <button type="submit">Register</button>
+</form>
+{% endblock %}

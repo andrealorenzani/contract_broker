@@ -10,7 +10,12 @@ use axum::{
 };
 use serde_json::json;
 
-use crate::{definitions::DocumentError, model::NameError, store::StoreError};
+use crate::{
+    account::{HashError, PolicyError},
+    definitions::DocumentError,
+    model::{NameError, RoleError, UsernameError},
+    store::StoreError,
+};
 
 /// An error answered to an HTTP client as `{"error": code, "message": text}`.
 #[derive(Debug, thiserror::Error)]
@@ -21,6 +26,24 @@ pub enum ApiError {
     /// Valid token whose team may not write for the service.
     #[error("the token does not cover this service")]
     Forbidden,
+    /// No sign-in session, or one that ended, or a disabled account.
+    #[error("sign in first")]
+    Unauthenticated,
+    /// Sign-in refused: the same for an unknown user, a wrong password and a disabled account.
+    #[error("wrong username or password")]
+    InvalidCredentials,
+    /// A session write that does not prove it comes from the broker's own page or tools.
+    #[error("the request needs a JSON content type, a valid X-CSRF-Token and the same origin")]
+    Csrf,
+    /// The account must change its password before anything else.
+    #[error("change the password first")]
+    PasswordChangeRequired,
+    /// The role of the account does not allow the action.
+    #[error("your role does not allow this")]
+    RoleForbidden,
+    /// The change collides with what exists.
+    #[error("{0}")]
+    Conflict(String),
     /// The service, version, environment or document does not exist.
     #[error("{0}")]
     NotFound(String),
@@ -35,7 +58,7 @@ pub enum ApiError {
     Invalid(String),
     /// A failure of the broker; the detail is only logged.
     #[error("internal error")]
-    Internal(#[source] StoreError),
+    Internal(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 impl ApiError {
@@ -44,6 +67,12 @@ impl ApiError {
         match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthenticated"),
+            Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "invalid_credentials"),
+            Self::Csrf => (StatusCode::FORBIDDEN, "csrf_failed"),
+            Self::PasswordChangeRequired => (StatusCode::FORBIDDEN, "password_change_required"),
+            Self::RoleForbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             Self::BadBody => (StatusCode::BAD_REQUEST, "bad_request"),
@@ -57,8 +86,41 @@ impl From<StoreError> for ApiError {
     fn from(error: StoreError) -> Self {
         match error {
             StoreError::Unknown(what) => Self::Invalid(format!("unknown {what}")),
-            other => Self::Internal(other),
+            conflict @ (StoreError::Exists(_) | StoreError::LastAdmin) => {
+                Self::Conflict(conflict.to_string())
+            }
+            other => Self::Internal(Box::new(other)),
         }
+    }
+}
+
+impl From<HashError> for ApiError {
+    fn from(error: HashError) -> Self {
+        Self::Internal(Box::new(error))
+    }
+}
+
+impl From<rand::rngs::SysError> for ApiError {
+    fn from(error: rand::rngs::SysError) -> Self {
+        Self::Internal(Box::new(error))
+    }
+}
+
+impl From<UsernameError> for ApiError {
+    fn from(error: UsernameError) -> Self {
+        Self::Invalid(error.to_string())
+    }
+}
+
+impl From<RoleError> for ApiError {
+    fn from(error: RoleError) -> Self {
+        Self::Invalid(error.to_string())
+    }
+}
+
+impl From<PolicyError> for ApiError {
+    fn from(error: PolicyError) -> Self {
+        Self::Invalid(error.to_string())
     }
 }
 
@@ -82,7 +144,8 @@ impl IntoResponse for ApiError {
         }
         let body = Json(json!({ "error": code, "message": self.to_string() }));
         let mut response = (status, body).into_response();
-        if status == StatusCode::UNAUTHORIZED {
+        // Only the token routes ask for a bearer token.
+        if matches!(self, Self::Unauthorized) {
             response.headers_mut().insert(
                 header::WWW_AUTHENTICATE,
                 header::HeaderValue::from_static("Bearer"),

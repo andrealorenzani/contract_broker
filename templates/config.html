@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Configuration - Contract broker{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
+{% block content %}
+<noscript><p>This page needs JavaScript.</p></noscript>
+<p id="message" role="status" hidden></p>
+<section id="account" hidden>
+  <h1>Account</h1>
+  <p>Signed in as <strong id="who"></strong> with the role <strong id="role"></strong>.</p>
+  <p id="must-change" hidden>Choose a new password before anything else.</p>
+  <p id="no-role" hidden>Your account has no role yet: ask an administrator.</p>
+  <h2>Change the password</h2>
+  <form id="change-password" method="post">
+    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New password (at least 12 characters) <input name="new" type="password" autocomplete="new-password" required minlength="12"></label>
+    <button type="submit">Change password</button>
+  </form>
+  <button id="sign-out" type="button">Sign out</button>
+</section>
+
+<section id="teams" hidden>
+  <h2>Teams, write tokens and service grants</h2>
+  <div id="new-token" hidden>
+    <p>Token of the team <strong id="new-token-team"></strong>. It is shown only now: store it safely.</p>
+    <p><code id="new-token-value"></code></p>
+  </div>
+  <form id="add-team" method="post">
+    <label>New team <input name="name" required maxlength="100"></label>
+    <button type="submit">Create team</button>
+  </form>
+  <table>
+    <thead><tr><th>Team</th><th>Services</th><th>Write token</th><th>Actions</th></tr></thead>
+    <tbody id="team-rows"></tbody>
+  </table>
+</section>
+
+<section id="users" hidden>
+  <h2>Users and roles</h2>
+  <table>
+    <thead><tr><th>Username</th><th>Role</th><th>State</th><th>Actions</th></tr></thead>
+    <tbody id="user-rows"></tbody>
+  </table>
+</section>
+
+<section id="settings" hidden>
+  <h2>Start-up settings</h2>
+  <p>Read-only: they are set in the environment of the broker and need a restart.</p>
+  <table><tbody id="setting-rows"></tbody></table>
+</section>
+{% endblock %}

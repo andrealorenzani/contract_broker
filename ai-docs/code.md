@@ -4,17 +4,20 @@
 
 - docs/code.md § Code — L1-4 (4 lines)
 - docs/code.md § Sub-documents — L5-9 (5 lines)
-- docs/code.md § Layout — L10-19 (10 lines)
-- docs/code.md § Requirements to build and test — L20-25 (6 lines)
-- docs/code.md § Commands — L26-39 (14 lines)
-- docs/code.md § Conventions — L40-47 (8 lines)
-- docs/code.md § Testing approach — L48-52 (5 lines)
+- docs/code.md § Layout — L10-20 (11 lines)
+- docs/code.md § Requirements to build and test — L21-27 (7 lines)
+- docs/code.md § Commands — L28-42 (15 lines)
+- docs/code.md § Conventions — L43-50 (8 lines)
+- docs/code.md § Testing approach — L51-56 (6 lines)
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
-- docs/code-broker.md § Modules — L5-20 (16 lines)
-- docs/code-broker.md § Running — L21-39 (19 lines)
-- docs/code-broker.md § Administration — L40-52 (13 lines)
-- docs/code-broker.md § REST API — L53-56 (4 lines)
-- docs/code-broker.md § Main patterns — L57-63 (7 lines)
+- docs/code-broker.md § Modules — L5-25 (21 lines)
+- docs/code-broker.md § Running — L26-47 (22 lines)
+- docs/code-broker.md § Transport — L48-53 (6 lines)
+- docs/code-broker.md § Container — L54-63 (10 lines)
+- docs/code-broker.md § Accounts — L64-67 (4 lines)
+- docs/code-broker.md § Administration — L68-87 (20 lines)
+- docs/code-broker.md § REST API — L88-100 (13 lines)
+- docs/code-broker.md § Main patterns — L101-109 (9 lines)
 - docs/code-plugin.md § Code: Maven plugin — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-14 (10 lines)
 - docs/code-plugin.md § Using the plugin — L15-62 (48 lines)
@@ -25,23 +28,32 @@
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
-## State (0.0.1)
+## State (0.1.0)
 
-All REQ-001..032 built and tested (status lines in docs/business*.md are the product side's to change). Suite green: Rust 30 tests, line coverage 98.2; Java 67 tests, 92.9. CI workflow unchanged (testcontainers works on the ubuntu runner).
+REQ-001..045 implemented. Suite green: Rust 77 tests (35 unit, 42 integration), line coverage 98.1; Java 92.9; features 45/45. Image built and smoke-tested locally (37 MB, HTTPS, TLS 1.2 refused, clean SIGTERM); never pushed: the `container` job is unproven until the first `v*` tag.
 
 ## Module map
 
-Rust `src/`: lib.rs, main.rs (wiring) | app (serve/run/shutdown) | config (clap: Cli, ServeArgs, AdminCommand) | model (name_type! macro) | store/mod (traits Store, AdminStore, records, Status, Check) | store/postgres (PgStore, PoolSettings, all SQL) | auth (generate, hash, authorize) | definitions (parse, check_openapi, check_clients) | resolve | api (router, handlers, read_json) | web (askama, CSP) | admin | error (ApiError). migrations/0001_init.sql (embedded; build.rs tracks it). templates/.
-Tests `tests/broker/{main,support,store,api,web,admin}.rs`.
+Rust `src/`: lib.rs, main.rs (wiring; stdin/stdout passed in) | app (bootstrap, serve, run) | config (Cli, ServeArgs, RuntimeSettings, AdminCommand/UserCommand) | transport (prepare -> Mode, serve, Limits) | model (name_type!, Username, Role) | store/mod (Store, AdminStore, Broker, records) + store/accounts (AccountStore) | store/postgres/{mod,accounts}.rs (all SQL) | auth | account (policy, Passwords, DUMMY_HASH) | session (cookie, CSRF, authenticate, Session::require) | rights (allows) | definitions | resolve | api.rs (router, token routes, read_body) + api/{account,admin}.rs | web (read pages, gate `refusal`) | ui (login/config, static) | admin (CLI) | error (ApiError). migrations/0001_init, 0002_accounts (embedded, build.rs tracks). templates/, static/{app.js,style.css} (include_str!). Dockerfile + whitelist .dockerignore.
+Tests `tests/broker/{main,support,store,api,web,admin,accounts,config_page,transport,delivery}.rs`.
 
 Java `java/`: contract-annotations (ContractProvider) | contract-core (Json, model records, check/{Report, ContractValidator, SchemaCompatibility, PathTemplate, References}, openapi/OpenApiReader) | contract-broker-client (BrokerClient, BrokerAddress, 2 exceptions) | contract-analysis (ProjectAnalyzer, ProjectClasses, Annotations, ApplicationConfig, TypeRef, SchemaBuilder, Mappings, EndpointExtractor; clients/{ClientAnalyzer, Engine, Interpreter, State, Value, Obj, Frame, Invocation, Observations, Injection, Provider, Proxies, InterfaceClients, UrlResolver, *Model}) | contract-maven-plugin (AbstractContractMojo, PublishMojo/VerifyMojo -> PublishRunner/VerifyRunner, Settings, Build, BranchDetector).
 
-## Patterns and why
+## Patterns and why: broker
 
-- Store traits with `impl Future + Send` (no async-trait); handlers generic over S.
-- Body read by hand (`to_bytes`) after auth: refused writes never buffer 10 MiB; 413 = LengthLimitError.
-- One active token per team: partial unique index `api_tokens_active` (REQ-030 "one write token per team").
-- Clear token exists only in `auth::NewToken` (no Debug); `DatabaseUrl` Debug redacted; URL parse error replaced (would echo password).
+- Store traits with `impl Future + Send` (no async-trait); handlers generic over S; `Broker` = Store + AdminStore + AccountStore.
+- Body read by hand (`to_bytes`) after the checks: refused writes never buffer; 413 = LengthLimitError. Limits 10 MiB token writes, 4 KiB account, 16 KiB admin.
+- Session write order: authenticate -> check_csrf -> require(right) (gate before right) -> body. Admin handlers must start with `reader`/`writer` (api/admin.rs).
+- CSRF token = base64(SHA-256("contract-broker csrf:" + session token)): returnable by GET /session while only its digest is stored. Compared as digests with `==` (ADR-044).
+- Sign-in/register also need JSON content type and matching Origin (`check_same_site`): no login CSRF.
+- Races: `lock_team` (FOR UPDATE, not removed) for every team write; `change_account` locks enabled admins; `create_session` takes FOR SHARE on user with the verified hash; `change_password` is conditional on the old hash.
+- Argon2 only through `Passwords`; the permit moves into the blocking closure. DUMMY_HASH params must equal the crate default (test checks).
+- Transport: HTTP/1 only (hyper-util auto builder `http1_only`) so the header timeout covers the first byte; slot acquired before accept; TLS13 only via builder (the `tls12` feature is compiled in by sqlx); plain mode re-checks loopback in `serve`; PEM/parse errors replaced (could echo key lines).
+- One active token per team: partial unique index `api_tokens_active` (REQ-030).
+- No `Debug` on NewToken, Credentials, NewSession, request bodies with passwords; DatabaseUrl redacted.
+
+## Patterns and why: plugin
+
 - Analysis: own CFG worklist interpreter over immutable `Obj` snapshots in a per-state heap; merge differing values -> `Value::Unknown`; MAX_VISITS 40; helper depth 3 (`Engine.HELPER_DEPTH`).
 - `Observations.select`: per call site prefer view with response, then depth 0; parametric failures of methods with callers are dropped unless nothing else remains.
 - Constants never type a parameter (schema `{}`), to avoid false type breaks.
@@ -50,17 +62,18 @@ Java `java/`: contract-annotations (ContractProvider) | contract-core (Json, mod
 
 ## Conventions
 
-SPDX header on every .rs/.java (also build.rs). `// covers: REQ-NNN` above tests. No unsafe. Comments say why.
+SPDX header on every .rs/.java (also build.rs, app.js, Dockerfile). `// covers: REQ-NNN` above tests. No unsafe. Comments say why. Log lines never contain secrets; the bootstrap message must not contain the word "password" (test).
 
 ## Test strategy
 
-Rust: one integration binary; `support::server()` shares one postgres:17-alpine container through `Weak` (removed when the last user drops; a static would never drop), one database per test. Java: `analysis.testing.FixtureProject` (in `contract-analysis/src/fixtures/java`, added as test source to analysis and plugin by build-helper 3.8.0; no test jar) compiles text fixtures with javax.tools; surefire `useManifestOnlyJar=false`. FakeBroker = JDK HttpServer. Shared wire fixture `java/contract-core/src/test/resources/client-definition.json` is included by `src/definitions.rs` tests (moving it breaks the Rust build of tests).
+Rust: one integration binary; `support::server()` shares one postgres:17-alpine container through `Weak` (removed when the last user drops), one database per test. `support::{App, Browser}`: `signed_in(name, role)`, `browse` (cookie + CSRF), `request` (exact headers). Transport tests use real sockets, rcgen certs in temp dirs, short `Limits`; no sleeps except bounded "must still wait" timeouts. delivery.rs parses Dockerfile/.dockerignore/build.yml as text. ui.rs tests tie app.js to the templates. Java: `analysis.testing.FixtureProject` (in `contract-analysis/src/fixtures/java`, added as test source to analysis and plugin by build-helper 3.8.0) compiles text fixtures with javax.tools; surefire `useManifestOnlyJar=false`. FakeBroker = JDK HttpServer. Shared wire fixture `java/contract-core/src/test/resources/client-definition.json` is included by `src/definitions.rs` tests.
 
 ## Requirement -> tests
 
-- 001,002: definitions.rs, tests/broker/{store,api}; ClientDefinitionJsonTest
-- 003,005: tests/broker/store; 006: api; 007: web.rs, broker/web; 008: store, api
-- 004: broker/api, BrokerClientTest, PublishMojoTest; 030,031: broker/{admin,api}, ConfigurationTest
+- 001,002: definitions.rs, broker/{store,api}; ClientDefinitionJsonTest
+- 003,005: broker/store; 006: broker/api; 008: store, api
+- 007: web.rs (escape), broker/web (pages, gate)
+- 004: broker/api, BrokerClientTest, PublishMojoTest; 030: broker/{admin,api,config_page}, ConfigurationTest; 031: admin, api, config_page
 - 009: broker/{store,api}, OpenApiReaderTest, BrokerClientTest, PublishMojoTest
 - 010,011: PublishMojoTest, BrokerClientTest, EndpointExtractorTest
 - 012,013,014: {RestTemplate,FluentClient,OtherLibraries}AnalysisTest, ClientDefinitionJsonTest
@@ -68,23 +81,35 @@ Rust: one integration binary; `support::server()` shares one postgres:17-alpine 
 - 018,019,023,024,026: VerifyMojoTest, ReportTest, BrokerClientTest
 - 020,021,022: ContractValidatorTest, broker/api, VerifyMojoTest; 025: ContractValidatorTest
 - 027: OtherLibrariesAnalysisTest (marker file), VerifyMojoTest; 028: analysis tests
-- 029: QualityGateTest (5 modules, version = Cargo.toml, no module overrides jacoco); 032: model.rs, PublishMojoTest
+- 029: QualityGateTest; 032: model.rs, PublishMojoTest
+- 033: model.rs, broker/accounts; 034: account.rs, admin.rs, broker/accounts
+- 035: model.rs, session.rs, broker/{accounts,admin,config_page}; 036: rights.rs, broker/{accounts,web,config_page}
+- 037: broker/{accounts,admin}; 038: session.rs, broker/{accounts,web}
+- 039: ui.rs, config.rs, broker/{admin,config_page,web}; 040: rights.rs, session.rs, broker/{config_page,web}
+- 041: broker/delivery; 042: broker/delivery (text of the workflow only)
+- 043: transport.rs, config.rs, broker/transport; 044: transport.rs, broker/{transport,delivery}
+- 045: session.rs, transport.rs, broker/{accounts,transport}, BrokerClientTest
 
 ## Known debt and limits
 
-- No header-read timeout on the broker (axum::serve); request timeout only covers handlers: put a proxy in front.
-- Lists not paginated; verification findings and runs never purged; no health route.
-- External providers without a POM file: verify uses the broker file of this service AND version only (first build of a new version unchecked then).
+- No login or registration rate limit (ADR-058); accounts are never deleted.
+- app.js untested in a browser (manual check at release; also Safari with the Secure cookie on loopback HTTP). GHCR push and package visibility unverified.
+- HTTP/1.1 only; certificate reload needs restart; base images pinned by tag.
+- `admin user set-password` echoes if typed on a terminal (meant to be piped).
+- Lists not paginated (users and teams included); verification findings and runs never purged; no health route.
+- Logs carry ANSI colour codes also in the container.
+- External providers without a POM file: verify uses the broker file of this service AND version only.
 - A POM file for a provider no call targets is not read by verify (publish still reads it).
 - Analysis: no meta-annotations, no virtual dispatch through interfaces, client interfaces/controllers only from project classes, WebClient `BodyInserters` and OkHttp bodies untyped, `@ConfigurationProperties` lists/maps unread, Kotlin untested, `@ConfigurationProperties` on @Bean methods unsupported.
 - Validator: request media types other than first/JSON ignored; enum values and nullability not compared; cookies ignored.
-- Rust: `check_from_db`/`Status::from_db` fall back on unknown column text.
+- Rust: `check_from_db`/`Status::from_db` fall back on unknown column text (role falls back to untrusted).
 - Dependencies: no cargo-deny / Java vulnerability scan; testcontainers 0.27.3 (modules 0.15.0 pins it).
 
 ## Gotchas
 
-- Local Java: JAVA_HOME = JDK 21 (default JDK 26-ea). `scripts/java-coverage.sh` runs `clean verify` (reactor resolves modules without install).
-- swagger-compat-spec-parser excluded in contract-core (Swagger 1.x only).
-- `scripts/pom-version.py`: every POM needs the parent version of our group.
-- Axum routes must use the same param name per position (`{service}`).
-- Docker tests pull postgres:17-alpine.
+- Local Java: JAVA_HOME = a JDK 21 under ~/.sdkman (default JDK 26-ea). `scripts/java-coverage.sh` runs `clean verify`.
+- The migration 0001 must never change (sqlx checksums).
+- A new compiled-in directory must be added to the Dockerfile, .dockerignore and delivery.rs.
+- New admin route: add it to `routes()` in broker/config_page.rs (rights and CSRF matrix) and to app.js.
+- Docker here is a snap: bind mounts from /tmp are invisible to containers (use volumes).
+- swagger-compat-spec-parser excluded in contract-core. `scripts/pom-version.py`: every POM needs the parent version of our group. Axum routes use the same param name per position (`{service}`). Docker tests pull postgres:17-alpine.

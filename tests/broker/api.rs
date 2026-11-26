@@ -414,7 +414,9 @@ async fn a_database_failure_gives_500_without_detail() {
         );
     }
     for path in ["/", "/services/billing"] {
-        let page = app.get(path).await;
+        // A session cookie makes the page ask the database.
+        let cookie = [("cookie", "cb_session=cbs_x")];
+        let page = app.request(Method::GET, path, &cookie, "").await;
         assert_eq!(page.status, StatusCode::INTERNAL_SERVER_ERROR);
         assert!(page.text.contains("Internal error"));
         assert!(!page.text.contains("pool"), "{}", page.text);

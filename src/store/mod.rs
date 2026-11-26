@@ -3,10 +3,12 @@
 
 //! Storage traits and the records they exchange. [`postgres::PgStore`] implements them.
 
+mod accounts;
 pub mod postgres;
 
 use std::future::Future;
 
+pub use accounts::{AccountStore, Credentials, NewSession, SessionRecord, User};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -22,6 +24,9 @@ pub enum StoreError {
     /// The row to create already exists.
     #[error("{0} already exists")]
     Exists(&'static str),
+    /// The change would leave no enabled administrator.
+    #[error("the last enabled administrator cannot be demoted or disabled")]
+    LastAdmin,
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -368,7 +373,35 @@ pub trait Store: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<Run>>> + Send;
 }
 
-/// Teams, grants and tokens, used by the administration commands.
+/// A team on the configuration page. It never carries a token or its hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TeamOverview {
+    /// Team name.
+    pub name: String,
+    /// The team was removed; its name stays reserved.
+    pub removed: bool,
+    /// Services it may write for.
+    pub services: Vec<String>,
+    /// Its active token.
+    pub token: Option<ActiveToken>,
+}
+
+/// The active token of a team, without its value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ActiveToken {
+    /// Identifier.
+    pub id: i64,
+    /// Creation time.
+    pub created_at: DateTime<Utc>,
+}
+
+/// Everything the broker service needs from its storage.
+pub trait Broker: Store + AdminStore + AccountStore {}
+
+impl<S: Store + AdminStore + AccountStore> Broker for S {}
+
+/// Teams, grants and tokens, used by the administration commands and the configuration page.
+/// A removed team is unknown to every operation except the listings.
 pub trait AdminStore: Send + Sync {
     /// Creates a team.
     fn add_team(&self, team: &TeamName) -> impl Future<Output = Result<()>> + Send;
@@ -400,4 +433,22 @@ pub trait AdminStore: Send + Sync {
 
     /// All tokens, by identifier.
     fn tokens(&self) -> impl Future<Output = Result<Vec<TokenInfo>>> + Send;
+
+    /// All teams, by name.
+    fn teams(&self) -> impl Future<Output = Result<Vec<TeamOverview>>> + Send;
+
+    /// Revokes the active token of a team, removes its grants and marks it removed, in one
+    /// transaction.
+    fn remove_team(&self, team: &TeamName) -> impl Future<Output = Result<()>> + Send;
+
+    /// Revokes the active token, if any, and stores a new one, in one transaction; returns the
+    /// identifier of the new token.
+    fn replace_token(
+        &self,
+        team: &TeamName,
+        token_hash: &[u8],
+    ) -> impl Future<Output = Result<i64>> + Send;
+
+    /// Revokes the active token of a team; false when it had none.
+    fn revoke_team_token(&self, team: &TeamName) -> impl Future<Output = Result<bool>> + Send;
 }

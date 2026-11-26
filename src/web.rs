@@ -1,32 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! Read-only web pages: server-rendered HTML, no JavaScript, no forms.
+//! Read-only web pages: server-rendered HTML, no JavaScript, no forms. They are shown to a
+//! signed-in account whose role may view the data. The sign-in and configuration pages are in
+//! [`crate::ui`].
 
 use askama::Template;
 use axum::{
     Router,
     extract::{Path, State},
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware,
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
 use serde_json::Value;
 
 use crate::{
     api::AppState,
+    error::ApiError,
     model::ServiceName,
-    store::{ActiveClients, Deployment, Run, ServiceInfo, Store, StoreError, VersionInfo},
+    rights::Right,
+    session,
+    store::{ActiveClients, Broker, Deployment, Run, ServiceInfo, Store, StoreError, VersionInfo},
+    ui,
 };
 
 /// Verification runs shown on a service page.
 const RUNS_SHOWN: i64 = 20;
 
+/// Policy of the pages without a script.
 const CSP: &str = "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; \
                    frame-ancestors 'none'";
-
-const STYLE: &str = include_str!("../templates/style.css");
 
 #[derive(Template)]
 #[template(path = "index.html")]
@@ -94,20 +99,20 @@ fn call_rows(active: &[ActiveClients], provider: Option<&str>) -> Vec<CallRow> {
 }
 
 /// Routes of the web pages.
-pub fn routes<S: Store>() -> Router<AppState<S>> {
+pub fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
         .route("/", get(index::<S>))
         .route("/services/{service}", get(service_page::<S>))
-        .route("/style.css", get(style))
+        .merge(ui::routes())
         .layer(middleware::map_response(security_headers))
 }
 
+/// Headers of every page; a page that set its own content policy keeps it.
 async fn security_headers(mut response: Response) -> Response {
     let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CSP),
-    );
+    headers
+        .entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert(HeaderValue::from_static(CSP));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -119,11 +124,7 @@ async fn security_headers(mut response: Response) -> Response {
     response
 }
 
-async fn style() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], STYLE)
-}
-
-fn page<T: Template>(status: StatusCode, template: &T) -> Response {
+pub(crate) fn page<T: Template>(status: StatusCode, template: &T) -> Response {
     match template.render() {
         Ok(html) => (status, Html(html)).into_response(),
         Err(error) => {
@@ -133,8 +134,7 @@ fn page<T: Template>(status: StatusCode, template: &T) -> Response {
     }
 }
 
-fn failure(error: &StoreError) -> Response {
-    tracing::error!(%error, "page failed");
+fn internal_error() -> Response {
     page(
         StatusCode::INTERNAL_SERVER_ERROR,
         &MessagePage {
@@ -143,11 +143,47 @@ fn failure(error: &StoreError) -> Response {
     )
 }
 
-async fn index<S: Store>(State(state): State<AppState<S>>) -> Response {
-    match state.store.services().await {
+fn failure(error: &StoreError) -> Response {
+    tracing::error!(%error, "page failed");
+    internal_error()
+}
+
+/// The answer to someone who may not view the data: sign in, change the password, or wait for a
+/// role.
+async fn refusal<S: Broker>(state: &AppState<S>, headers: &HeaderMap) -> Option<Response> {
+    let checked = session::authenticate(state.store.as_ref(), headers)
+        .await
+        .and_then(|session| session.require(Right::ViewData));
+    Some(match checked.err()? {
+        ApiError::Unauthenticated => Redirect::to("/login").into_response(),
+        ApiError::PasswordChangeRequired => Redirect::to("/config").into_response(),
+        ApiError::RoleForbidden => page(
+            StatusCode::FORBIDDEN,
+            &MessagePage {
+                title: "Your account has no role yet: ask an administrator",
+            },
+        ),
+        other => {
+            // The detail of an internal error is only logged.
+            tracing::error!(error = ?other, "page failed");
+            internal_error()
+        }
+    })
+}
+
+/// What a signed-in reader sees stays out of every cache.
+fn private(response: Response) -> Response {
+    ([(header::CACHE_CONTROL, "no-store")], response).into_response()
+}
+
+async fn index<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    if let Some(refused) = refusal(&state, &headers).await {
+        return private(refused);
+    }
+    private(match state.store.services().await {
         Ok(services) => page(StatusCode::OK, &IndexPage { services }),
         Err(error) => failure(&error),
-    }
+    })
 }
 
 async fn load<S: Store>(
@@ -167,15 +203,19 @@ async fn load<S: Store>(
     }))
 }
 
-async fn service_page<S: Store>(
+async fn service_page<S: Broker>(
     State(state): State<AppState<S>>,
     Path(service): Path<String>,
+    headers: HeaderMap,
 ) -> Response {
+    if let Some(refused) = refusal(&state, &headers).await {
+        return private(refused);
+    }
     let loaded = match ServiceName::new(service) {
         Ok(service) => load(state.store.as_ref(), &service).await,
         Err(_) => Ok(None),
     };
-    match loaded {
+    private(match loaded {
         Ok(Some(found)) => page(StatusCode::OK, &found),
         Ok(None) => page(
             StatusCode::NOT_FOUND,
@@ -184,7 +224,7 @@ async fn service_page<S: Store>(
             },
         ),
         Err(error) => failure(&error),
-    }
+    })
 }
 
 #[cfg(test)]
