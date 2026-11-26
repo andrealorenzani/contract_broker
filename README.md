@@ -1,6 +1,6 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.1.0-blue)
+![version](https://img.shields.io/badge/version-0.1.1-blue)
 ![coverage](https://img.shields.io/badge/coverage-98.1%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
@@ -72,13 +72,13 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
 <dependency>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-annotations</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
 </dependency>
 
 <plugin>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-maven-plugin</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <configuration>
     <brokerUrl>https://broker.example.com:8443</brokerUrl>
     <environment>test</environment>

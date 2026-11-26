@@ -43,6 +43,7 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Multi-architecture container images** — REQ-041 and REQ-042 do not state the processor architectures; images for several architectures would run on more hosts (source: 0.1.0, business future work).
 - **Container health check** — the image has no health check, so an orchestrator cannot tell a stuck broker from a working one; it needs the health route (source: 0.1.0, architecture).
 - **Base image digest pinning** — the Dockerfile names the distroless base by tag; pinning its digest would make the image build reproducible (source: 0.1.0, architecture security).
+- **Container job waits for the Java job** — the container image job does not depend on the Java job, so an image can be published while the Java checks fail; a dependency between the two jobs would stop that (source: 0.1.1, CI review).
 - **Shading of plugin dependencies** — the plugin's libraries (ASM, Jackson, swagger-models, the Swagger converter) are not relocated, so they may clash with Maven's own libraries; the transitive libraries of swagger-parser may clash too, and need checking (source: 0.0.1, architecture risk).
 - **Split the first version into batches** — the first version covers the broker, the six HTTP libraries, the two-way checks, the web page and team tokens, which is a high delivery risk; the batches are set at the release (source: 0.0.1, risk).
 
@@ -67,6 +68,9 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Several broker instances** — the stateless design should allow several instances on one database; this is not tested yet (source: 0.0.1, architecture).
 - **Tests for the header timeout and TLS 1.2 refusal** — confirm that tests cover the 30-second request header timeout and the refusal of TLS 1.2 clients (source: 0.1.0, code).
 - **ANSI colour codes in logs** — log lines carry colour codes even when written to a file or a pipe (source: 0.1.0, code).
+- **Confirm the first CI run on 0.1.1** — the Google mirror and the Maven cache changes are unproven until the first CI run after 0.1.1 is green; check the logs and the mirror use (source: 0.1.1, CI fix).
+- **Cached Maven repository grows** — the restored Maven cache keeps old versions of the dependencies, so it grows over time; a periodic cleanup or a fresh key would bound it (source: 0.1.1, CI fix).
+- **Lint the workflow file** — `actionlint` is not run on `.github/workflows/build.yml`, so a broken workflow is found only when it runs; adding it to the checks would catch that earlier (source: 0.1.1, CI review).
 - **Health route** — the broker has no health route for load balancers and orchestrators (source: 0.0.1, known limitation).
 - **Automated test for the page JavaScript** — the scripts of the configuration page are checked by hand; a browser test would catch regressions (source: 0.1.0, architecture quality).
 - **Safari with Secure cookies over loopback HTTP** — Safari may refuse the Secure session cookie on plain loopback HTTP, so sign-in may fail there; test it on Safari and document the result (source: 0.1.0, architecture risk).

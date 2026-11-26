@@ -2,6 +2,11 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.1.1 — 2026-11-26 21:30 +0000
+### Fixed
+- Continuous integration: the Java job no longer fails when Maven Central rate-limits downloads (HTTP 429). It restores and saves the Maven dependency cache more robustly, tries Google's mirror of Maven Central before Central (CI only; plugin users are not affected) and retries refused downloads more often. Not user-facing; details in `docs/code.md`, "Maven downloads in CI".
+- Quality: feature coverage 45/45, line coverage 98.1% (Rust) and 92.9% (Java), unchanged.
+
 ## 0.1.0 — 2026-11-26 21:05 +0000
 ### Added
 - Business requirements for the second version (REQ-033 to REQ-045): accounts with four roles (`untrusted`, `reader`, `writer`, `admin`), registration and an initial administrator; a configuration page for every runtime setting; a container image published to the GitHub Container Registry. The web page needs a sign-in, the REST API stays open to reads, and each team keeps one write token (REQ-030). The broker serves HTTPS itself when given a certificate and key; without them it serves plain HTTP on a loopback address only, and credentials are never sent in clear (REQ-043 to REQ-045). Documented in `docs/business.md`, `docs/business-access.md`, `docs/business-broker.md`, `docs/business-ui.md`.

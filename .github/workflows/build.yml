@@ -100,13 +100,31 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+    env:
+      # A download refused with 429 or 503 is repeated by default 3 times, 5 s longer each time;
+      # 5 times waits 75 s in all. The property is "aether.transport.http" from Maven 3.10 and
+      # "aether.connector.http" before; each version ignores the other.
+      MAVEN_OPTS: >-
+        -Daether.transport.http.retryHandler.count=5
+        -Daether.connector.http.retryHandler.count=5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
+      # Not the cache of setup-java: its key changes with every POM (so with every version), it
+      # restores nothing older and saves nothing after a failure.
+      - name: Restore the Maven dependencies
+        id: maven-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('java/**/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+      - name: Maven settings of this build (mirror of Maven Central)
+        run: install -D -m 644 java/ci-settings.xml "$HOME/.m2/settings.xml"
       - name: mvn verify, with line coverage >= 85%
         run: scripts/java-coverage.sh --fail-under 85
       - name: Package the Maven repository
@@ -126,6 +144,17 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           files: ${{ env.ASSET }}
+      # Also after a failure: what was downloaded does not have to be asked for again. Such a
+      # partial cache gets its own key, so a later complete one can still take the exact key.
+      - name: Drop the artefacts of this project from the cache
+        if: always()
+        run: rm -rf "$HOME/.m2/repository/name/andrealorenzani/contractbroker"
+      - name: Save the Maven dependencies
+        if: always() && steps.maven-cache.outputs.cache-primary-key != '' && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}${{ job.status != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
 
   container:

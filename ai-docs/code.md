@@ -7,8 +7,9 @@
 - docs/code.md § Layout — L10-20 (11 lines)
 - docs/code.md § Requirements to build and test — L21-27 (7 lines)
 - docs/code.md § Commands — L28-42 (15 lines)
-- docs/code.md § Conventions — L43-50 (8 lines)
-- docs/code.md § Testing approach — L51-56 (6 lines)
+- docs/code.md § Maven downloads in CI — L43-50 (8 lines)
+- docs/code.md § Conventions — L51-58 (8 lines)
+- docs/code.md § Testing approach — L59-64 (6 lines)
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
 - docs/code-broker.md § Modules — L5-25 (21 lines)
 - docs/code-broker.md § Running — L26-47 (22 lines)
@@ -31,6 +32,16 @@ Refresh with `scripts/doc-index.sh docs/code*.md`.
 ## State (0.1.0)
 
 REQ-001..045 implemented. Suite green: Rust 77 tests (35 unit, 42 integration), line coverage 98.1; Java 92.9; features 45/45. Image built and smoke-tested locally (37 MB, HTTPS, TLS 1.2 refused, clean SIGTERM); never pushed: the `container` job is unproven until the first `v*` tag.
+
+## CI and Maven (0.1.1)
+
+- Suite at 0.1.1: green, Rust 78 tests (35 unit, 43 integration), line coverage 98.1; Java 92.9; features 45/45.
+
+- Failure fixed: run on ddfa9be, java job, BOM imports got HTTP 429 from Central. Cause of the full re-download: setup-java `cache: maven` keys on the POM hash, has no restore-keys, saves only on success.
+- Now: `actions/cache` restore/save (SHA pinned) + `java/ci-settings.xml` (profile repo `google-maven-central` before central; not a `<mirror>`, so Central is the fallback) + `MAVEN_OPTS` retry count 5.
+- Verified with fake 429/404 servers on 3.9.10 and 3.10.1 (runner image 20261116 has 3.10.1): retry property is `aether.connector.http.*` (resolver 1.9) vs `aether.transport.http.*` (2.0), each ignores the other; defaults already retry 429/503 3 times, 5 s linear; do not lower `intervalMax` (default 5 min bounds Retry-After).
+- Test: `broker/delivery.rs` `the_maven_mirror_and_retries_belong_to_the_ci_build_only` (no REQ).
+- Unproven until a real run: mirror and cache from the runner. `container` job pulls Docker Hub images and has no retry (never run).
 
 ## Module map
 

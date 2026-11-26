@@ -139,3 +139,42 @@ fn a_version_tag_publishes_the_image_to_the_github_registry() {
         );
     }
 }
+
+#[test]
+fn the_maven_mirror_and_retries_belong_to_the_ci_build_only() {
+    let workflow = read(".github/workflows/build.yml");
+    let (_, rest) = workflow.split_once("\n  java:\n").expect("a java job");
+    let (job, _) = rest.split_once("\n  container:\n").expect("a next job");
+    let order = [
+        "-Daether.transport.http.retryHandler.count=",
+        "-Daether.connector.http.retryHandler.count=",
+        "uses: actions/setup-java@",
+        "uses: actions/cache/restore@",
+        "restore-keys:",
+        r#"install -D -m 644 java/ci-settings.xml "$HOME/.m2/settings.xml""#,
+        "scripts/java-coverage.sh --fail-under 85",
+        "uses: actions/cache/save@",
+    ];
+    let mut from = 0;
+    for expected in order {
+        let at = job[from..].find(expected);
+        from += at.unwrap_or_else(|| panic!("missing or out of order: {expected}"));
+    }
+    // The mirror is an extra repository: Maven Central stays behind it.
+    let settings = read("java/ci-settings.xml");
+    assert!(settings.contains("maven-central.storage-download.googleapis.com"));
+    assert!(!settings.contains("<mirror>"));
+    for module in [
+        "",
+        "contract-annotations/",
+        "contract-core/",
+        "contract-broker-client/",
+        "contract-analysis/",
+        "contract-maven-plugin/",
+    ] {
+        let pom = read(&format!("java/{module}pom.xml"));
+        for ci_only in ["ci-settings", "storage-download.googleapis.com"] {
+            assert!(!pom.contains(ci_only), "{module}pom.xml: {ci_only}");
+        }
+    }
+}
