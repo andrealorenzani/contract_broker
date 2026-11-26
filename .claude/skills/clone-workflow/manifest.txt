@@ -1,0 +1,56 @@
+# What /clone-workflow does with every workflow file. One entry per line:
+#   copy <path>            copied as it is (a directory: all its files); must be generic
+#   template <path> <sum>  templates/<path> is installed instead (leading "." is "dot-");
+#                          <sum> is the file's hash when the template was last reviewed (check.sh --ack)
+#   skip <path or glob>    specific to this project, never copied
+#   empty <path> [title]   created with the title only
+#   link <path> <to>       symlink
+#   ignore <line>          merged into .gitignore
+copy .claude/skills/clone-workflow
+copy .claude/skills/.gitkeep
+copy .claude/settings.json
+copy .claude/agents/product-manager.md
+copy .claude/agents/architect.md
+copy .claude/commands/add-feature.md
+copy .claude/commands/analysis.md
+copy .claude/commands/change-workflow.md
+copy .github/workflows/pages.yml
+copy scripts/doc-replace.sh
+copy scripts/doc-index.sh
+copy scripts/doc-section.sh
+copy scripts/release-guard.sh
+copy scripts/reqs-status.sh
+copy LICENSE
+template AGENTS.md 1278397cadfcb97a
+template .claude/agents/analyst.md dcbf2f85ccf56087
+template .claude/agents/documenter.md e798f80e215c2236
+template .claude/agents/principal-engineer.md 95a37e3f15ae9eeb
+template .claude/commands/release.md 86958b5e834180dd
+template docs/workflow.md 7f9f8431b9f3d020
+template .github/workflows/build.yml f2b22c86197d9ffe
+template scripts/code-map.sh ceaf6c441e328d6b
+template scripts/collect-release.sh 04e31c11bf8883e2
+template scripts/coverage.sh d2454a4e5cef83d1
+template scripts/docs-check.sh aa49ce5019059056
+template scripts/feature-coverage.sh 98b994510f1b4a96
+template scripts/module-deps.sh 7e910f4d1f499238
+template scripts/req-code.sh b2b93b8ef6089e23
+template scripts/req.sh a135aaee7593594b
+template scripts/symbol.sh 5162021f7c8b0f98
+template scripts/test-annotations.sh b213d73306798c3e
+template scripts/version.sh c8d2a37129b2960c
+skip scripts/java-coverage.sh
+skip scripts/pom-version.py
+ignore target/
+link CLAUDE.md AGENTS.md
+ignore github_page/after release.md
+empty ai-docs/business.md Business notes
+empty ai-docs/architecture.md Architecture notes
+empty ai-docs/code.md Code notes
+empty ai-docs/notes.md Documentation notes
+empty docs/business.md Business
+empty docs/architecture.md Architecture
+empty docs/code.md Code
+empty docs/changelog.md Changelog
+empty docs/roadmap.md Roadmap
+empty releases/.gitkeep

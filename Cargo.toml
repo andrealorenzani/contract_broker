@@ -1,0 +1,12 @@
+[package]
+name = "contract_broker"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-only"
+authors = ["Andrea Lorenzani"]
+repository = "https://github.com/andrealorenzani/contract_broker"
+description = "Broker that keeps endpoint and client definitions of services and checks their contracts"
+publish = false
+
+[dependencies]
