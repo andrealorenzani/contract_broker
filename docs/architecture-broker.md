@@ -7,7 +7,7 @@ The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the H
 | Module | Role |
 |---|---|
 | `config` | settings from environment variables and command-line flags: database URL, listen address, TLS certificate and key paths (0.1.0), body limit, pool size, request timeout |
-| `transport` | listener mode: HTTPS with a certificate and key, or plain HTTP on a loopback address only; certificate loading; TLS accept loop; HSTS (0.1.0, [transport](architecture-transport.md)) |
+| `transport` | listener mode: HTTPS with a certificate and key, or plain HTTP on a loopback address only; certificate loading; TLS accept loop; HSTS (0.1.0; the launcher's local certificate 0.2.0, [transport](architecture-transport.md)) |
 | `model` | validated types: `ServiceName`, `Version`, `Environment`, `TeamName`, `ProviderName`, `Username`, `Role` (0.1.0); invalid input never reaches the store |
 | `store` | `Store`, `AdminStore` and `AccountStore` traits (async) with a PostgreSQL implementation (`sqlx`, parameterised queries, embedded migrations) |
 | `auth` | write tokens: reads the bearer token, hashes it, finds the token and its team, checks the revocation time and the team's grants |
@@ -19,6 +19,8 @@ The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the H
 | `resolve` | counterpart resolution: deployed version in the environment, else the latest published version |
 | `web` | HTML pages rendered with askama, read pages gated by session (0.1.0), login and configuration pages, no server-side data in scripts |
 | `admin` | command-line administration, calling the same stores; `app::run` takes the input as a reader (standard input in `main`), so tests need no process |
+| `launcher`, `settings`, `store::backend` (0.2.0) | no-command launcher on loopback over HTTPS (local certificate), opens the browser; TOML settings file under environment; optional database behind a lock (503 when absent) ([start](architecture-start.md)) |
+| `map`, `mcp` (0.2.0) | interaction map and notifications as a pure function; MCP endpoint over `rmcp` ([map](architecture-map.md)) |
 
 Detail: [accounts and sign-in](architecture-accounts.md), [configuration page and administration API](architecture-config-page.md), [transport and TLS](architecture-transport.md), [container image](architecture-container.md).
 
@@ -85,7 +87,7 @@ The command line needs a shell on the broker host and the database URL.
 - Connection pool with a fixed maximum (default 10) and a statement timeout.
 - Migrations run at start-up in one transaction each; a failed migration stops the start.
 - Logs (`tracing`) carry method, path, status, duration and, for administration, the acting account and the change; never a token, a session, a password or a document body.
-- Transport: HTTPS served by the broker itself when given a certificate and key (TLS 1.3 only); without them, plain HTTP on a loopback address only, otherwise the broker does not start (see [transport](architecture-transport.md)).
+- Transport: HTTPS served by the broker itself when given a certificate and key (TLS 1.3 only); without them, plain HTTP on a loopback address only, otherwise the broker does not start; the launcher (no command) always serves HTTPS on loopback, with its local certificate when none is configured (0.2.0) (see [transport](architecture-transport.md)).
 - Container image: see [container image](architecture-container.md).
 
 ## Decisions

@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Andrea Lorenzani
 
 //! Contract broker: stores the endpoint and client definitions of services in PostgreSQL, serves
-//! them over a REST API and web pages (HTTPS, or plain HTTP on loopback only), checks a team
-//! token on every token write, and gives people accounts with roles to configure it.
+//! them over a REST API, MCP and web pages (HTTPS, or plain HTTP on loopback only), checks a
+//! team token on every token write, gives people accounts with roles to configure it, draws who
+//! calls whom, and starts from a double click.
 
 pub mod account;
 pub mod admin;
@@ -11,12 +12,17 @@ pub mod api;
 pub mod app;
 pub mod auth;
 pub mod config;
+pub mod control;
 pub mod definitions;
 pub mod error;
+pub mod launcher;
+pub mod map;
+pub mod mcp;
 pub mod model;
 pub mod resolve;
 pub mod rights;
 pub mod session;
+pub mod settings;
 pub mod store;
 pub mod transport;
 pub mod ui;

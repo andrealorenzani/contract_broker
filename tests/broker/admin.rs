@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
+use std::time::Duration;
+
 use axum::http::StatusCode;
 use clap::Parser;
 use contract_broker::{
+    api::AppState,
     app::{self, AppError},
-    config::{Cli, Command, RuntimeSettings},
+    config::{Cli, DEFAULT_BODY_LIMIT},
     model::{Role, Username},
     store::{AccountStore, AdminStore, Store, postgres::PgStore},
     transport::Mode,
@@ -194,26 +197,22 @@ async fn the_command_line_recovers_accounts_and_removes_teams() {
 async fn the_service_listens_answers_and_stops() {
     let db = Db::new().await;
     let parse = |args: &[&str]| Cli::try_parse_from(args).unwrap();
-    let cli = parse(&["contract_broker", "serve", "--listen", "127.0.0.1:0"]);
-    let Command::Serve(args) = cli.command else {
-        panic!("serve");
-    };
-    let listener = TcpListener::bind(args.listen).await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let store = PgStore::connect(&db.url, pool_settings()).await.unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(async move {
-        let settings = RuntimeSettings::default();
-        app::serve(listener, store, &args, Mode::Plain, settings, async {
+        let state = AppState::new(store, DEFAULT_BODY_LIMIT);
+        let timeout = Duration::from_secs(60);
+        app::serve(listener, state, timeout, Mode::Plain, async {
             let _ = stopped.await;
         })
         .await
     });
     let mut connection = TcpStream::connect(address).await.unwrap();
-    connection
-        .write_all(b"GET /api/v1/services HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
-        .await
-        .unwrap();
+    let request =
+        format!("GET /api/v1/services HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    connection.write_all(request.as_bytes()).await.unwrap();
     let mut reply = String::new();
     connection.read_to_string(&mut reply).await.unwrap();
     assert!(
@@ -255,13 +254,14 @@ async fn the_service_listens_answers_and_stops() {
     let error = app::run(cli, async {}, &mut std::io::empty(), &mut Vec::new())
         .await
         .unwrap_err();
-    assert!(matches!(error, AppError::Io(_)), "{error}");
+    assert!(matches!(error, AppError::Bind { .. }), "{error}");
 }
 
 #[tokio::test]
 async fn a_database_must_be_configured() {
+    let nowhere = std::env::temp_dir().join(format!("cb-none-{}.toml", std::process::id()));
     let mut cli = Cli::try_parse_from(["contract_broker", "admin", "token", "list"]).unwrap();
-    cli.database_url = None;
+    cli.settings_file = Some(nowhere);
     let error = app::run(
         cli,
         app::shutdown_signal(),

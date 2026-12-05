@@ -7,13 +7,13 @@
   <parent>
     <groupId>name.andrealorenzani.contractbroker</groupId>
     <artifactId>contract-broker-parent</artifactId>
-    <version>0.1.1</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>contract-annotations</artifactId>
   <packaging>jar</packaging>
   <name>contract-annotations</name>
-  <description>The @ContractProvider annotation, without dependencies</description>
+  <description>The @ContractProvider and @ContractServiceName annotations, without dependencies</description>
 
   <dependencies>
   </dependencies>

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Map - Contract broker{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
+{% block content %}
+<noscript><p>This page needs JavaScript.</p></noscript>
+<p id="message" role="status" hidden></p>
+<h1>Who calls whom</h1>
+<div class="map-layout">
+  <div id="map"></div>
+  <aside>
+    <h2>Legend</h2>
+    <ul class="legend">
+      <li><span class="swatch caller"></span> yellow half of a line: near the caller</li>
+      <li><span class="swatch callee"></span> green half of a line: near the service called</li>
+      <li><span class="swatch faulty"></span> faulty service</li>
+      <li><span class="swatch red"></span> red notification: calls a faulty service</li>
+      <li><span class="swatch yellow"></span> yellow notification: called by a faulty service</li>
+    </ul>
+    <p>Click a service to see it.</p>
+    <div id="selected"></div>
+    <h2>Notifications</h2>
+    <ul id="notifications"></ul>
+  </aside>
+</div>
+{% endblock %}

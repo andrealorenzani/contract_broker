@@ -20,6 +20,14 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Accounts cannot be deleted** — an account can only be disabled, so the user list only grows (source: 0.1.0, business future work).
 - **Retention of verification runs** — verification runs are kept without limit, so the database grows; a retention rule would bound it (source: 0.0.1, known limitation).
 - **Externally declared Swagger files in REQ-015** — REQ-015 does not yet name the `externalSwaggers` setting that the plugin offers; add it to the requirement (source: 0.0.1, open item).
+- **Automatic fault detection** — faults are set by a person or a tool; detecting failures automatically would remove that work (source: 0.2.0, out of scope).
+- **Fault notifications by e-mail or push** — notifications show on the map and through the API and MCP only (source: 0.2.0, out of scope).
+- **Fault notifications beyond direct callers** — notifications reach direct callers and direct dependencies only, not the whole chain (source: 0.2.0, out of scope).
+- **Effects of faults on verification** — faults do not fail builds, change verification results or block deployments; a later version could decide otherwise (source: 0.2.0, out of scope).
+- **Fault history** — faults show only their current state, so it is not possible to see when a fault started or ended; a history would help diagnosis (source: 0.2.0, known limitation).
+- **Map size** — the interaction map is not aimed at thousands of services; filtering or paging the map would be needed for very large catalogues (source: 0.2.0, known limitation).
+- **Alias limit** — an alias is limited to 100 characters, and an alias equal to the service own name is accepted; a stricter rule would be clearer (source: 0.2.0, known limitation).
+- **Set-up failure reason** — the set-up page does not show why a saved database failed to connect; the reason is only in the terminal log (source: 0.2.0, known limitation).
 
 ## Verification
 
@@ -46,6 +54,10 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Container job waits for the Java job** — the container image job does not depend on the Java job, so an image can be published while the Java checks fail; a dependency between the two jobs would stop that (source: 0.1.1, CI review).
 - **Shading of plugin dependencies** — the plugin's libraries (ASM, Jackson, swagger-models, the Swagger converter) are not relocated, so they may clash with Maven's own libraries; the transitive libraries of swagger-parser may clash too, and need checking (source: 0.0.1, architecture risk).
 - **Split the first version into batches** — the first version covers the broker, the six HTTP libraries, the two-way checks, the web page and team tokens, which is a high delivery risk; the batches are set at the release (source: 0.0.1, risk).
+- **Double-click start per platform** — the double-click start depends on each operating system and needs its own packaging and checks (source: 0.2.0, business future work).
+- **Maven Central set-up** — before the first publishing release the owner must add the namespace TXT record in the Sonatype Central Portal and set the repository secrets `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (portal token), and `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` ; the publishing job and the example CI job have never run, and a version published to Maven Central cannot be changed or deleted (source: 0.2.0, business and architecture future work; known limitation).
+- **Signed and notarised macOS app** — the macOS executables are not signed or notarised, and a signed app needs an Apple Developer membership; a signed app would open without the Gatekeeper steps (source: 0.2.0, architecture decision).
+- **Windows SmartScreen warning** — the Windows executable is not signed, so SmartScreen warns on first start (source: 0.2.0, architecture known limitation).
 
 ## Security
 
@@ -61,10 +73,13 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **OCSP stapling** — the broker does not send certificate status responses to clients; stapling would speed the revocation check (source: 0.1.0, known limitation).
 - **Dependency vulnerability scan in CI** — `cargo audit` or `cargo deny` for Rust and a vulnerability scan for the Java dependencies are not run yet (source: 0.0.1, architecture security).
 - **Per-client rate limit** — the broker does not limit the request rate of each client yet (source: 0.0.1, architecture).
+- **Database password protection** — the database password is stored in a local settings file protected only by file permissions; the operating system's secret store would be safer (source: 0.2.0, business future work).
+- **Launch address in the process list** — while the set-up runs, the launch address with its token is visible in the process list to other local users; a token passed another way would hide it (source: 0.2.0, known limitation).
+- **Host name check behind a reverse proxy** — plain HTTP and the launcher refuse a Host header that does not name the listener, so a reverse proxy that keeps the public Host is refused; a setting for the allowed host names would fix it (source: 0.2.0, known limitation).
 
 ## Quality
 
-- **Measure the non-functional targets** — the targets (broker read p95 under 200 ms, plugin analysis under 60 s on 500 classes) are not measured yet (source: 0.0.1, architecture quality).
+- **Measure the non-functional targets** — the targets (broker read p95 under 200 ms, plugin analysis under 60 s on 500 classes) are not measured yet, and neither is the response time of the map (source: 0.0.1 and 0.2.0, architecture quality).
 - **Several broker instances** — the stateless design should allow several instances on one database; this is not tested yet (source: 0.0.1, architecture).
 - **Tests for the header timeout and TLS 1.2 refusal** — confirm that tests cover the 30-second request header timeout and the refusal of TLS 1.2 clients (source: 0.1.0, code).
 - **ANSI colour codes in logs** — log lines carry colour codes even when written to a file or a pipe (source: 0.1.0, code).
@@ -72,8 +87,10 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Cached Maven repository grows** — the restored Maven cache keeps old versions of the dependencies, so it grows over time; a periodic cleanup or a fresh key would bound it (source: 0.1.1, CI fix).
 - **Lint the workflow file** — `actionlint` is not run on `.github/workflows/build.yml`, so a broken workflow is found only when it runs; adding it to the checks would catch that earlier (source: 0.1.1, CI review).
 - **Health route** — the broker has no health route for load balancers and orchestrators (source: 0.0.1, known limitation).
-- **Automated test for the page JavaScript** — the scripts of the configuration page are checked by hand; a browser test would catch regressions (source: 0.1.0, architecture quality).
+- **Automated test for the page JavaScript** — the scripts of the configuration page and the map drawn in the browser are checked by hand; a browser test would catch regressions (source: 0.1.0 and 0.2.0, architecture quality).
 - **Safari with Secure cookies over loopback HTTP** — Safari may refuse the Secure session cookie on plain loopback HTTP, so sign-in may fail there; test it on Safari and document the result (source: 0.1.0, architecture risk).
+- **Check on a Mac and in browsers before release** — check by hand that Finder opens the macOS executable and that the release notes give the Gatekeeper allow step, that Safari, Chrome and Firefox accept the launcher certificate after the warning, and that the set-up, configuration and map pages work in a browser (source: 0.2.0, architecture risk and manual checks).
+- **Scripted example run** — the end-to-end run of the example producer and consumer is manual; a scripted run would catch breakages in the distribution (source: 0.2.0, architecture quality).
 
 ## Not planned
 

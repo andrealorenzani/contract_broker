@@ -1,6 +1,6 @@
 [package]
 name = "contract_broker"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
@@ -16,9 +16,13 @@ axum = "0.8.9"
 base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
+directories = "6"
 http-body-util = "0.1.5"
 hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service", "server-graceful"] }
+open = "5.4"
 rand = "0.10.4"
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
+rmcp = { version = "3.12.1", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 rustls-pki-types = "1.16.0"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -26,15 +30,17 @@ serde_json = "1.0.154"
 sha2 = "0.11.2"
 sqlx = { version = "0.9.1", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-native-roots"] }
 thiserror = "2.0.21"
+time = "0.3"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
+toml = "1"
 tower-http = { version = "0.7.1", features = ["timeout"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+x509-parser = "0.18.1"
 
 [dev-dependencies]
 futures-core = "0.3.31"
-rcgen = "0.14.10"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
 testcontainers-modules = { version = "0.15.0", features = ["blocking", "postgres"] }

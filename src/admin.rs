@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! Administration: teams, grants, tokens and accounts, through the same store as the service.
+//! Administration: teams, grants, tokens, accounts and faults through the same store as the
+//! service, and the local settings.
 
 use std::io::{Read, Write};
 
 use crate::{
     account::{self, HashError, PASSWORD_MAX_BYTES, Passwords, PolicyError},
     auth,
-    config::{AdminCommand, TeamCommand, TokenCommand, UserCommand},
+    config::{
+        AdminCommand, ConfigCommand, DatabaseCommand, FaultCommand, TeamCommand, TokenCommand,
+        UserCommand,
+    },
+    control, map,
     model::Username,
-    store::{AccountStore, AdminStore, StoreError, TokenInfo, User},
+    settings::{Context, DatabaseSettings, SettingsError},
+    store::{AccountStore, AdminStore, MapStore, StoreError, TokenInfo, User},
 };
 
 /// A failed administration command.
@@ -34,13 +40,22 @@ pub enum AdminError {
     /// The password could not be read.
     #[error("cannot read the password from standard input: {0}")]
     Input(std::io::Error),
+    /// The settings were refused.
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
+    /// The database did not answer.
+    #[error("{0}")]
+    Database(String),
     /// The output could not be written.
     #[error("cannot write the output: {0}")]
     Output(#[from] std::io::Error),
 }
 
+/// Who the command line is, in the record of a fault.
+const OPERATOR: &str = "operator";
+
 /// Runs one command and writes its report to `out`. Only `user set-password` reads `input`.
-pub async fn execute<S: AdminStore + AccountStore>(
+pub async fn execute<S: AdminStore + AccountStore + MapStore>(
     store: &S,
     command: AdminCommand,
     input: &mut dyn Read,
@@ -50,6 +65,7 @@ pub async fn execute<S: AdminStore + AccountStore>(
         AdminCommand::Team { command } => team(store, command).await?,
         AdminCommand::Token { command } => token(store, command).await?,
         AdminCommand::User { command } => user(store, command, input).await?,
+        AdminCommand::Fault { command } => fault(store, command).await?,
     };
     writeln!(out, "{report}")?;
     Ok(())
@@ -144,8 +160,110 @@ async fn user<S: AccountStore>(
     })
 }
 
-/// The first line of the input, checked against the policy.
-fn read_password(username: &Username, input: &mut dyn Read) -> Result<String, AdminError> {
+async fn fault<S: MapStore>(store: &S, command: FaultCommand) -> Result<String, AdminError> {
+    Ok(match command {
+        FaultCommand::List => {
+            let built = map::build(store.map_data().await?);
+            let mut lines = vec!["service\tset by\tset at".to_owned()];
+            lines.extend(
+                built
+                    .services
+                    .iter()
+                    .filter_map(|s| s.faulty.as_ref())
+                    .map(|fault| {
+                        format!(
+                            "{}\t{}\t{}",
+                            fault.service,
+                            fault.set_by,
+                            fault.set_at.to_rfc3339()
+                        )
+                    }),
+            );
+            lines.extend(built.notifications.iter().map(|notification| {
+                format!(
+                    "{:?} notification for {}: {} is faulty",
+                    notification.level, notification.service, notification.fault
+                )
+            }));
+            lines.join("\n")
+        }
+        FaultCommand::Set { service } => {
+            store.set_fault(&service, OPERATOR).await?;
+            format!("{service} is marked as faulty")
+        }
+        FaultCommand::Clear { service } => {
+            if store.clear_fault(&service).await? {
+                format!("{service} is no longer faulty")
+            } else {
+                format!("{service} was not faulty")
+            }
+        }
+    })
+}
+
+/// The `config` commands, which work on the local settings and need no running database
+/// (except `database test`).
+pub async fn configure(
+    context: &Context,
+    command: ConfigCommand,
+    input: &mut dyn Read,
+    out: &mut dyn Write,
+) -> Result<(), AdminError> {
+    let report = match command {
+        ConfigCommand::Show => {
+            let file = context
+                .path
+                .as_ref()
+                .map_or_else(|| "none".to_owned(), |path| path.display().to_string());
+            format!(
+                "settings file: {file}\n{:#}",
+                context.effective()?.masked_view()
+            )
+        }
+        ConfigCommand::Database {
+            command:
+                DatabaseCommand::Set {
+                    host,
+                    port,
+                    name,
+                    user,
+                },
+        } => {
+            let fields = DatabaseSettings {
+                host,
+                port,
+                name,
+                user,
+                password: first_line(input)?,
+            };
+            fields.validate()?;
+            let mut file = context.file()?;
+            file.database = Some(fields);
+            context.save(&file)?;
+            match context.check_database_editable() {
+                Ok(()) => "database saved".to_owned(),
+                Err(shadowed) => format!("database saved, but {shadowed}"),
+            }
+        }
+        ConfigCommand::Database {
+            command: DatabaseCommand::Test,
+        } => {
+            let database = context
+                .effective()?
+                .database
+                .ok_or_else(|| AdminError::NotFound("no database is configured".into()))?;
+            control::test_database(&database.value)
+                .await
+                .map_err(AdminError::Database)?;
+            "the database answers".to_owned()
+        }
+    };
+    writeln!(out, "{report}")?;
+    Ok(())
+}
+
+/// The first line of the input, without its end.
+fn first_line(input: &mut dyn Read) -> Result<String, AdminError> {
     // Two bytes more than the longest password: its line end.
     let mut bytes = Vec::new();
     input
@@ -160,14 +278,19 @@ fn read_password(username: &Username, input: &mut dyn Read) -> Result<String, Ad
     if line.len() > PASSWORD_MAX_BYTES {
         return Err(PolicyError::TooLong.into());
     }
-    let password = std::str::from_utf8(line).map_err(|_| {
+    String::from_utf8(line.to_vec()).map_err(|_| {
         AdminError::Input(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "the password is not valid UTF-8",
         ))
-    })?;
-    account::check_password(username, password)?;
-    Ok(password.to_owned())
+    })
+}
+
+/// The first line of the input, checked against the policy.
+fn read_password(username: &Username, input: &mut dyn Read) -> Result<String, AdminError> {
+    let password = first_line(input)?;
+    account::check_password(username, &password)?;
+    Ok(password)
 }
 
 fn user_table(users: &[User]) -> String {

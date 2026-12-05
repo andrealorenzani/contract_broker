@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
-// The script of the sign-in and configuration pages. It only calls the broker's JSON API and puts
+// The script of the sign-in, set-up, configuration and map pages. It only calls the broker's JSON API and puts
 // every value in the page as text.
 "use strict";
 
@@ -20,8 +20,8 @@ function say(text, failed) {
   box.hidden = !text;
 }
 
-async function call(method, path, body) {
-  const headers = {};
+async function call(method, path, body, extra) {
+  const headers = { ...extra };
   if (method !== "GET") {
     headers["Content-Type"] = "application/json";
     if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
@@ -198,11 +198,138 @@ function userRow(user) {
   return row(user.username, role, state, actions);
 }
 
+// The start-up values shown in the form, so that only a changed field is sent.
+let shownSettings = {};
+
 async function showSettings() {
-  const { settings } = await call("GET", "/admin/settings");
+  const { settings, editable } = await call("GET", "/admin/settings");
   const lines = Object.entries(settings).map(([name, value]) =>
     row(name.replaceAll("_", " "), value === null ? "not set" : String(value)));
   byId("setting-rows").replaceChildren(...lines);
+  if (!editable) return;
+  const sources = [];
+  shownSettings = {};
+  for (const field of byId("startup-settings").querySelectorAll("input")) {
+    const entry = editable[field.name];
+    const fixed = entry.source === "flag" || entry.source === "environment";
+    const value = entry.source === "default" || entry.value === null ? "" : String(entry.value);
+    field.defaultValue = value;
+    field.value = value;
+    field.disabled = fixed;
+    shownSettings[field.name] = value;
+    if (fixed) sources.push(field.name.replaceAll("_", " ") + " is set by the " + entry.source);
+  }
+  byId("setting-sources").textContent = sources.join("; ");
+  const database = editable.database;
+  if (database && database.value) {
+    const target = byId("database-settings");
+    for (const name of ["host", "port", "name", "user"]) {
+      target.elements.namedItem(name).defaultValue = database.value[name] ?? "";
+    }
+    const fixed = database.source === "flag" || database.source === "environment";
+    for (const field of target.elements) field.disabled = fixed;
+  }
+}
+
+function databaseFields(values) {
+  return { ...values, port: Number(values.port) };
+}
+
+function changedSettings(values) {
+  const change = {};
+  for (const [name, value] of Object.entries(values)) {
+    if (value === shownSettings[name]) continue;
+    const number = ["body_limit", "pool_size", "request_timeout"].includes(name);
+    change[name] = value === "" ? null : number ? Number(value) : value;
+  }
+  return change;
+}
+
+function shape(name, attributes) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+// Services on a circle, sorted by name, so the same services keep their places. Each line is two
+// halves: yellow near the caller, green near the service called.
+function drawMap(data, onSelect) {
+  const count = data.services.length;
+  const radius = Math.max(160, count * 18);
+  const size = 2 * radius + 240;
+  const places = new Map(data.services.map((service, i) => {
+    const angle = (2 * Math.PI * i) / count - Math.PI / 2;
+    return [service.name, {
+      x: size / 2 + radius * Math.cos(angle),
+      y: size / 2 + radius * Math.sin(angle),
+    }];
+  }));
+  const drawing = shape("svg", { viewBox: "0 0 " + size + " " + size, width: size, height: size });
+  const pairs = new Set(data.calls.map((line) => line.caller + " " + line.callee));
+  for (const line of data.calls) {
+    const from = places.get(line.caller);
+    const to = places.get(line.callee);
+    const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    // Two services that call each other get two lines side by side.
+    const shift = pairs.has(line.callee + " " + line.caller) ? 4 : 0;
+    const dx = (-(to.y - from.y) / length) * shift;
+    const dy = ((to.x - from.x) / length) * shift;
+    const x = (from.x + to.x) / 2 + dx;
+    const y = (from.y + to.y) / 2 + dy;
+    drawing.append(
+      shape("line", { x1: from.x + dx, y1: from.y + dy, x2: x, y2: y, class: "caller" }),
+      shape("line", { x1: x, y1: y, x2: to.x + dx, y2: to.y + dy, class: "callee" }),
+    );
+  }
+  for (const service of data.services) {
+    const place = places.get(service.name);
+    const levels = data.notifications.filter((n) => n.service === service.name).map((n) => n.level);
+    let level = "";
+    if (service.faulty) level = "faulty";
+    else if (levels.includes("red")) level = "red";
+    else if (levels.includes("yellow")) level = "yellow";
+    const group = shape("g", { class: "node " + level, tabindex: "0", role: "button" });
+    const label = shape("text", { x: place.x, y: place.y + 26, "text-anchor": "middle" });
+    label.textContent = service.alias ? service.name + " (" + service.alias + ")" : service.name;
+    group.append(shape("circle", { cx: place.x, cy: place.y, r: 12 }), label);
+    group.addEventListener("click", () => onSelect(service));
+    group.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") onSelect(service);
+    });
+    drawing.append(group);
+  }
+  return drawing;
+}
+
+function describeNotification(notification) {
+  const why = notification.level === "red" ? " calls " : " is called by ";
+  return notification.level + ": " + notification.service + why + notification.fault
+    + ", which is faulty";
+}
+
+async function showMap() {
+  const account = await call("GET", "/session");
+  csrfToken = account.csrf_token;
+  const marks = MANAGES_TEAMS.includes(account.role);
+  const data = await call("GET", "/map");
+  const select = (service) => {
+    const panel = byId("selected");
+    const mark = service.faulty
+      ? "faulty since " + service.faulty.setAt + ", set by " + service.faulty.setBy
+      : "not marked as faulty";
+    panel.replaceChildren(element("strong", service.name), element("p", mark));
+    if (marks) {
+      const path = "/admin/services/" + segment(service.name) + "/fault";
+      panel.append(button(service.faulty ? "Clear the fault" : "Set faulty", async () => {
+        await call(service.faulty ? "DELETE" : "PUT", path);
+        panel.replaceChildren();
+        await showMap();
+      }));
+    }
+  };
+  byId("map").replaceChildren(drawMap(data, select));
+  byId("notifications").replaceChildren(
+    ...data.notifications.map((n) => element("li", describeNotification(n))));
 }
 
 // Reads the account again and shows the sections of its role.
@@ -244,6 +371,15 @@ if (byId("account")) {
     await reload();
     say("Password changed.");
   });
+  onSubmit(byId("database-settings"), async (values) => {
+    await call("PUT", "/admin/settings/database", databaseFields(values));
+    say("Database saved and connected. Sign in again if it is another database.");
+  });
+  onSubmit(byId("startup-settings"), async (values) => {
+    await call("PUT", "/admin/settings", changedSettings(values));
+    await showSettings();
+    say("Saved. The new values take effect at the next start.");
+  });
   onSubmit(byId("add-team"), async (values) => {
     await call("POST", "/admin/teams", values);
     await showTeams();
@@ -253,4 +389,30 @@ if (byId("account")) {
     location.assign("/login");
   }));
   attempt(reload);
+}
+
+if (byId("map")) {
+  attempt(showMap);
+}
+
+if (byId("setup")) {
+  // The launch token arrives in the fragment (#setup=...). It is kept in memory only and removed
+  // from the address and the history.
+  const prefix = "#setup=";
+  const token = location.hash.startsWith(prefix) ? location.hash.slice(prefix.length) : "";
+  history.replaceState(null, "", location.pathname);
+  if (!token) say("Open the address printed by the broker in its window to set it up.", true);
+  const headers = { "X-Setup-Token": token };
+  const fields = () => databaseFields(Object.fromEntries(new FormData(byId("setup"))));
+  byId("test-database").addEventListener("click", () => attempt(async () => {
+    await call("POST", "/setup/database/test", fields(), headers);
+    say("The database answers.");
+  }));
+  byId("setup").addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(async () => {
+      await call("PUT", "/setup/database", fields(), headers);
+      location.assign("/login");
+    });
+  });
 }

@@ -1,0 +1,521 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! The start without a command, the first set-up of the database, running without one and the
+//! settings changed from the interface or from the command line.
+
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, StatusCode},
+};
+use clap::Parser;
+use contract_broker::{
+    api::{self, AppState, SETUP_HEADER},
+    app,
+    config::{Cli, DEFAULT_BODY_LIMIT},
+    control::Control,
+    launcher::Opener,
+    model::Role,
+    settings::{Context, DATABASE_URL_ENV, load},
+    store::{AccountStore, MapStore, backend::Backend},
+};
+use rustls::{
+    ClientConfig, RootCertStore,
+    crypto::ring,
+    pki_types::{CertificateDer, ServerName, pem::PemObject},
+    version,
+};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    sync::{mpsc, oneshot},
+};
+use tokio_rustls::TlsConnector;
+
+use crate::support::{App, Db, Reply, TempDir, pool_settings, settings};
+
+const LAUNCH: &str = "cbl_test_launch_token";
+
+fn context(folder: &Path) -> Context {
+    Context {
+        path: Some(folder.join("settings.toml")),
+        ..Context::default()
+    }
+}
+
+/// The set-up fields of a test database.
+fn fields(db: &Db) -> Value {
+    let rest = db.url.strip_prefix("postgres://").unwrap();
+    let (login, place) = rest.split_once('@').unwrap();
+    let (user, password) = login.split_once(':').unwrap();
+    let (address, name) = place.split_once('/').unwrap();
+    let (host, port) = address.rsplit_once(':').unwrap();
+    json!({"host": host, "port": port.parse::<u16>().unwrap(), "name": name,
+           "user": user, "password": password})
+}
+
+/// A broker without a database, as the launcher builds it.
+fn disconnected(folder: &Path) -> App2 {
+    let backend = Backend::disconnected("no database is configured");
+    let control = Control::new(
+        context(folder),
+        backend.clone(),
+        pool_settings(),
+        Some(LAUNCH),
+    );
+    let state = AppState {
+        settings: Arc::new(settings()),
+        control: Some(Arc::new(control)),
+        ..AppState::new(backend, DEFAULT_BODY_LIMIT)
+    };
+    App2(api::router(state, Duration::from_secs(30)))
+}
+
+struct App2(Router);
+
+impl App2 {
+    async fn send(&self, method: Method, path: &str, token: Option<&str>, body: &str) -> Reply {
+        use tower::ServiceExt;
+        let mut request = axum::http::Request::builder()
+            .method(method)
+            .uri(path)
+            .header("content-type", "application/json")
+            .header("host", "localhost:8080");
+        if let Some(token) = token {
+            request = request.header(SETUP_HEADER, token);
+        }
+        let response = self
+            .0
+            .clone()
+            .oneshot(request.body(Body::from(body.to_owned())).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        Reply {
+            status,
+            headers,
+            text: String::from_utf8(bytes.to_vec()).unwrap(),
+        }
+    }
+
+    async fn get(&self, path: &str) -> Reply {
+        self.send(Method::GET, path, None, "").await
+    }
+}
+
+// covers: REQ-048
+#[tokio::test]
+async fn only_signed_in_callers_see_which_database_is_connected() {
+    let app = App::new().await;
+    let fields = fields(&app.db);
+    let user = fields["user"].as_str().unwrap();
+    let name = fields["name"].as_str().unwrap();
+    let port = fields["port"].as_u64().unwrap();
+    let host = fields["host"].as_str().unwrap();
+    let password = fields["password"].as_str().unwrap();
+    let details = format!("{user}@{host}:{port}/{name}");
+
+    let forged = crate::support::Browser {
+        cookie: "cb_session=cbs_forged".into(),
+        csrf: String::new(),
+    };
+    let get = async |browser: Option<&crate::support::Browser>, path: &str| match browser {
+        Some(browser) => app.browse(browser, Method::GET, path, None).await,
+        None => app.get(path).await,
+    };
+    for anonymous in [None, Some(&forged)] {
+        let status = get(anonymous, "/api/v1/status").await;
+        assert_eq!(status.json()["database"], json!({"connected": true}));
+        assert!(status.json().get("setupRequired").is_none());
+        assert_eq!(status.headers["cache-control"], "no-store");
+        for page in ["/login", "/config"] {
+            let reply = get(anonymous, page).await;
+            assert!(reply.text.contains("Database: connected"), "{page}");
+            assert!(!reply.text.contains(&details), "{page}: {}", reply.text);
+            assert!(!reply.text.contains(name), "{page}: {}", reply.text);
+        }
+    }
+
+    // Also an account without a role yet is signed in.
+    for (account, role) in [("boss", Role::Admin), ("newcomer", Role::Untrusted)] {
+        app.account(account, role).await;
+        let reply = app.sign_in(account, crate::support::PASSWORD).await;
+        let browser = crate::support::Browser::of(&reply);
+        let status = get(Some(&browser), "/api/v1/status").await;
+        assert_eq!(
+            status.json()["database"],
+            json!({"connected": true, "host": host, "port": port, "name": name, "user": user})
+        );
+        assert_eq!(status.json()["setupRequired"], false);
+        assert!(!status.text.contains("password"), "{}", status.text);
+        for page in ["/", "/login", "/config", "/map"] {
+            let reply = get(Some(&browser), page).await;
+            assert!(reply.text.contains(&details), "{page}: {}", reply.text);
+            let secret = format!("{user}:{password}@");
+            assert!(!reply.text.contains(&secret), "{page}: {}", reply.text);
+        }
+    }
+}
+
+// covers: REQ-047, REQ-048, REQ-049
+#[tokio::test]
+async fn without_a_database_only_the_status_and_the_set_up_answer() {
+    let folder = TempDir::new("nodb");
+    let app = disconnected(folder.path());
+    let status = app.get("/api/v1/status").await;
+    assert_eq!(status.status, StatusCode::OK);
+    // The reason, which can name the server, is not told.
+    assert_eq!(status.json(), json!({"database": {"connected": false}}));
+    for path in ["/api/v1/services", "/api/v1/map", "/api/v1/nothing"] {
+        let reply = app.get(path).await;
+        assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE, "{path}");
+        assert_eq!(reply.json()["error"], "no_database");
+    }
+    let mcp = app.send(Method::POST, "/mcp", None, "{}").await;
+    assert_eq!(mcp.status, StatusCode::SERVICE_UNAVAILABLE, "{}", mcp.text);
+    let root = app.get("/").await;
+    assert_eq!(root.status, StatusCode::SEE_OTHER);
+    assert_eq!(root.headers["location"], "/setup");
+    for page in ["/setup", "/login", "/config", "/map"] {
+        let reply = app.get(page).await;
+        assert!(!reply.text.contains("configured"), "{page}: {}", reply.text);
+        assert!(
+            reply.text.contains("No database is connected"),
+            "{page}: {}",
+            reply.text
+        );
+    }
+}
+
+// covers: REQ-047, REQ-048, REQ-052
+#[tokio::test]
+async fn the_set_up_needs_the_launch_token_and_saves_only_a_working_database() {
+    let folder = TempDir::new("setup");
+    let app = disconnected(folder.path());
+    let db = Db::new().await;
+    let good = fields(&db);
+    let file = folder.path().join("settings.toml");
+    for token in [None, Some("cbl_wrong")] {
+        let reply = app
+            .send(
+                Method::PUT,
+                "/api/v1/setup/database",
+                token,
+                &good.to_string(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        assert_eq!(reply.json()["error"], "setup_token_invalid");
+    }
+    let mut wrong = good.clone();
+    wrong["password"] = json!("not-the-password");
+    for path in ["/api/v1/setup/database/test", "/api/v1/setup/database"] {
+        let method = if path.ends_with("test") {
+            Method::POST
+        } else {
+            Method::PUT
+        };
+        let reply = app
+            .send(method, path, Some(LAUNCH), &wrong.to_string())
+            .await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            reply.text
+        );
+        assert_eq!(reply.json()["error"], "database_unreachable");
+        assert!(!reply.text.contains("not-the-password"), "{}", reply.text);
+    }
+    assert!(!file.exists(), "nothing is saved");
+    let path = "/api/v1/setup/database/test";
+    let tested = app
+        .send(Method::POST, path, Some(LAUNCH), &good.to_string())
+        .await;
+    assert_eq!(tested.status, StatusCode::NO_CONTENT, "{}", tested.text);
+    assert!(!file.exists(), "a test saves nothing");
+    let path = "/api/v1/setup/database";
+    let saved = app
+        .send(Method::PUT, path, Some(LAUNCH), &good.to_string())
+        .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.text);
+    assert!(load(&file).unwrap().database.is_some());
+    // The same running broker now uses it, with its first administrator.
+    assert_eq!(app.get("/api/v1/services").await.status, StatusCode::OK);
+    let status = app.get("/api/v1/status").await.json();
+    assert_eq!(status, json!({"database": {"connected": true}}));
+    assert!(app.get("/login").await.text.contains("Database: connected"));
+    let again = app
+        .send(Method::PUT, path, Some(LAUNCH), &good.to_string())
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+}
+
+// covers: REQ-051, REQ-052
+#[tokio::test]
+async fn an_administrator_changes_the_settings_and_the_database() {
+    let app = App::new().await;
+    let folder = TempDir::new("settings");
+    let backend = Backend::connected(app.db.store.clone());
+    let mut sources = context(folder.path());
+    sources
+        .env
+        .insert("CONTRACTBROKER_POOL_SIZE".into(), "7".into());
+    let control = Control::new(sources, backend.clone(), pool_settings(), None);
+    let state = AppState {
+        control: Some(Arc::new(control)),
+        ..AppState::new(backend, DEFAULT_BODY_LIMIT)
+    };
+    app.account("chief", Role::Admin).await;
+    let app = App {
+        router: api::router(state, Duration::from_secs(30)),
+        db: app.db,
+    };
+    let admin = crate::support::Browser::of(&app.sign_in("chief", crate::support::PASSWORD).await);
+    let put = async |path: &str, body: Value| {
+        let path = format!("/api/v1/admin/{path}");
+        app.browse(&admin, Method::PUT, &path, Some(body)).await
+    };
+    let saved = put("settings", json!({"body_limit": 4096})).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.text);
+    let fixed = put("settings", json!({"pool_size": 3})).await;
+    assert_eq!(fixed.status, StatusCode::CONFLICT, "{}", fixed.text);
+    let bad = put("settings", json!({"listen": "0.0.0.0:80"})).await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.text);
+    let other = Db::new().await;
+    let target = fields(&other);
+    let moved = put("settings/database", target.clone()).await;
+    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.text);
+    // The new database is in use at once: the session of the old one is gone.
+    let after = app
+        .browse(&admin, Method::GET, "/api/v1/admin/settings", None)
+        .await;
+    assert_eq!(after.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(other.store.users().await.unwrap().len(), 1);
+    let file = load(&folder.path().join("settings.toml")).unwrap();
+    assert_eq!(file.server.body_limit, Some(4096));
+    assert_eq!(
+        file.database.unwrap().name,
+        target["name"].as_str().unwrap()
+    );
+    let status = app.get("/api/v1/status").await.text;
+    assert!(!status.contains("password"), "{status}");
+}
+
+async fn command(args: &[&str], settings: &Path, input: &str) -> Result<String, String> {
+    let cli = Cli::try_parse_from([&["contract_broker"][..], args].concat()).unwrap();
+    let context = Context {
+        path: Some(settings.to_owned()),
+        ..Context::default()
+    };
+    let mut out = Vec::new();
+    app::run_with(
+        cli.command,
+        context,
+        &Silent,
+        async {},
+        &mut input.as_bytes(),
+        &mut out,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    Ok(String::from_utf8(out).unwrap())
+}
+
+struct Silent;
+
+impl Opener for Silent {
+    fn open(&self, _: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+// covers: REQ-050, REQ-051, REQ-052, REQ-056
+#[tokio::test]
+async fn the_command_line_does_what_the_interface_does() {
+    let folder = TempDir::new("cli");
+    let file = folder.path().join("settings.toml");
+    let db = Db::new().await;
+    let target = fields(&db);
+    let text = |key: &str| target[key].as_str().unwrap().to_owned();
+    let none = command(&["config", "database", "test"], &file, "").await;
+    assert!(none.unwrap_err().contains("no database"));
+    let port = target["port"].to_string();
+    let set = [
+        "config",
+        "database",
+        "set",
+        "--host",
+        &text("host"),
+        "--port",
+        &port,
+        "--name",
+        &text("name"),
+        "--user",
+        &text("user"),
+    ];
+    let password = format!("{}\n", text("password"));
+    command(&set, &file, &password).await.unwrap();
+    let tested = command(&["config", "database", "test"], &file, "").await;
+    assert!(tested.unwrap().contains("answers"));
+    let shown = command(&["config", "show"], &file, "").await.unwrap();
+    assert!(shown.contains("passwordSet"), "{shown}");
+    assert!(!shown.contains("\"password\":"), "{shown}");
+
+    // The saved database serves the administration commands.
+    command(&["admin", "team", "add", "red"], &file, "")
+        .await
+        .unwrap();
+    command(&["admin", "team", "grant", "red", "shop"], &file, "")
+        .await
+        .unwrap();
+    // A fault needs a service the broker knows: an alias makes `shop` known.
+    let url = &db.url;
+    let store = contract_broker::store::postgres::PgStore::connect(url, pool_settings())
+        .await
+        .unwrap();
+    let name = |text: &str| contract_broker::model::ServiceName::new(text).unwrap();
+    store
+        .set_alias(&name("shop"), Some(&name("Shop")))
+        .await
+        .unwrap();
+    store.close().await;
+    command(&["admin", "fault", "set", "shop"], &file, "")
+        .await
+        .unwrap();
+    let listed = command(&["admin", "fault", "list"], &file, "")
+        .await
+        .unwrap();
+    assert!(
+        listed.contains("shop") && listed.contains("operator"),
+        "{listed}"
+    );
+    command(&["admin", "fault", "clear", "shop"], &file, "")
+        .await
+        .unwrap();
+    let listed = command(&["admin", "fault", "list"], &file, "")
+        .await
+        .unwrap();
+    assert!(!listed.contains("operator"), "{listed}");
+    let unknown = command(&["admin", "fault", "set", "ghost"], &file, "").await;
+    assert!(unknown.is_err());
+}
+
+/// Sends the addresses to the test instead of opening a browser.
+struct Capture(Mutex<mpsc::UnboundedSender<String>>);
+
+impl Opener for Capture {
+    fn open(&self, url: &str) -> std::io::Result<()> {
+        let _ = self.0.lock().unwrap().send(url.to_owned());
+        Err(std::io::Error::other("no browser here"))
+    }
+}
+
+// covers: REQ-044, REQ-046, REQ-047, REQ-049
+#[tokio::test]
+async fn without_a_command_the_broker_serves_https_on_loopback_and_opens_the_browser() {
+    let folder = TempDir::new("launcher");
+    let file = folder.path().join("settings.toml");
+    std::fs::write(&file, "[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
+    let mut sources = context(folder.path());
+    // A database that cannot be reached does not stop the start.
+    sources.env.insert(
+        DATABASE_URL_ENV.into(),
+        "postgres://u:p@127.0.0.1:1/none".into(),
+    );
+    let (send, mut opened) = mpsc::unbounded_channel();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let opener = Capture(Mutex::new(send));
+    let (mut input, mut out) = (std::io::empty(), Vec::new());
+    let server = app::run_with(
+        None,
+        sources,
+        &opener,
+        async {
+            let _ = stopped.await;
+        },
+        &mut input,
+        &mut out,
+    );
+    let tls_folder = folder.path().join("tls");
+    let visit = async {
+        let url = tokio::time::timeout(Duration::from_secs(60), opened.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let (address, token) = url
+            .strip_prefix("https://")
+            .unwrap()
+            .split_once("/#setup=")
+            .unwrap();
+        assert!(token.starts_with("cbl_") && token.len() > 40);
+        assert!(address.starts_with("127.0.0.1:"));
+
+        let certificate = tls_folder.join("launcher.crt");
+        let mut roots = RootCertStore::empty();
+        roots
+            .add(CertificateDer::from_pem_file(certificate).unwrap())
+            .unwrap();
+        let client = |protocol| {
+            let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+                .with_protocol_versions(&[protocol])
+                .unwrap()
+                .with_root_certificates(roots.clone())
+                .with_no_client_auth();
+            TlsConnector::from(Arc::new(config))
+        };
+        let name = ServerName::try_from("localhost").unwrap();
+        let old = client(&version::TLS12)
+            .connect(name.clone(), TcpStream::connect(address).await.unwrap())
+            .await;
+        assert!(old.is_err());
+        for (host, expected) in [(address, "HTTP/1.1 200"), ("evil.example", "HTTP/1.1 403")] {
+            let tcp = TcpStream::connect(address).await.unwrap();
+            let mut stream = client(&version::TLS13)
+                .connect(name.clone(), tcp)
+                .await
+                .unwrap();
+            let request =
+                format!("GET /api/v1/status HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut reply = Vec::new();
+            let _ = stream.read_to_end(&mut reply).await;
+            let reply = String::from_utf8_lossy(&reply);
+            assert!(reply.starts_with(expected), "{reply}");
+            assert!(!reply.contains("strict-transport-security"), "{reply}");
+        }
+        stop.send(()).unwrap();
+        url
+    };
+    let (result, url) = tokio::join!(server, visit);
+    result.unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains(&url), "the address is printed: {out}");
+}
+
+// covers: REQ-046, REQ-049
+#[tokio::test]
+async fn the_launcher_refuses_other_addresses_and_serve_still_needs_a_database() {
+    let folder = TempDir::new("refuse");
+    let file = folder.path().join("settings.toml");
+    std::fs::write(&file, "[server]\nlisten = \"0.0.0.0:0\"\n").unwrap();
+    let error = command(&[], &file, "").await.unwrap_err();
+    assert!(error.contains("loopback"), "{error}");
+    let missing = folder.path().join("none.toml");
+    let error = command(&["serve"], &missing, "").await.unwrap_err();
+    assert!(error.contains("CONTRACTBROKER_DATABASE_URL"), "{error}");
+    // `serve` makes no certificate of its own.
+    assert!(!folder.path().join("tls").exists());
+}

@@ -70,7 +70,7 @@ target version (named by the user, else next-patch)
 ## Rules (full text in `AGENTS.md`)
 1. The Documenter runs at the end of **every part** of a development (after the business, architecture and code parts), and only updates docs.
 2. An `ai-docs/` file is written only by its owner. The Documenter may write any `docs/` file and `README.md` (no owner guardrail) and reports what it touched.
-3. **Every development bumps the version, everywhere**: the user's version if named, otherwise last number +1 (0.1.1 → 0.1.2); after `/release` the version moves to the next major. The target is decided once by the command and applied by the first documenter call; later calls leave it unchanged. Always through `scripts/version.sh set` (Cargo.toml, Cargo.lock, POMs under `java/`, README badge and Maven snippets), verified by `scripts/version.sh check`.
+3. **Every development bumps the version, everywhere**: the user's version if named, otherwise last number +1 (0.1.1 → 0.1.2); after `/release` the version moves to the next major. The target is decided once by the command and applied by the first documenter call; later calls leave it unchanged. Always through `scripts/version.sh set` (Cargo.toml, Cargo.lock, POMs under `java/` and `example/`, README badge and Maven snippets), verified by `scripts/version.sh check`.
 4. Changelog in reverse chronological order, one entry per development, `## <version> — <YYYY-MM-DD HH:MM +zone>`; on release its entries become `releases/<version> - <name>/RELEASE_NOTES.md` and it is cleaned.
 4b. `releases/<version> - <name>/` snapshots are immutable: deny rules `Edit(releases/**)` and `Write(releases/**)` in `.claude/settings.json` + `scripts/release-guard.sh` in CI. Andrea Lorenzani deletes old ones manually.
 4c. `docs/roadmap.md` (Documenter) keeps the known limitations and improvements for future versions, fed by every agent's `## Future work` and by features a plan postpones; on `/release` the Product Manager rewrites it prioritised and writes `docs/roadmap_tasks.md`.
@@ -101,7 +101,7 @@ Project skills go in `.claude/skills/<name>/SKILL.md`.
 | `clone-workflow` | `/clone-workflow <dir>`: copies the workflow into another project |
 
 ## CI
-`.github/workflows/build.yml`: on push to `main`, PRs and `v*` tags. Job `check` (latest stable Rust) runs fmt, clippy, tests with coverage ≥ 85%, version consistency, feature coverage and the release guard; job `build` makes release executables for Linux x86_64, macOS arm64 and Windows x86_64 and uploads them as artifacts; on a `v*` tag it also attaches them to the GitHub release with `releases/<version> - <name>/RELEASE_NOTES.md` as notes. Job `java` (JDK 17) runs `scripts/java-coverage.sh --fail-under 85` and packages the Maven repository zip (plugin and libraries), also attached to the release. Owned by the Principal Engineer.
+`.github/workflows/build.yml`: on push to `main`, PRs and `v*` tags. Job `check` (latest stable Rust) runs fmt, clippy, tests with coverage ≥ 85%, version consistency, feature coverage and the release guard; job `build` makes release executables for Linux x86_64, macOS arm64 and Windows x86_64 and uploads them as artifacts; on a `v*` tag it also attaches them to the GitHub release with `releases/<version> - <name>/RELEASE_NOTES.md` as notes. Job `java` (JDK 17) runs `scripts/java-coverage.sh --fail-under 85` and packages the Maven repository zip (plugin and libraries), also attached to the release. Job `example` builds the projects in `example/` against the current artefacts. Job `maven-central` runs only on `v*` tags, after `check`, `java` and `example`, and publishes the signed Java artefacts to Maven Central (needs the repository secrets `CENTRAL_USERNAME`, `CENTRAL_PASSWORD`, `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`). Owned by the Principal Engineer.
 
 ## Scripts
 | Script | Purpose |
@@ -160,3 +160,4 @@ Never cloned: sources, `java/`, `Cargo.*`, `README.md`, release snapshots, sub-d
 ## Workflow history
 - 2026-11-26 — cloned from /home/andrea/workspace/videolore
 - 2026-11-26 — quality gates, versioning, CI, release artefacts and ownership extended to the Java part in `java/`; repository slug filled
+- 2026-12-05 — the version script covers the POMs under `example/`; CI builds the examples and publishes to Maven Central on release tags

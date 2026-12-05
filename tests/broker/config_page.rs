@@ -44,6 +44,16 @@ fn routes() -> Vec<(Method, &'static str, Option<Value>, Role)> {
         (M::POST, "teams/blue/token", None, Writer),
         (M::DELETE, "teams/blue/token", None, Writer),
         (M::DELETE, "teams/blue", None, Writer),
+        (M::PUT, "services/known/fault", None, Writer),
+        (M::DELETE, "services/known/fault", None, Writer),
+        // This broker has no settings file: an allowed change answers 409.
+        (M::PUT, "settings", Some(json!({})), Admin),
+        (
+            M::PUT,
+            "settings/database",
+            Some(json!({"host": "h", "port": 1, "name": "n", "user": "u", "password": ""})),
+            Admin,
+        ),
     ]
 }
 
@@ -74,6 +84,8 @@ async fn publish(app: &App, token: &str, service: &str) -> StatusCode {
 async fn every_role_is_held_to_its_rights() {
     let app = App::new().await;
     app.account("target", Role::Untrusted).await;
+    let (token, _) = app.db.team("owners", &["known"]).await;
+    app.publish_endpoints(&token, "known", "1").await;
     let allowed_to_writer = |least: Role| least == Role::Writer;
     for (name, role) in [
         ("untrusted1", Role::Untrusted),
@@ -91,7 +103,7 @@ async fn every_role_is_held_to_its_rights() {
                 path.to_owned()
             };
             let body = body.map(|body| {
-                if role == Role::Admin && body.get("name").is_some() {
+                if role == Role::Admin && body == json!({"name": "blue"}) {
                     json!({"name": "green"})
                 } else {
                     body
@@ -100,7 +112,8 @@ async fn every_role_is_held_to_its_rights() {
             let reply = call(&app, &browser, method.clone(), &path, body).await;
             if allowed {
                 assert!(
-                    reply.status.is_success(),
+                    reply.status.is_success()
+                        || (path.starts_with("settings") && reply.status == StatusCode::CONFLICT),
                     "{role} {method} {path}: {}",
                     reply.text
                 );

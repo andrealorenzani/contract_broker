@@ -41,6 +41,7 @@ record Build(String version, Path basedir, Path classes, List<Path> classpath) {
     return new ProjectAnalyzer.Result(
         result.endpoints(),
         ClientDefinition.of(found.service(), found.version(), calls, found.unresolved()),
-        result.warnings());
+        result.warnings(),
+        result.alias());
   }
 }

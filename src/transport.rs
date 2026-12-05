@@ -15,9 +15,10 @@ use std::{
 
 use axum::{
     Router,
+    extract::Request,
     http::{HeaderValue, header},
-    middleware,
-    response::Response,
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
 };
 use hyper_util::{
     rt::{TokioExecutor, TokioIo, TokioTimer},
@@ -36,6 +37,10 @@ use tokio::{
     task::JoinSet,
 };
 use tokio_rustls::TlsAcceptor;
+
+use crate::error::ApiError;
+
+pub mod local_cert;
 
 /// Value of `Strict-Transport-Security`, sent in HTTPS mode only.
 const HSTS: &str = "max-age=31536000";
@@ -92,6 +97,8 @@ pub enum Mode {
     Plain,
     /// HTTPS.
     Tls(Arc<ServerConfig>),
+    /// HTTPS of the double-click launcher: loopback only, no `Strict-Transport-Security`.
+    Launcher(Arc<ServerConfig>),
 }
 
 /// Bounds of the listener.
@@ -206,6 +213,32 @@ async fn add_hsts(mut response: Response) -> Response {
     response
 }
 
+/// Refuses a `Host` that does not name this loopback listener, so a web page cannot reach it
+/// through a name that resolves to loopback (DNS rebinding).
+fn check_host(router: Router, address: SocketAddr) -> Router {
+    let port = address.port();
+    let allowed: Arc<[String]> = Arc::from([
+        address.to_string(),
+        format!("localhost:{port}"),
+        format!("[::1]:{port}"),
+    ]);
+    router.layer(middleware::from_fn(move |request: Request, next: Next| {
+        let allowed = Arc::clone(&allowed);
+        async move {
+            let known = request
+                .headers()
+                .get(header::HOST)
+                .and_then(|host| host.to_str().ok())
+                .is_some_and(|host| allowed.iter().any(|name| name.eq_ignore_ascii_case(host)));
+            if known {
+                next.run(request).await
+            } else {
+                ApiError::ForbiddenHost.into_response()
+            }
+        }
+    }))
+}
+
 /// Serves one HTTP/1 connection until it ends or the listener stops.
 async fn http<I>(stream: I, router: Router, header_timeout: Duration, watcher: Watcher)
 where
@@ -255,7 +288,12 @@ pub async fn serve(
         Mode::Plain => {
             check_plain(address).map_err(io::Error::other)?;
             tracing::info!("serving plain HTTP on {address}, local use only");
-            (router, None)
+            (check_host(router, address), None)
+        }
+        Mode::Launcher(config) => {
+            check_plain(address).map_err(io::Error::other)?;
+            tracing::info!("serving HTTPS on {address}, local use only");
+            (check_host(router, address), Some(TlsAcceptor::from(config)))
         }
         Mode::Tls(config) => {
             tracing::info!("serving HTTPS on {address}");

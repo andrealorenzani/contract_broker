@@ -2,14 +2,6 @@
 
 ## Index of human docs (managed)
 
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-9 (5 lines)
-- docs/code.md § Layout — L10-20 (11 lines)
-- docs/code.md § Requirements to build and test — L21-27 (7 lines)
-- docs/code.md § Commands — L28-42 (15 lines)
-- docs/code.md § Maven downloads in CI — L43-50 (8 lines)
-- docs/code.md § Conventions — L51-58 (8 lines)
-- docs/code.md § Testing approach — L59-64 (6 lines)
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
 - docs/code-broker.md § Modules — L5-25 (21 lines)
 - docs/code-broker.md § Running — L26-47 (22 lines)
@@ -19,19 +11,35 @@
 - docs/code-broker.md § Administration — L68-87 (20 lines)
 - docs/code-broker.md § REST API — L88-100 (13 lines)
 - docs/code-broker.md § Main patterns — L101-109 (9 lines)
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-10 (6 lines)
+- docs/code.md § Layout — L11-22 (12 lines)
+- docs/code.md § Requirements to build and test — L23-29 (7 lines)
+- docs/code.md § Commands — L30-44 (15 lines)
+- docs/code.md § Maven downloads in CI — L45-52 (8 lines)
+- docs/code.md § Conventions — L53-60 (8 lines)
+- docs/code.md § Testing approach — L61-66 (6 lines)
 - docs/code-plugin.md § Code: Maven plugin — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-14 (10 lines)
 - docs/code-plugin.md § Using the plugin — L15-62 (48 lines)
-- docs/code-plugin.md § What verify checks — L63-72 (10 lines)
-- docs/code-plugin.md § How the analysis works — L73-81 (9 lines)
-- docs/code-plugin.md § Limits of the analysis — L82-88 (7 lines)
-- docs/code-plugin.md § Comparison rules — L89-91 (3 lines)
+- docs/code-plugin.md § Aliases — L63-66 (4 lines)
+- docs/code-plugin.md § What verify checks — L67-76 (10 lines)
+- docs/code-plugin.md § How the analysis works — L77-85 (9 lines)
+- docs/code-plugin.md § Limits of the analysis — L86-92 (7 lines)
+- docs/code-plugin.md § Comparison rules — L93-95 (3 lines)
+- docs/code-start.md § Code: start, settings, map and MCP — L1-4 (4 lines)
+- docs/code-start.md § Starting the broker — L5-10 (6 lines)
+- docs/code-start.md § Settings — L11-17 (7 lines)
+- docs/code-start.md § Running without a database — L18-23 (6 lines)
+- docs/code-start.md § Aliases, map and faults — L24-30 (7 lines)
+- docs/code-start.md § MCP — L31-34 (4 lines)
+- docs/code-start.md § Example and publishing — L35-38 (4 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
-## State (0.1.0)
+## State (0.2.0)
 
-REQ-001..045 implemented. Suite green: Rust 77 tests (35 unit, 42 integration), line coverage 98.1; Java 92.9; features 45/45. Image built and smoke-tested locally (37 MB, HTTPS, TLS 1.2 refused, clean SIGTERM); never pushed: the `container` job is unproven until the first `v*` tag.
+REQ-001..061 implemented (see the 0.2.0 section). At 0.1.0: REQ-001..045. Suite green: Rust 77 tests (35 unit, 42 integration), line coverage 98.1; Java 92.9; features 45/45. Image built and smoke-tested locally (37 MB, HTTPS, TLS 1.2 refused, clean SIGTERM); never pushed: the `container` job is unproven until the first `v*` tag.
 
 ## CI and Maven (0.1.1)
 
@@ -124,3 +132,14 @@ Rust: one integration binary; `support::server()` shares one postgres:17-alpine 
 - New admin route: add it to `routes()` in broker/config_page.rs (rights and CSRF matrix) and to app.js.
 - Docker here is a snap: bind mounts from /tmp are invisible to containers (use volumes).
 - swagger-compat-spec-parser excluded in contract-core. `scripts/pom-version.py`: every POM needs the parent version of our group. Axum routes use the same param name per position (`{service}`). Docker tests pull postgres:17-alpine.
+
+## 0.2.0
+
+Suite green: Rust 102 tests (45 unit, 57 integration), line coverage 96.7; Java 92.9; features 61/61.
+
+Modules: settings (+tests) | control | launcher (Opener trait; tests inject one) | map (pure) | mcp (rmcp 3, stateless) | transport/local_cert | store/{backend,map} + store/postgres/map | api/{map,setup} | templates setup, map.
+Patterns: `Backend` forwards every store trait (`forward!`), `NoDatabase` when empty; `require_database` guards /api/v1 and /mcp. Name/alias namespace: advisory lock + `ensure_service` (409 NameTaken). `app::serve(listener, AppState, timeout, Mode, shutdown)`. `run_with` future is not Send (dyn Read): tests use `join!`. Env is a map passed in (`Context`), never read inside.
+Database visibility (REQ-048): never hand `DatabaseStatus` to a template or JSON; use `DatabaseView` (`session::database_view`, or `DatabaseView::of(status, signed_in)` after a checked session). Anonymous JSON is exactly `{"database":{"connected":bool}}` (ADR-085). Signed-in-only reason and `setupRequired: true` are unreachable over HTTP (sessions need the database).
+Tests: broker/{setup,map}.rs, settings/tests.rs, delivery.rs (060, 061), ServiceNameAnalysisTest.
+REQ -> tests: 046 setup.rs, local_cert; 047,048 setup.rs, ui.rs (048: anonymous vs signed-in); 049 setup.rs; 050 setup.rs, config.rs; 051,052 settings, setup.rs; 053 map.rs, ServiceNameAnalysisTest, PublishMojoTest; 054 map.rs, VerifyMojoTest; 055-058 map.rs, broker/map.rs; 059 broker/map.rs; 060,061 delivery.rs.
+Debt: set-up page no longer shows why the saved database failed (log only); map p95 unmeasured; launch URL visible in the process list; plain-mode Host check may refuse a reverse proxy keeping the public Host.

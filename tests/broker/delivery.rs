@@ -178,3 +178,52 @@ fn the_maven_mirror_and_retries_belong_to_the_ci_build_only() {
         }
     }
 }
+
+// covers: REQ-060
+#[test]
+fn only_a_version_tag_publishes_the_signed_libraries_to_maven_central() {
+    let workflow = read(".github/workflows/build.yml");
+    let (_, rest) = workflow
+        .split_once("\n  maven-central:\n")
+        .expect("a maven-central job");
+    let (job, _) = rest.split_once("\n  java:\n").expect("a next job");
+    for expected in [
+        "if: startsWith(github.ref, 'refs/tags/v')",
+        "needs: [check, java, example]",
+        "secrets.CENTRAL_USERNAME",
+        "secrets.CENTRAL_PASSWORD",
+        "secrets.GPG_PRIVATE_KEY",
+        "secrets.GPG_PASSPHRASE",
+        "deploy -DskipTests -P central",
+    ] {
+        assert!(job.contains(expected), "{expected}");
+    }
+    let pom = read("java/pom.xml");
+    for expected in [
+        "<developers>",
+        "<scm>",
+        "<id>central</id>",
+        "central-publishing-maven-plugin",
+        "maven-gpg-plugin",
+        "maven-source-plugin",
+        "maven-javadoc-plugin",
+    ] {
+        assert!(pom.contains(expected), "{expected}");
+    }
+}
+
+// covers: REQ-061
+#[test]
+fn the_example_holds_a_producer_and_a_consumer_by_alias_and_is_built_by_ci() {
+    let producer = read("example/producer/src/main/java/example/producer/ProducerApplication.java");
+    assert!(producer.contains("@ContractServiceName(\"BookingEngine\")"));
+    let consumer = read("example/consumer/src/main/java/example/consumer/ConsumerApplication.java");
+    assert!(consumer.contains("@ContractProvider(\"BookingEngine\")"));
+    let workflow = read(".github/workflows/build.yml");
+    for project in ["producer", "consumer"] {
+        let pom = read(&format!("example/{project}/pom.xml"));
+        assert!(pom.contains("<artifactId>contract-maven-plugin</artifactId>"));
+        let build = format!("mvn -B -ntp -f example/{project}/pom.xml package");
+        assert!(workflow.contains(&build), "{build}");
+    }
+}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Set up - Contract broker{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
+{% block content %}
+<noscript><p>This page needs JavaScript.</p></noscript>
+<p id="message" role="status" hidden></p>
+<h1>Set up the database</h1>
+<p>The broker needs a PostgreSQL database. The connection is checked before anything is saved.</p>
+<form id="setup" method="post">
+  <label>Host <input name="host" required maxlength="253"></label>
+  <label>Port <input name="port" type="number" min="1" max="65535" value="5432" required></label>
+  <label>Database <input name="name" required maxlength="253"></label>
+  <label>User <input name="user" required maxlength="253"></label>
+  <label>Password <input name="password" type="password" autocomplete="new-password"></label>
+  <button id="test-database" type="button">Test</button>
+  <button type="submit">Test and save</button>
+</form>
+{% endblock %}

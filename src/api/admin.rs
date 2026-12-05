@@ -19,11 +19,13 @@ use super::{ApiResult, AppState, account::read_input};
 use crate::{
     account::check_password,
     auth,
+    control::Control,
     error::ApiError,
     model::{Role, ServiceName, TeamName, Username},
     rights::Right,
     session::{self, Session},
-    store::{Broker, StoreError},
+    settings::{Change, DatabaseSettings},
+    store::{Broker, DatabaseStatus, StoreError},
 };
 
 /// Largest body of an administration request.
@@ -45,7 +47,8 @@ pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
             "/admin/teams/{team}/token",
             post(issue_token::<S>).delete(revoke_token::<S>),
         )
-        .route("/admin/settings", get(settings::<S>))
+        .route("/admin/settings", get(settings::<S>).put(put_settings::<S>))
+        .route("/admin/settings/database", put(put_database::<S>))
 }
 
 /// The session of a read that needs `right`.
@@ -280,10 +283,57 @@ async fn revoke_token<S: Broker>(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The settings in force and, when they can be changed, what the next start will use.
 async fn settings<S: Broker>(
     State(state): State<AppState<S>>,
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     reader(&state, &headers, Right::ViewSettings).await?;
-    Ok(Json(json!({ "settings": *state.settings })))
+    let mut running = (*state.settings).clone();
+    let mut editable = Value::Null;
+    if let Some(control) = &state.control {
+        editable = control.context.effective()?.masked_view();
+        // The database may have been changed since the start.
+        if let DatabaseStatus::Connected(info) = state.store.database_status() {
+            running.database_host = info.host;
+            running.database_name = info.name;
+        }
+    }
+    Ok(Json(json!({ "settings": running, "editable": editable })))
+}
+
+fn control<S>(state: &AppState<S>) -> ApiResult<&Control> {
+    state
+        .control
+        .as_deref()
+        .ok_or_else(|| ApiError::Conflict("this broker has no settings to change".into()))
+}
+
+async fn put_settings<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
+    let change: Change = read_input(body, BODY_LIMIT).await?;
+    control(&state)?.change(change).await?;
+    tracing::info!(
+        actor = session.username(),
+        "settings saved for the next start"
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_database<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
+    let fields: DatabaseSettings = read_input(body, BODY_LIMIT).await?;
+    control(&state)?.save_database(fields).await?;
+    tracing::info!(actor = session.username(), "database changed");
+    Ok(StatusCode::NO_CONTENT)
 }

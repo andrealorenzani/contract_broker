@@ -6,8 +6,8 @@
 #   scripts/version.sh set X.Y.Z      write X.Y.Z everywhere, then check
 #   scripts/version.sh check          fail if any location disagrees
 # Locations: Cargo.toml [package] version, Cargo.lock, README.md version badge,
-# every pom.xml under java/ (project and own <parent> version, test fixtures included only if
-# they name a version of ours) and README.md Maven snippets of our own groupId.
+# every pom.xml under java/ and example/ (project and own <parent> version; test fixtures are
+# left out) and README.md Maven snippets of our own groupId.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,7 +16,11 @@ get() { sed -n '/^\[package\]/,/^\[/ s/^version = "\(.*\)"/\1/p' Cargo.toml | he
 lock_version() { awk -v n="$1" '$0=="name = \""n"\"" {getline; gsub(/version = |"/,""); print; exit}' Cargo.lock; }
 readme_version() { sed -n 's/.*badge\/version-\([0-9][0-9.]*\)-.*/\1/p' README.md | head -1; }
 
-poms() { [[ -d java ]] && find java -name pom.xml -not -path '*/target/*' -not -path '*/src/test/*' | sort || true; }
+poms() {
+  local d; for d in java example; do
+    [[ ! -d $d ]] || find "$d" -name pom.xml -not -path '*/target/*' -not -path '*/src/test/*'
+  done | sort
+}
 # pom_versions get|set [version]: the POM and README locations (see scripts/pom-version.py).
 pom_versions() { local mode=$1 v=$2; local -a files=(); mapfile -t files < <(poms); python3 -I scripts/pom-version.py "$mode" "$v" README.md "${files[@]}"; }
 

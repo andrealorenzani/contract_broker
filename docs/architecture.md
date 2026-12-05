@@ -21,8 +21,10 @@ flowchart LR
   Pipeline[CI pipeline] -- "PUT deployment (team token)" --> B
   Browser[Browser] -- "sign in, configuration page (session)" --> B
   Browser -- "read pages (reader or higher)" --> B
-  Operator[Operator, shell] -- "admin commands" --> DB
-  B[Broker: HTTPS or loopback HTTP, axum API, pages, sessions] --> DB[(PostgreSQL)]
+  Operator[Operator, shell] -- "admin and config commands" --> DB
+  Desktop[Double click: launcher, loopback HTTPS with a local certificate] --> B
+  Assistant[MCP client] -- "/mcp (team token in header)" --> B
+  B[Broker: HTTPS or loopback HTTP, axum API, pages, sessions, MCP] --> DB[(PostgreSQL, optional from 0.2.0)]
 ```
 
 ## Sub-documents
@@ -30,9 +32,12 @@ flowchart LR
 - [Broker](architecture-broker.md): components, data model, REST API, web pages, administration.
 - [Accounts and sign-in](architecture-accounts.md) (0.1.0): users, roles, passwords, sessions, the first administrator.
 - [Configuration page and administration API](architecture-config-page.md) (0.1.0): pages, JSON API, rights, settings.
-- [Transport and TLS](architecture-transport.md) (0.1.0): HTTPS with a certificate and key, plain HTTP on loopback only, cookie flags, start-up checks.
+- [Transport and TLS](architecture-transport.md) (0.1.0): HTTPS with a certificate and key, plain HTTP on loopback only, cookie flags, start-up checks; the launcher's HTTPS with a local certificate (0.2.0).
 - [Container image](architecture-container.md) (0.1.0): Dockerfile, mounted certificate, publication to the GitHub Container Registry.
 - [Maven plugin](architecture-plugin.md): modules, bytecode analysis, publication and verification flow.
+- [Start, database set-up and settings](architecture-start.md) (0.2.0): double click starts the interface in the browser, the database set-up, the settings file, the no-database state.
+- [Aliases, interaction map and faulty services](architecture-map.md) (0.2.0): `@ContractServiceName`, the map, faults, notifications, the MCP endpoint.
+- [Example and Maven Central](architecture-distribution.md) (0.2.0): the example folder, the Central Portal publication and the owner's set-up.
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
 
@@ -46,8 +51,11 @@ flowchart LR
 - External API files declared in the POM win at verification time over the file stored in the broker, with no fallback when the declared file is unusable (ADR-034).
 - From 0.1.0: accounts with the roles `untrusted`, `reader`, `writer` and `admin`; Argon2id passwords; server-side sessions in a `SameSite=Strict` cookie; CSRF checks on every session write; the rights are decided in one pure function (ADR-041 to ADR-047).
 - Administration: the command line on the broker host (kept) and, from 0.1.0, the session-protected administration API that the configuration page calls (ADR-046).
-- Transport (0.1.0): with a certificate and key the broker serves HTTPS itself, TLS 1.3 only, HTTP/1.1; without them it serves plain HTTP on a loopback address only and does not start on any other address; the session cookie is always `Secure` (ADR-059 to ADR-062).
+- Transport (0.1.0): with a certificate and key the broker serves HTTPS itself, TLS 1.3 only, HTTP/1.1; without them it serves plain HTTP on a loopback address only and does not start on any other address; the session cookie is always `Secure` (ADR-059 to ADR-062). The launcher (0.2.0) serves HTTPS with a local certificate on loopback (ADR-082, ADR-083).
 - Container image: distroless non-root runtime, configuration by environment only, certificate and key mounted at run time, port 8443, published to the GitHub Container Registry at each version tag (ADR-054, ADR-055, ADR-061).
 - Strict defaults: every check is `fail` unless a mode is lowered in the POM.
+- 0.2.0: one executable; without a command it is a launcher that serves the interface on loopback over HTTPS (local certificate) and opens the browser; the database may be absent (the broker then answers 503 on API and MCP); the start-up settings live in a TOML settings file that environment variables override (ADR-064 to ADR-073, ADR-082 to ADR-085); anonymous visitors see only whether a database is connected (ADR-085).
+- 0.2.0: a service alias from `@ContractServiceName` lets `@ContractProvider` name it; the map and the faulty-service notifications are computed from the published client definitions; MCP is stateless over `rmcp` (ADR-074 to ADR-079).
+- 0.2.0: Maven artefacts go to Maven Central through the Sonatype Central Portal, only from a release tag (ADR-080, ADR-081).
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

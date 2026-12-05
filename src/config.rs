@@ -3,15 +3,14 @@
 
 //! Command line and environment settings.
 
-use std::{fmt, net::SocketAddr, path::PathBuf, time::Duration};
+use std::{fmt, net::SocketAddr, path::PathBuf};
 
 use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
-use sqlx::postgres::PgConnectOptions;
 
 use crate::{
     model::{Role, ServiceName, TeamName, Username},
-    store::postgres::PoolSettings,
+    settings::Effective,
 };
 
 /// Default largest request body: 10 MiB.
@@ -36,7 +35,7 @@ impl std::str::FromStr for DatabaseUrl {
 }
 
 /// A numeric address: the loopback rule must not depend on name resolution.
-fn listen_address(value: &str) -> Result<SocketAddr, String> {
+pub fn listen_address(value: &str) -> Result<SocketAddr, String> {
     value.parse().map_err(|_| {
         "use an IP address and a port, such as 127.0.0.1:8080 or [::1]:8080 (host names such as \
          'localhost' are not accepted)"
@@ -44,21 +43,20 @@ fn listen_address(value: &str) -> Result<SocketAddr, String> {
     })
 }
 
-/// The broker command line.
+/// The broker command line. Without a command the broker starts its interface in the browser.
 #[derive(Debug, Parser)]
 #[command(name = "contract_broker", version, about)]
 pub struct Cli {
-    /// PostgreSQL URL; prefer the environment variable, which other users cannot see.
-    #[arg(
-        long,
-        env = "CONTRACTBROKER_DATABASE_URL",
-        hide_env_values = true,
-        global = true
-    )]
+    /// PostgreSQL URL; prefer the variable CONTRACTBROKER_DATABASE_URL, which other users cannot
+    /// see.
+    #[arg(long, global = true)]
     pub database_url: Option<DatabaseUrl>,
+    /// Settings file (default: CONTRACTBROKER_SETTINGS, else the per-user configuration folder).
+    #[arg(long, global = true)]
+    pub settings_file: Option<PathBuf>,
     /// What to do.
     #[command(subcommand)]
-    pub command: Command,
+    pub command: Option<Command>,
 }
 
 /// Modes of the executable.
@@ -66,61 +64,80 @@ pub struct Cli {
 pub enum Command {
     /// Run the HTTP service.
     Serve(ServeArgs),
-    /// Administer teams, grants, tokens and accounts.
+    /// Administer teams, grants, tokens, accounts and faulty services.
     Admin {
         /// Administration command.
         #[command(subcommand)]
         command: AdminCommand,
     },
+    /// Show or change the local settings.
+    Config {
+        /// Settings command.
+        #[command(subcommand)]
+        command: ConfigCommand,
+    },
 }
 
-/// Settings of the HTTP service.
-#[derive(Debug, Clone, Args)]
+/// Flags of the HTTP service. Each one wins over its environment variable, which wins over the
+/// settings file.
+#[derive(Debug, Clone, Default, Args)]
 pub struct ServeArgs {
-    /// IP address and port to listen on; without a certificate and key it must be a loopback
-    /// address.
-    #[arg(
-        long,
-        env = "CONTRACTBROKER_LISTEN",
-        default_value = "127.0.0.1:8080",
-        value_parser = listen_address
-    )]
-    pub listen: SocketAddr,
-    /// PEM file of the TLS certificate chain, leaf first; with the key, the broker serves HTTPS.
-    #[arg(long, env = "CONTRACTBROKER_TLS_CERT")]
+    /// IP address and port to listen on (CONTRACTBROKER_LISTEN, default 127.0.0.1:8080); without
+    /// a certificate and key it must be a loopback address.
+    #[arg(long, value_parser = listen_address)]
+    pub listen: Option<SocketAddr>,
+    /// PEM file of the TLS certificate chain, leaf first (CONTRACTBROKER_TLS_CERT); with the key,
+    /// the broker serves HTTPS.
+    #[arg(long)]
     pub tls_cert: Option<PathBuf>,
-    /// PEM file of the TLS private key, readable by the broker's user only.
-    #[arg(long, env = "CONTRACTBROKER_TLS_KEY")]
+    /// PEM file of the TLS private key, readable by the broker's user only
+    /// (CONTRACTBROKER_TLS_KEY).
+    #[arg(long)]
     pub tls_key: Option<PathBuf>,
-    /// Largest accepted request body, in bytes.
-    #[arg(long, env = "CONTRACTBROKER_BODY_LIMIT", default_value_t = DEFAULT_BODY_LIMIT)]
-    pub body_limit: usize,
-    /// Largest number of database connections.
-    #[arg(
-        long,
-        env = "CONTRACTBROKER_POOL_SIZE",
-        default_value_t = 10,
-        value_parser = clap::value_parser!(u32).range(1..)
-    )]
-    pub pool_size: u32,
-    /// Longest time a request may take, in seconds.
-    #[arg(long, env = "CONTRACTBROKER_REQUEST_TIMEOUT", default_value_t = 60)]
-    pub request_timeout: u64,
+    /// Largest accepted request body, in bytes (CONTRACTBROKER_BODY_LIMIT, default 10 MiB).
+    #[arg(long)]
+    pub body_limit: Option<usize>,
+    /// Largest number of database connections (CONTRACTBROKER_POOL_SIZE, default 10).
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+    pub pool_size: Option<u32>,
+    /// Longest time a request may take, in seconds (CONTRACTBROKER_REQUEST_TIMEOUT, default 60).
+    #[arg(long)]
+    pub request_timeout: Option<u64>,
 }
 
-impl ServeArgs {
-    /// Pool settings for these arguments.
-    pub fn pool(&self) -> PoolSettings {
-        PoolSettings {
-            max_connections: self.pool_size,
-            ..PoolSettings::default()
-        }
-    }
+/// Local settings commands.
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Show the settings in force and where each comes from (never a password).
+    Show,
+    /// The database of the settings file.
+    Database {
+        /// Database command.
+        #[command(subcommand)]
+        command: DatabaseCommand,
+    },
+}
 
-    /// The request timeout.
-    pub fn timeout(&self) -> Duration {
-        Duration::from_secs(self.request_timeout)
-    }
+/// Database settings commands.
+#[derive(Debug, Subcommand)]
+pub enum DatabaseCommand {
+    /// Save the database; the password is read from the first line of standard input.
+    Set {
+        /// Host name or address.
+        #[arg(long)]
+        host: String,
+        /// Port.
+        #[arg(long, default_value_t = 5432)]
+        port: u16,
+        /// Database name.
+        #[arg(long)]
+        name: String,
+        /// User.
+        #[arg(long)]
+        user: String,
+    },
+    /// Check that the configured database answers.
+    Test,
 }
 
 /// Start-up settings as the configuration page shows them: no secret and no database user.
@@ -145,31 +162,30 @@ pub struct RuntimeSettings {
 }
 
 impl RuntimeSettings {
-    /// The settings of a service with these arguments and this database.
-    pub fn new(args: &ServeArgs, database: &DatabaseUrl) -> Self {
-        // An invalid URL stops the connection with its own error; here it just shows nothing.
-        let options = database.0.parse::<PgConnectOptions>().ok();
+    /// The settings of a running service.
+    pub fn new(effective: &Effective) -> Self {
+        let database = effective
+            .database
+            .as_ref()
+            .and_then(|database| database.value.info());
         Self {
-            listen: args.listen.to_string(),
-            transport: if args.tls_cert.is_some() {
+            listen: effective.listen.value.to_string(),
+            transport: if effective.tls_cert.is_some() {
                 "https"
             } else {
                 "plain_loopback"
             },
-            tls_certificate: args
-                .tls_cert
-                .as_ref()
+            tls_certificate: effective
+                .certificate()
                 .map(|path| path.display().to_string()),
-            body_limit: args.body_limit,
-            pool_size: args.pool_size,
-            request_timeout_seconds: args.request_timeout,
-            database_host: options
+            body_limit: effective.body_limit.value,
+            pool_size: effective.pool_size.value,
+            request_timeout_seconds: effective.request_timeout.value,
+            database_host: database
                 .as_ref()
-                .map(|options| options.get_host().to_owned())
+                .map(|info| info.host.clone())
                 .unwrap_or_default(),
-            database_name: options
-                .as_ref()
-                .and_then(|options| options.get_database().map(str::to_owned)),
+            database_name: database.and_then(|info| info.name),
         }
     }
 }
@@ -194,6 +210,29 @@ pub enum AdminCommand {
         /// Account command.
         #[command(subcommand)]
         command: UserCommand,
+    },
+    /// Services marked as faulty.
+    Fault {
+        /// Fault command.
+        #[command(subcommand)]
+        command: FaultCommand,
+    },
+}
+
+/// Fault commands.
+#[derive(Debug, Subcommand)]
+pub enum FaultCommand {
+    /// List the faulty services and who they affect.
+    List,
+    /// Mark a service as faulty.
+    Set {
+        /// Service name.
+        service: ServiceName,
+    },
+    /// Remove the mark.
+    Clear {
+        /// Service name.
+        service: ServiceName,
     },
 }
 
@@ -277,9 +316,19 @@ mod tests {
     use clap::CommandFactory;
 
     use super::*;
+    use crate::settings::{Context, Settings, resolve};
+
+    fn serve(args: &[&str]) -> Result<ServeArgs, clap::Error> {
+        let cli = Cli::try_parse_from([&["contract_broker", "serve"], args].concat())?;
+        let Some(Command::Serve(args)) = cli.command else {
+            panic!("expected serve");
+        };
+        Ok(args)
+    }
 
     #[test]
     fn command_line_is_consistent_and_parses() {
+        // covers: REQ-046, REQ-050
         Cli::command().debug_assert();
         let cli = Cli::try_parse_from([
             "contract_broker",
@@ -288,18 +337,23 @@ mod tests {
             "postgres://u:secret@localhost/db",
             "--pool-size",
             "3",
-            "--request-timeout",
-            "5",
         ])
         .unwrap();
         assert!(!format!("{cli:?}").contains("secret"), "{cli:?}");
-        let Command::Serve(args) = cli.command else {
-            panic!("expected serve");
-        };
-        assert_eq!(args.body_limit, DEFAULT_BODY_LIMIT);
-        assert_eq!(args.pool().max_connections, 3);
-        assert_eq!(args.timeout(), Duration::from_secs(5));
-        assert!(Cli::try_parse_from(["contract_broker", "serve", "--pool-size", "0"]).is_err());
+        let bare = Cli::try_parse_from(["contract_broker"]).unwrap();
+        assert!(bare.command.is_none());
+        assert!(serve(&["--pool-size", "0"]).is_err());
+        let parse =
+            |args: &[&str]| Cli::try_parse_from([&["contract_broker"], args].concat()).map(drop);
+        assert!(parse(&["config", "show"]).is_ok());
+        assert!(parse(&["config", "database", "test"]).is_ok());
+        let set = [
+            "config", "database", "set", "--host", "h", "--name", "n", "--user", "u",
+        ];
+        assert!(parse(&set).is_ok());
+        // No command takes a password as an argument.
+        assert!(parse(&[&set[..], &["--password", "p"]].concat()).is_err());
+        assert!(parse(&["admin", "fault", "set", "billing"]).is_ok());
     }
 
     #[test]
@@ -311,18 +365,17 @@ mod tests {
         assert!(parse(&["token", "revoke", "7"]).is_ok());
         assert!(parse(&["team", "add", "no spaces"]).is_err());
         assert!(parse(&["token", "revoke", "x"]).is_err());
+        assert!(parse(&["fault", "clear", "no spaces"]).is_err());
     }
 
     #[test]
     fn the_listen_address_is_numeric_and_the_tls_files_are_paths() {
         // covers: REQ-043, REQ-044
-        let parse =
-            |args: &[&str]| Cli::try_parse_from([&["contract_broker", "serve"], args].concat());
         for refused in ["localhost:8080", "broker.example:443", "127.0.0.1"] {
-            let error = parse(&["--listen", refused]).unwrap_err().to_string();
+            let error = serve(&["--listen", refused]).unwrap_err().to_string();
             assert!(error.contains("IP address and a port"), "{error}");
         }
-        let cli = parse(&[
+        let args = serve(&[
             "--listen",
             "[::]:8443",
             "--tls-cert",
@@ -331,29 +384,23 @@ mod tests {
             "/tls/tls.key",
         ])
         .unwrap();
-        let Command::Serve(args) = cli.command else {
-            panic!("expected serve");
-        };
         assert_eq!(args.tls_key, Some(PathBuf::from("/tls/tls.key")));
     }
 
     #[test]
     fn the_settings_shown_hold_no_secret() {
         // covers: REQ-039
-        let cli = Cli::try_parse_from([
-            "contract_broker",
-            "serve",
-            "--tls-cert",
-            "/tls/tls.crt",
-            "--tls-key",
-            "/tls/secret.key",
-        ])
-        .unwrap();
-        let Command::Serve(args) = cli.command else {
-            panic!("expected serve");
+        let mut context = Context {
+            flags: serve(&["--tls-cert", "/tls/tls.crt", "--tls-key", "/tls/secret.key"]).unwrap(),
+            database_url: Some(DatabaseUrl(
+                "postgres://dbuser:s3cret@db.internal:5432/contracts".into(),
+            )),
+            ..Context::default()
         };
-        let url = DatabaseUrl("postgres://dbuser:s3cret@db.internal:5432/contracts".into());
-        let settings = RuntimeSettings::new(&args, &url);
+        let shown_for = |context: &Context| {
+            RuntimeSettings::new(&resolve(context, &Settings::default()).unwrap())
+        };
+        let settings = shown_for(&context);
         assert_eq!(settings.database_host, "db.internal");
         assert_eq!(settings.database_name.as_deref(), Some("contracts"));
         assert_eq!(settings.transport, "https");
@@ -361,7 +408,7 @@ mod tests {
         for secret in ["s3cret", "dbuser", "postgres://", "secret.key"] {
             assert!(!shown.contains(secret), "{shown}");
         }
-        let none = RuntimeSettings::new(&args, &DatabaseUrl("nonsense".into()));
-        assert_eq!(none.database_host, "");
+        context.database_url = Some(DatabaseUrl("nonsense".into()));
+        assert_eq!(shown_for(&context).database_host, "");
     }
 }

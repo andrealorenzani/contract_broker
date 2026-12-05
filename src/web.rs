@@ -22,7 +22,10 @@ use crate::{
     model::ServiceName,
     rights::Right,
     session,
-    store::{ActiveClients, Broker, Deployment, Run, ServiceInfo, Store, StoreError, VersionInfo},
+    store::{
+        ActiveClients, Broker, DatabaseStatus, DatabaseView, Deployment, Run, ServiceInfo, Store,
+        StoreError, VersionInfo,
+    },
     ui,
 };
 
@@ -36,12 +39,14 @@ const CSP: &str = "default-src 'none'; style-src 'self'; base-uri 'none'; form-a
 #[derive(Template)]
 #[template(path = "index.html")]
 struct IndexPage {
+    database: DatabaseView,
     services: Vec<ServiceInfo>,
 }
 
 #[derive(Template)]
 #[template(path = "service.html")]
 struct ServicePage {
+    database: DatabaseView,
     service: String,
     versions: Vec<VersionInfo>,
     deployments: Vec<Deployment>,
@@ -53,7 +58,17 @@ struct ServicePage {
 #[derive(Template)]
 #[template(path = "message.html")]
 struct MessagePage {
+    database: DatabaseView,
     title: &'static str,
+}
+
+fn message(database: DatabaseView, status: StatusCode, title: &'static str) -> Response {
+    page(status, &MessagePage { database, title })
+}
+
+/// The view of a reader whose session was already checked.
+fn signed_in<S: Store>(store: &S) -> DatabaseView {
+    DatabaseView::of(store.database_status(), true)
 }
 
 /// One call between two services, made by one active version.
@@ -65,8 +80,8 @@ struct CallRow {
     used: String,
 }
 
-/// The calls of the definitions, limited to those towards `provider` when given.
-fn call_rows(active: &[ActiveClients], provider: Option<&str>) -> Vec<CallRow> {
+/// The calls of the definitions, limited to those towards one of the `providers` when given.
+fn call_rows(active: &[ActiveClients], providers: Option<&[&str]>) -> Vec<CallRow> {
     let text =
         |value: &Value, field: &str| value.get(field).and_then(Value::as_str).map(str::to_owned);
     let mut rows = Vec::new();
@@ -79,7 +94,8 @@ fn call_rows(active: &[ActiveClients], provider: Option<&str>) -> Vec<CallRow> {
         let calls = clients.definition.get("calls").and_then(Value::as_array);
         for call in calls.into_iter().flatten() {
             let target = text(call, "provider");
-            if provider.is_some() && target.as_deref() != provider {
+            let wanted = |names: &[&str]| target.as_deref().is_some_and(|t| names.contains(&t));
+            if !providers.is_none_or(wanted) {
                 continue;
             }
             rows.push(CallRow {
@@ -134,70 +150,105 @@ pub(crate) fn page<T: Template>(status: StatusCode, template: &T) -> Response {
     }
 }
 
-fn internal_error() -> Response {
-    page(
+fn failure<S: Store>(store: &S, error: &StoreError) -> Response {
+    tracing::error!(%error, "page failed");
+    message(
+        signed_in(store),
         StatusCode::INTERNAL_SERVER_ERROR,
-        &MessagePage {
-            title: "Internal error",
-        },
+        "Internal error",
     )
 }
 
-fn failure(error: &StoreError) -> Response {
-    tracing::error!(%error, "page failed");
-    internal_error()
-}
-
 /// The answer to someone who may not view the data: sign in, change the password, or wait for a
-/// role.
-async fn refusal<S: Broker>(state: &AppState<S>, headers: &HeaderMap) -> Option<Response> {
-    let checked = session::authenticate(state.store.as_ref(), headers)
+/// role. Without a database the page only says so.
+pub(crate) async fn refusal<S: Broker>(
+    state: &AppState<S>,
+    headers: &HeaderMap,
+) -> Option<Response> {
+    let store = state.store.as_ref();
+    if matches!(store.database_status(), DatabaseStatus::NotConnected { .. }) {
+        return Some(message(
+            DatabaseView::of(store.database_status(), false),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "No database is connected",
+        ));
+    }
+    let checked = session::authenticate(store, headers)
         .await
         .and_then(|session| session.require(Right::ViewData));
     Some(match checked.err()? {
         ApiError::Unauthenticated => Redirect::to("/login").into_response(),
         ApiError::PasswordChangeRequired => Redirect::to("/config").into_response(),
-        ApiError::RoleForbidden => page(
+        ApiError::RoleForbidden => message(
+            signed_in(store),
             StatusCode::FORBIDDEN,
-            &MessagePage {
-                title: "Your account has no role yet: ask an administrator",
-            },
+            "Your account has no role yet: ask an administrator",
         ),
         other => {
             // The detail of an internal error is only logged.
             tracing::error!(error = ?other, "page failed");
-            internal_error()
+            // The session was not confirmed, so no database detail.
+            message(
+                DatabaseView::of(store.database_status(), false),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Internal error",
+            )
         }
     })
 }
 
 /// What a signed-in reader sees stays out of every cache.
-fn private(response: Response) -> Response {
+pub(crate) fn private(response: Response) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], response).into_response()
 }
 
 async fn index<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    // The first start has no database: the set-up page comes first. The browser keeps the
+    // fragment of the address, which holds the launch token, across this redirect.
+    let store = state.store.as_ref();
+    if matches!(store.database_status(), DatabaseStatus::NotConnected { .. })
+        && state.control.as_ref().is_some_and(|c| c.has_setup())
+    {
+        return Redirect::to("/setup").into_response();
+    }
     if let Some(refused) = refusal(&state, &headers).await {
         return private(refused);
     }
-    private(match state.store.services().await {
-        Ok(services) => page(StatusCode::OK, &IndexPage { services }),
-        Err(error) => failure(&error),
+    private(match store.services().await {
+        Ok(services) => page(
+            StatusCode::OK,
+            &IndexPage {
+                database: signed_in(store),
+                services,
+            },
+        ),
+        Err(error) => failure(store, &error),
     })
 }
 
-async fn load<S: Store>(
+async fn load<S: Broker>(
     store: &S,
     service: &ServiceName,
 ) -> Result<Option<ServicePage>, StoreError> {
     if !store.service_exists(service).await? {
         return Ok(None);
     }
+    // Calls that use the alias are calls to this service too.
+    let alias = store
+        .map_data()
+        .await?
+        .services
+        .into_iter()
+        .find(|node| node.name == service.as_str())
+        .and_then(|node| node.alias);
+    let mut names = vec![service.as_str()];
+    names.extend(alias.as_deref());
     Ok(Some(ServicePage {
+        database: signed_in(store),
         service: service.to_string(),
         versions: store.versions(service).await?,
         deployments: store.deployments(service).await?,
-        callers: call_rows(&store.callers_of(service).await?, Some(service.as_str())),
+        callers: call_rows(&store.callers_of(service).await?, Some(&names)),
         callees: call_rows(&store.clients_of(service).await?, None),
         runs: store.runs(service, RUNS_SHOWN).await?,
     }))
@@ -215,15 +266,11 @@ async fn service_page<S: Broker>(
         Ok(service) => load(state.store.as_ref(), &service).await,
         Err(_) => Ok(None),
     };
+    let store = state.store.as_ref();
     private(match loaded {
         Ok(Some(found)) => page(StatusCode::OK, &found),
-        Ok(None) => page(
-            StatusCode::NOT_FOUND,
-            &MessagePage {
-                title: "Unknown service",
-            },
-        ),
-        Err(error) => failure(&error),
+        Ok(None) => message(signed_in(store), StatusCode::NOT_FOUND, "Unknown service"),
+        Err(error) => failure(store, &error),
     })
 }
 
@@ -232,11 +279,21 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::store::DatabaseInfo;
 
     #[test]
     fn hostile_text_is_escaped() {
         // covers: REQ-007
         let page = IndexPage {
+            database: DatabaseView::of(
+                DatabaseStatus::Connected(DatabaseInfo {
+                    host: "<script>".into(),
+                    port: 5432,
+                    name: None,
+                    user: "dbuser".into(),
+                }),
+                true,
+            ),
             services: vec![ServiceInfo {
                 name: "<script>alert(1)</script>\"".into(),
                 created_at: chrono::Utc::now(),
@@ -262,7 +319,7 @@ mod tests {
         let all = call_rows(&active, None);
         assert_eq!(all.len(), 2);
         assert_eq!(all[1].provider, "(no provider name)");
-        let to_b = call_rows(&active, Some("b"));
+        let to_b = call_rows(&active, Some(&["b", "bee"]));
         assert_eq!(to_b.len(), 1);
         assert_eq!(to_b[0].call, "GET /x");
         assert_eq!(to_b[0].used, "prod, latest");

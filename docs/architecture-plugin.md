@@ -79,6 +79,12 @@ Properties in the plugin `<configuration>`: broker URL, service name, environmen
 - **Declared external file wins in verify, no fallback** (ADR-034): the file of this build is the one that is true for this build, and it is checked before the broker is contacted, so the first build of a new version is validated too. A stored file is never used instead of an unusable declared file, because that would hide a broken build.
 - **Publication version as it is** (REQ-032, ADR-032): the Maven version, `-SNAPSHOT` included, matches the build identity; last publish wins keeps repeated snapshot builds working.
 
+## Service alias (0.2.0; REQ-053, REQ-054)
+
+- `@ContractServiceName("name")` on the application class is read from `target/classes` with ASM (class annotation only). Zero or one per build; two is a build error. The annotation lives in `contract-annotations` (`CLASS` retention, `TYPE` target).
+- The publish goal sends the alias before the clients (`PUT .../alias`, `null` when the class has no annotation). The verify goal is unchanged: the broker resolves a provider given by name or by alias.
+- Detail and the broker rules: [aliases and map](architecture-map.md).
+
 ## Risks and limits (for the roadmap)
 
 - Constant propagation is shallow: some real URL constructions will be reported as unresolved.

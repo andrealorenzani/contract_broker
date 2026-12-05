@@ -1,7 +1,7 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.1.1-blue)
-![coverage](https://img.shields.io/badge/coverage-98.1%25-brightgreen)
+![version](https://img.shields.io/badge/version-0.2.0-blue)
+![coverage](https://img.shields.io/badge/coverage-96.7%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
@@ -34,6 +34,12 @@ No version has been released yet, so there are no published executables or artef
 Prebuilt executables and the Maven artefacts will be attached to the GitHub Releases.
 
 ## Usage
+
+**Starting with a double click.** Double-clicking the executable starts the broker on `127.0.0.1:8080` over HTTPS, with a certificate generated on your machine, and opens the user interface in your browser. The browser shows a certificate warning because that certificate is not issued by a known authority: accept it for this local address only. On Windows a console window shows the broker output; on macOS a Terminal window does. macOS may ask you to allow the unsigned executable before it opens (not verified). With no database configured, the interface opens on a set-up screen for the host, port, database name, user and password; the connection is tested before the settings are saved. Every page shows whether a database is connected: without one the broker still starts, and its API and MCP calls return an error. Every administration action of the interface is also available on the command line.
+
+**Service aliases.** A service can declare an alias with `@ContractServiceName("name")` on its Spring Boot application class. `@ContractProvider` accepts either a service name or an alias, and an alias is unique in the broker.
+
+**Interaction map.** The broker page draws one node per service and a line between two services when the first one calls the second. A writer or an administrator can mark a service as faulty on the map. While it is faulty, the services that call it show a red notification, and the services it calls show a yellow one, until the fault is cleared. The REST API and the MCP endpoint offer the same map, faults and notifications.
 
 **Running the broker over HTTPS.** Set the database, the address, and the certificate and key in PEM format (the certificate chain, leaf first). The tables are created or updated at start-up:
 
@@ -72,13 +78,13 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
 <dependency>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-annotations</artifactId>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
 </dependency>
 
 <plugin>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-maven-plugin</artifactId>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
   <configuration>
     <brokerUrl>https://broker.example.com:8443</brokerUrl>
     <environment>test</environment>
@@ -88,11 +94,14 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
 
 The goal `verify` checks the contracts against the broker at test time, and `publish` sends them after the build. Builds fail on broken contracts by default.
 
+**Example.** The [`example/`](example/) folder holds two Spring Boot projects: `producer`, which offers `GET /bookings/{id}` and declares the alias `BookingEngine` with `@ContractServiceName`, and `consumer`, which calls it through a `RestTemplate` client marked with `@ContractProvider("BookingEngine")`. Their POMs publish to `http://127.0.0.1:8080`, so start the broker in plain HTTP on that address (set `CONTRACTBROKER_DATABASE_URL` and no certificate; the double-click start serves HTTPS, so it does not fit these POMs as they are). Create a team whose write token covers the services the two projects publish (see **Teams and tokens** above), and set the token in `CONTRACTBROKER_TOKEN`. Build each project with Maven: the POMs run the plugin goals `verify` and `publish` during the build. Then open the broker page: the line between the two services appears once both are published.
+
 The details of every setting, the certificates, the accounts, the container, the commands, the external providers and the rules for naming and matching calls are in the [usage details](docs/usage.md).
 
 ## Documentation
 
 - [Usage details](docs/usage.md): broker options, HTTPS and certificates, accounts, configuration page, container, commands, plugin settings, known limitations, latest changes.
+- [Example](example/README.md): the producer and consumer services and how to run them.
 - [Business](docs/business.md): purpose, users, requirements.
 - [Architecture](docs/architecture.md)
 - [Code](docs/code.md)

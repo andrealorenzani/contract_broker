@@ -158,6 +158,28 @@ class VerifyMojoTest {
     assertFalse(maven.log.text().contains("cbt_env"));
   }
 
+  // covers: REQ-054
+  @Test
+  void aConsumerThatCallsByTheAliasIsChecked(@TempDir Path other) throws Exception {
+    Path compiled =
+        MavenFixture.billing()
+            .type("@ContractServiceName(\"BillingEngine\")\npublic class BillingApplication {}")
+            .compile(other);
+    maven = new MavenFixture(other, compiled);
+    broker.answer(
+        CONSUMERS,
+        200,
+        "{\"consumers\":["
+            + definition("audit", "/invoices/{n}", "removed")
+                .replace("\"provider\":\"billing\"", "\"provider\":\"BillingEngine\"")
+            + "]}");
+    VerifyMojo goal = goal();
+    assertThrows(MojoFailureException.class, goal::execute);
+    List<String> lines = findings(posted());
+    assertTrue(
+        lines.contains("fail broken_contract audit billing 7 (deployed)"), lines.toString());
+  }
+
   // covers: REQ-024
   @Test
   void eachModeLowersItsOwnCheck() throws Exception {

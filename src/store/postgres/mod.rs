@@ -4,6 +4,7 @@
 //! PostgreSQL implementation. Every query is parameterised.
 
 mod accounts;
+mod map;
 
 use std::{collections::HashMap, str::FromStr, time::Duration};
 
@@ -14,9 +15,9 @@ use sqlx::{
 };
 
 use super::{
-    Access, ActiveClients, ActiveToken, AdminStore, Check, Consumer, Deployment, DocumentKind,
-    Finding, NewRun, Publication, Result, Run, ServiceInfo, Status, Store, StoreError,
-    TeamOverview, TokenInfo, VersionInfo,
+    Access, ActiveClients, ActiveToken, AdminStore, Check, Consumer, DatabaseInfo, DatabaseStatus,
+    Deployment, DocumentKind, Finding, NewRun, Publication, Result, Run, ServiceInfo, Status,
+    Store, StoreError, TeamOverview, TokenInfo, VersionInfo,
 };
 use crate::model::{Environment, ProviderName, ServiceName, TeamName, Version};
 
@@ -34,8 +35,9 @@ SELECT v.service, v.version, v.clients,
   FROM service_versions v
  WHERE v.clients IS NOT NULL
    AND ($1::text IS NULL OR v.service = $1)
-   AND ($2::text IS NULL
-        OR v.clients -> 'calls' @> jsonb_build_array(jsonb_build_object('provider', $2::text)))
+   AND ($2::text[] IS NULL
+        OR EXISTS (SELECT 1 FROM jsonb_array_elements(v.clients -> 'calls') c
+                    WHERE c.value ->> 'provider' = ANY($2)))
  ORDER BY v.service, v.created_at DESC, v.seq DESC";
 
 /// Connection settings of the pool.
@@ -63,27 +65,33 @@ impl Default for PoolSettings {
 #[derive(Debug, Clone)]
 pub struct PgStore {
     pool: PgPool,
+    info: DatabaseInfo,
 }
 
 impl PgStore {
     /// Connects and applies the embedded migrations.
     pub async fn connect(url: &str, settings: PoolSettings) -> Result<Self> {
         // The parse error is replaced: it could repeat the URL, which holds the password.
-        let options = PgConnectOptions::from_str(url)
-            .map_err(|_| {
-                StoreError::Database(sqlx::Error::Configuration("invalid database URL".into()))
-            })?
-            .options([(
-                "statement_timeout",
-                settings.statement_timeout.as_millis().to_string(),
-            )]);
+        let options = PgConnectOptions::from_str(url).map_err(|_| {
+            StoreError::Database(sqlx::Error::Configuration("invalid database URL".into()))
+        })?;
+        Self::connect_with(options, settings).await
+    }
+
+    /// Connects with these options and applies the embedded migrations.
+    pub async fn connect_with(options: PgConnectOptions, settings: PoolSettings) -> Result<Self> {
+        let info = DatabaseInfo::of(&options);
+        let options = options.options([(
+            "statement_timeout",
+            settings.statement_timeout.as_millis().to_string(),
+        )]);
         let pool = PgPoolOptions::new()
             .max_connections(settings.max_connections)
             .acquire_timeout(settings.acquire_timeout)
             .connect_with(options)
             .await?;
         MIGRATOR.run(&pool).await?;
-        Ok(Self { pool })
+        Ok(Self { pool, info })
     }
 
     /// The connection pool.
@@ -96,10 +104,19 @@ impl PgStore {
         self.pool.close().await;
     }
 
+    async fn service_known(&self, name: &str) -> Result<bool> {
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM services WHERE name = $1)")
+                .bind(name)
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+
     async fn active_clients(
         &self,
         service: Option<&str>,
-        provider: Option<&str>,
+        provider: Option<&[String]>,
     ) -> Result<Vec<ActiveClients>> {
         let rows = sqlx::query(ACTIVE_CLIENTS)
             .bind(service)
@@ -188,6 +205,10 @@ fn finding_from_row(row: &PgRow) -> Result<Finding> {
 }
 
 impl Store for PgStore {
+    fn database_status(&self) -> DatabaseStatus {
+        DatabaseStatus::Connected(self.info.clone())
+    }
+
     async fn access(&self, token_hash: &[u8], service: &str) -> Result<Option<Access>> {
         let row = sqlx::query(
             "SELECT t.id, t.revoked_at IS NOT NULL AS revoked,
@@ -218,10 +239,7 @@ impl Store for PgStore {
         token_id: i64,
     ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("INSERT INTO services (name) VALUES ($1) ON CONFLICT (name) DO NOTHING")
-            .bind(service.as_str())
-            .execute(&mut *tx)
-            .await?;
+        map::ensure_service(&mut tx, service.as_str()).await?;
         sqlx::query(
             "INSERT INTO service_versions (service, version) VALUES ($1, $2)
              ON CONFLICT (service, version) DO NOTHING",
@@ -259,6 +277,9 @@ impl Store for PgStore {
             write = write.bind(provider);
         }
         write.execute(&mut *tx).await?;
+        if *publication == Publication::Clients {
+            map::record_calls(&mut tx, service.as_str(), version.as_str()).await?;
+        }
         sqlx::query(
             "INSERT INTO publications (service, version, kind, provider, token_id)
              VALUES ($1, $2, $3, $4, $5)",
@@ -317,12 +338,7 @@ impl Store for PgStore {
     }
 
     async fn service_exists(&self, service: &ServiceName) -> Result<bool> {
-        Ok(
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM services WHERE name = $1)")
-                .bind(service.as_str())
-                .fetch_one(&self.pool)
-                .await?,
-        )
+        self.service_known(service.as_str()).await
     }
 
     async fn versions(&self, service: &ServiceName) -> Result<Vec<VersionInfo>> {
@@ -433,6 +449,7 @@ impl Store for PgStore {
         provider: &ServiceName,
         environment: &Environment,
     ) -> Result<Vec<Consumer>> {
+        let names = self.names_of(provider).await?;
         sqlx::query(
             "WITH chosen AS (
                  SELECT s.name AS service,
@@ -447,11 +464,11 @@ impl Store for PgStore {
              SELECT c.service, c.version, c.deployed, v.clients
                FROM chosen c
                JOIN service_versions v ON v.service = c.service AND v.version = c.version
-              WHERE v.clients -> 'calls'
-                    @> jsonb_build_array(jsonb_build_object('provider', $1::text))
+              WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(v.clients -> 'calls') x
+                             WHERE x.value ->> 'provider' = ANY($1))
               ORDER BY c.service",
         )
-        .bind(provider.as_str())
+        .bind(&names)
         .bind(environment.as_str())
         .fetch_all(&self.pool)
         .await?
@@ -472,7 +489,8 @@ impl Store for PgStore {
     }
 
     async fn callers_of(&self, provider: &ServiceName) -> Result<Vec<ActiveClients>> {
-        self.active_clients(None, Some(provider.as_str())).await
+        let names = self.names_of(provider).await?;
+        self.active_clients(None, Some(&names)).await
     }
 
     async fn add_run(
@@ -483,10 +501,7 @@ impl Store for PgStore {
         token_id: i64,
     ) -> Result<i64> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("INSERT INTO services (name) VALUES ($1) ON CONFLICT (name) DO NOTHING")
-            .bind(service.as_str())
-            .execute(&mut *tx)
-            .await?;
+        map::ensure_service(&mut tx, service.as_str()).await?;
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO verification_runs (service, version, environment, outcome, token_id)
              VALUES ($1, $2, $3, $4, $5) RETURNING id",
@@ -697,6 +712,15 @@ impl AdminStore for PgStore {
         let id = insert_token(&mut tx, team_id, token_hash).await?;
         tx.commit().await?;
         Ok(id)
+    }
+
+    async fn team_of_token(&self, token_id: i64) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT t.name FROM api_tokens a JOIN teams t ON t.id = a.team_id WHERE a.id = $1",
+        )
+        .bind(token_id)
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     async fn revoke_team_token(&self, team: &TeamName) -> Result<bool> {

@@ -5,6 +5,7 @@ How the code is organised, built, tested and run.
 ## Sub-documents
 
 - [Broker](code-broker.md): Rust modules, configuration, HTTPS, accounts, administration, patterns.
+- [Start, settings, map and MCP](code-start.md): the launcher, the settings file, running without a database, aliases, faults, MCP, the example and Maven Central.
 - [Maven plugin](code-plugin.md): Java modules, plugin settings, how the analysis works.
 
 ## Layout
@@ -14,6 +15,7 @@ How the code is organised, built, tested and run.
 | `src/`, `templates/`, `static/`, `migrations/`, `build.rs` | the broker (Rust library and a thin `src/main.rs`); templates, the page script and style, and the migrations are compiled into the binary |
 | `tests/broker/` | broker integration tests against PostgreSQL |
 | `java/` | the Maven build of the plugin (five modules) |
+| `example/` | a producer and a consumer Spring Boot project that use the plugin |
 | `scripts/` | version, coverage and consistency scripts |
 | `Dockerfile`, `.dockerignore` | the container image of the broker |
 | `.github/workflows/` | CI: checks, executables, Maven artefacts, and on `v*` tags the container image |

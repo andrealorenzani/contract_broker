@@ -16,8 +16,10 @@ pub enum Right {
     ManageTeams,
     /// Manage users and roles, and reset passwords.
     ManageUsers,
-    /// View the start-up settings.
+    /// View and change the settings.
     ViewSettings,
+    /// Mark services as faulty and clear the mark.
+    MarkFaults,
 }
 
 /// Whether the role has the right.
@@ -25,7 +27,10 @@ pub fn allows(role: Role, right: Right) -> bool {
     match role {
         Role::Untrusted => false,
         Role::Reader => matches!(right, Right::ViewData),
-        Role::Writer => matches!(right, Right::ViewData | Right::ManageTeams),
+        Role::Writer => matches!(
+            right,
+            Right::ViewData | Right::ManageTeams | Right::MarkFaults
+        ),
         Role::Admin => true,
     }
 }
@@ -34,7 +39,7 @@ pub fn allows(role: Role, right: Right) -> bool {
 mod tests {
     use super::*;
 
-    // covers: REQ-036, REQ-040
+    // covers: REQ-036, REQ-040, REQ-056
     #[test]
     fn the_full_matrix_of_roles_and_rights() {
         let rights = [
@@ -42,12 +47,13 @@ mod tests {
             Right::ManageTeams,
             Right::ManageUsers,
             Right::ViewSettings,
+            Right::MarkFaults,
         ];
         let expected = [
-            (Role::Untrusted, [false, false, false, false]),
-            (Role::Reader, [true, false, false, false]),
-            (Role::Writer, [true, true, false, false]),
-            (Role::Admin, [true, true, true, true]),
+            (Role::Untrusted, [false, false, false, false, false]),
+            (Role::Reader, [true, false, false, false, false]),
+            (Role::Writer, [true, true, false, false, true]),
+            (Role::Admin, [true, true, true, true, true]),
         ];
         for (role, row) in expected {
             for (right, allowed) in rights.into_iter().zip(row) {

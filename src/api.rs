@@ -6,6 +6,8 @@
 
 mod account;
 mod admin;
+mod map;
+mod setup;
 
 use std::{sync::Arc, time::Duration, time::Instant};
 
@@ -27,13 +29,18 @@ use crate::{
     account::Passwords,
     auth,
     config::RuntimeSettings,
+    control::Control,
     definitions,
     error::ApiError,
+    mcp,
     model::{Environment, ProviderName, ServiceName, Version},
     resolve,
-    store::{Broker, DocumentKind, NewRun, Publication, Store},
+    store::{Broker, DatabaseStatus, DocumentKind, MapStore, NewRun, Publication, Store},
     web,
 };
+
+pub(crate) use map::{change_fault, faults_value, map_value};
+pub use setup::SETUP_HEADER;
 
 /// Runs returned by the verification listing.
 pub const RUN_LIMIT: i64 = 50;
@@ -49,6 +56,8 @@ pub struct AppState<S> {
     pub passwords: Passwords,
     /// Start-up settings shown on the configuration page.
     pub settings: Arc<RuntimeSettings>,
+    /// Set-up and settings changes; absent when the broker has no settings to change.
+    pub control: Option<Arc<Control>>,
 }
 
 impl<S> AppState<S> {
@@ -59,6 +68,7 @@ impl<S> AppState<S> {
             body_limit,
             passwords: Passwords::default(),
             settings: Arc::default(),
+            control: None,
         }
     }
 }
@@ -70,6 +80,7 @@ impl<S> Clone for AppState<S> {
             body_limit: self.body_limit,
             passwords: self.passwords.clone(),
             settings: Arc::clone(&self.settings),
+            control: self.control.clone(),
         }
     }
 }
@@ -108,22 +119,49 @@ pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Route
             "/services/{service}/endpoints/resolve",
             get(resolve_endpoints::<S>),
         )
+        .merge(map::routes::<S>())
+        .merge(setup::routes::<S>())
         .merge(
             account::routes::<S>()
                 .merge(admin::routes::<S>())
+                .merge(map::admin_routes::<S>())
                 // These answers carry accounts, session or write tokens.
                 .layer(middleware::map_response(no_store)),
         )
         .fallback(unknown_route);
+    let mcp = Router::new()
+        .route_service("/mcp", mcp::service(Arc::clone(&state.store)))
+        .layer(middleware::from_fn(mcp::check_origin));
+    let store = Arc::clone(&state.store);
     Router::new()
         .nest("/api/v1", api)
         .merge(web::routes::<S>())
         .with_state(state)
+        .merge(mcp)
+        .layer(middleware::from_fn_with_state(store, require_database::<S>))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             request_timeout,
         ))
         .layer(middleware::from_fn(log_request))
+}
+
+/// Without a database every API and MCP request is answered `no_database`, whatever it asks,
+/// except the status and the set-up.
+async fn require_database<S: Store>(
+    State(store): State<Arc<S>>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let path = request.uri().path();
+    let needs = path == "/mcp"
+        || path
+            .strip_prefix("/api/v1/")
+            .is_some_and(|rest| rest != "status" && !rest.starts_with("setup/"));
+    if needs && matches!(store.database_status(), DatabaseStatus::NotConnected { .. }) {
+        return Err(ApiError::NoDatabase);
+    }
+    Ok(next.run(request).await)
 }
 
 /// Keeps an answer out of every cache.
@@ -394,13 +432,15 @@ async fn consumers<S: Store>(
     ))
 }
 
-async fn resolve_endpoints<S: Store>(
+async fn resolve_endpoints<S: Store + MapStore>(
     State(state): State<AppState<S>>,
     Path(service): Path<String>,
     Query(query): Query<EnvironmentQuery>,
 ) -> ApiResult<Json<resolve::Resolved>> {
     let service = ServiceName::new(service)?;
     let environment = query.required()?;
+    // The provider may be named by its alias.
+    let service = state.store.resolve_name(&service).await?.unwrap_or(service);
     Ok(Json(
         resolve::endpoints(state.store.as_ref(), &service, &environment).await?,
     ))

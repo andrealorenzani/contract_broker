@@ -38,6 +38,10 @@ Rust (versions from the crates.io index on 2026-11-26; the exact versions are ch
 | tokio | 1.54.1 | MIT | async runtime |
 | tower-http | 0.7.1 | MIT | body limit, timeouts, headers, tracing |
 | sqlx | 0.9.1 | MIT or Apache-2.0 | PostgreSQL pool, queries, migrations |
+| rmcp | 3.12.1 | Apache-2.0 | MCP server, Streamable HTTP transport, stateless (0.2.0, MSRV 1.88; ADR-079) |
+| open | 5.4.5 | MIT | opens the default browser for the launcher (0.2.0, ADR-064) |
+| toml | 1.2.3 | MIT or Apache-2.0 | settings file (0.2.0, ADR-069) |
+| directories | 6.0.0 | MIT or Apache-2.0 | per-user configuration folder (0.2.0, ADR-069) |
 | askama | 0.16.1 | MIT or Apache-2.0 | web page templates |
 | serde, serde_json | 1.x, 1.0.154 | MIT or Apache-2.0 | JSON |
 | clap | 4.6.10 | MIT or Apache-2.0 | command line |
@@ -56,7 +60,7 @@ Rust (versions from the crates.io index on 2026-11-26; the exact versions are ch
 | ring | 0.17.14 | Apache-2.0 AND ISC | cryptographic provider of rustls, already in the tree through sqlx (0.1.0; MSRV 1.66) |
 | rustls-pki-types | 1.16.0 | MIT or Apache-2.0 | certificate and key types, PEM parsing (0.1.0; MSRV 1.60) |
 | hyper-util | 0.1.21 | MIT | connection serving for the TLS accept loop, features `server-auto` and `tokio` (0.1.0; MSRV 1.85; already in the tree through axum) |
-| rcgen | 0.14.10 | MIT or Apache-2.0 | test only: generates test certificates for the transport tests, never used by the broker (0.1.0; MSRV 1.88) |
+| rcgen | 0.14.10 | MIT or Apache-2.0 | generates the launcher's local certificate (0.2.0, ADR-083, `ring` backend) and the test certificates of the transport tests; never used for `serve` (0.1.0; MSRV 1.88) |
 | container: `rust:1-bookworm`, `gcr.io/distroless/cc-debian12:nonroot` | tags | build image, Apache-2.0 runtime image | container build and runtime (0.1.0; see [container image](architecture-container.md)) |
 
 Java (latest stable on Maven Central on 2026-11-26):
@@ -74,6 +78,8 @@ Java (latest stable on Maven Central on 2026-11-26):
 | org.springframework:spring-web, spring-webmvc | latest 3.x line (to fix at coding time) | Apache-2.0 | test fixtures only |
 | org.junit.jupiter:junit-jupiter | 5.14.x (latest) | EPL-2.0 | tests only, not distributed |
 | org.jacoco:jacoco-maven-plugin | 0.8.16 | EPL-2.0 | build coverage only, not distributed |
+| org.sonatype.central:central-publishing-maven-plugin | 0.12.0 | Apache-2.0 | publishing to Maven Central, release tags only (0.2.0, ADR-080) |
+| maven-gpg-plugin, maven-source-plugin, maven-javadoc-plugin | latest 3.x (to fix at coding time) | Apache-2.0 | signing, sources and javadoc jars for Maven Central, `central` profile only (0.2.0) |
 
 Licence check: all distributed libraries are permissive and compatible with GPL-3.0-only. EPL-2.0 (JUnit, JaCoCo) is used only for building and testing and is not part of any artefact.
 

@@ -2,6 +2,21 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.2.0 — 2026-12-05 11:07 +0000
+### Added
+- Code for the third version (REQ-046 to REQ-061): the double-click start with the browser interface over local HTTPS, the database set-up and the settings file, the broker without a database, service aliases with `@ContractServiceName`, the interaction map with faulty services and notifications on the page, the REST API and MCP, the command-line equivalents of the administration actions, the `example/` folder, and the Maven Central publishing at release tags.
+- Business requirements for the third version (REQ-046 to REQ-061, implemented): double-click start that opens the broker's user interface in the browser, a set-up screen for the database and the other settings, the database shown on every page, a broker that runs without a database (warning, and API and MCP calls return an error), command-line equivalents of every administration action, and settings saved in a local settings file (`docs/business-start.md`).
+- Business requirements for service aliases (`@ContractServiceName`, and `@ContractProvider` accepting a name or an alias), the interaction map on the broker page, and faulty services with red and yellow notifications through the page, the REST API and MCP (`docs/business-map.md`).
+- Business requirements for the example producer and consumer in `example/` and for the publication of the Java artefacts to Maven Central at a release (`docs/business-distribution.md`).
+- Architecture of the start, map and distribution features (`docs/architecture-start.md`, `docs/architecture-map.md`, `docs/architecture-distribution.md`): the double-click launcher serves the user interface over HTTPS with a locally generated certificate, macOS and Windows get plain executables, and the Java artefacts can go to Maven Central at release tags through the Sonatype Central Portal.
+
+### Changed
+- Quality: feature coverage 61/61, line coverage 96.7% (Rust) and 92.9% (Java); README and usage details updated for the new features.
+- Scope and out-of-scope lists of 0.2.0 in `docs/business.md`; the configuration page requirements in `docs/business-ui.md` updated for the new set-up screens.
+
+### Workflow
+- The version script also updates and checks the example projects; the build compiles them and publishes the Java artefacts to Maven Central on release tags only.
+
 ## 0.1.1 — 2026-11-26 21:30 +0000
 ### Fixed
 - Continuous integration: the Java job no longer fails when Maven Central rate-limits downloads (HTTP 429). It restores and saves the Maven dependency cache more robustly, tries Google's mirror of Maven Central before Central (CI only; plugin users are not affected) and retries refused downloads more often. Not user-facing; details in `docs/code.md`, "Maven downloads in CI".

@@ -6,7 +6,7 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 
 | Module | Content |
 |---|---|
-| `contract-annotations` | `@ContractProvider(value, external)`, without any dependency; analysed projects depend on it |
+| `contract-annotations` | `@ContractProvider(value, external)` and `@ContractServiceName(alias)` (on one class), without any dependency; analysed projects depend on it |
 | `contract-core` | client definition records, findings, check modes, breaking-change rules (`ContractValidator`), external file reading and Swagger 2.0 conversion (`OpenApiReader`) |
 | `contract-broker-client` | `BrokerClient` (JDK HTTP client) and the check of the broker URL (`BrokerAddress`) |
 | `contract-analysis` | `ProjectAnalyzer`: endpoint definition (`EndpointExtractor`) and outgoing calls (package `clients`) |
@@ -59,6 +59,10 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `skip` | `contractbroker.skip` | `false` |
 
 The team token comes from `-Dcontractbroker.token`, from a property of the Maven settings, or from the environment variable `CONTRACTBROKER_TOKEN`; a token written in a POM stops the build. Writes need it: `publish` fails without it, `verify` runs and warns that the results are not sent.
+
+## Aliases
+
+`publish` sends the alias of `@ContractServiceName` (or none, which removes it) after the endpoints and before the calls. `verify` also checks the consumers that call the service by this alias.
 
 ## What verify checks
 

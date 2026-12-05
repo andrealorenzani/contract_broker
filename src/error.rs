@@ -14,6 +14,7 @@ use crate::{
     account::{HashError, PolicyError},
     definitions::DocumentError,
     model::{NameError, RoleError, UsernameError},
+    settings::SettingsError,
     store::StoreError,
 };
 
@@ -41,6 +42,18 @@ pub enum ApiError {
     /// The role of the account does not allow the action.
     #[error("your role does not allow this")]
     RoleForbidden,
+    /// No database is connected: nothing is read or written.
+    #[error("no database is connected: nothing can be read or written")]
+    NoDatabase,
+    /// The set-up routes need the token of the address the launcher opened.
+    #[error("set-up needs the address printed by the broker when it started")]
+    SetupToken,
+    /// The database given at set-up does not answer; the reason never holds the password.
+    #[error("{0}")]
+    DatabaseUnreachable(String),
+    /// A request for another host name or from another origin.
+    #[error("this broker is not served under that host name or origin")]
+    ForbiddenHost,
     /// The change collides with what exists.
     #[error("{0}")]
     Conflict(String),
@@ -73,6 +86,12 @@ impl ApiError {
             Self::PasswordChangeRequired => (StatusCode::FORBIDDEN, "password_change_required"),
             Self::RoleForbidden => (StatusCode::FORBIDDEN, "forbidden"),
             Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            Self::NoDatabase => (StatusCode::SERVICE_UNAVAILABLE, "no_database"),
+            Self::SetupToken => (StatusCode::FORBIDDEN, "setup_token_invalid"),
+            Self::DatabaseUnreachable(_) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "database_unreachable")
+            }
+            Self::ForbiddenHost => (StatusCode::FORBIDDEN, "forbidden_host"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             Self::BadBody => (StatusCode::BAD_REQUEST, "bad_request"),
@@ -86,9 +105,10 @@ impl From<StoreError> for ApiError {
     fn from(error: StoreError) -> Self {
         match error {
             StoreError::Unknown(what) => Self::Invalid(format!("unknown {what}")),
-            conflict @ (StoreError::Exists(_) | StoreError::LastAdmin) => {
-                Self::Conflict(conflict.to_string())
-            }
+            conflict @ (StoreError::Exists(_)
+            | StoreError::LastAdmin
+            | StoreError::NameTaken(_)) => Self::Conflict(conflict.to_string()),
+            StoreError::NoDatabase => Self::NoDatabase,
             other => Self::Internal(Box::new(other)),
         }
     }
@@ -133,6 +153,18 @@ impl From<NameError> for ApiError {
 impl From<DocumentError> for ApiError {
     fn from(error: DocumentError) -> Self {
         Self::Invalid(error.to_string())
+    }
+}
+
+impl From<SettingsError> for ApiError {
+    fn from(error: SettingsError) -> Self {
+        match error {
+            shadowed @ SettingsError::Shadowed { .. } => Self::Conflict(shadowed.to_string()),
+            internal @ (SettingsError::Io { .. } | SettingsError::NoPath) => {
+                Self::Internal(Box::new(internal))
+            }
+            other => Self::Invalid(other.to_string()),
+        }
     }
 }
 

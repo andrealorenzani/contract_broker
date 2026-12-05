@@ -58,7 +58,7 @@ final class VerifyRunner {
         new BrokerClient(settings.brokerUrl(), settings.token(), settings.timeout())) {
       boolean reached = true;
       try {
-        checkConsumers(broker, analysis.endpoints());
+        checkConsumers(broker, analysis.endpoints(), analysis.alias());
         checkProviders(broker, analysis.clients().calls());
       } catch (UnreachableBrokerException e) {
         reached = false;
@@ -174,7 +174,8 @@ final class VerifyRunner {
     }
   }
 
-  private void checkConsumers(BrokerClient broker, JsonNode endpoints)
+  /** The calls of the consumers to this service, written with its name or with its alias. */
+  private void checkConsumers(BrokerClient broker, JsonNode endpoints, String alias)
       throws BrokerException, UnreachableBrokerException {
     for (Resolved consumer : broker.consumers(settings.service(), settings.environment())) {
       ClientDefinition definition;
@@ -187,7 +188,8 @@ final class VerifyRunner {
         continue;
       }
       for (Call call : definition.calls()) {
-        if (settings.service().equals(call.provider())) {
+        if (settings.service().equals(call.provider())
+            || (alias != null && alias.equals(call.provider()))) {
           compare(
               call, endpoints, consumer.service(), settings.service(),
               consumer.describeVersion());

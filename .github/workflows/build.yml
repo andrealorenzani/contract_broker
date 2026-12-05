@@ -94,6 +94,50 @@ jobs:
           body_path: ${{ env.NOTES }}
           files: ${{ env.ASSET }}
 
+  example:
+    name: example projects compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MAVEN_OPTS: >-
+        -Daether.transport.http.retryHandler.count=5
+        -Daether.connector.http.retryHandler.count=5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Maven settings of this build (mirror of Maven Central)
+        run: install -D -m 644 java/ci-settings.xml "$HOME/.m2/settings.xml"
+      - run: mvn -B -ntp -f java/pom.xml install -DskipTests
+      - run: mvn -B -ntp -f example/producer/pom.xml package
+      - run: mvn -B -ntp -f example/consumer/pom.xml package
+
+  maven-central:
+    name: publish to Maven Central (tags v* only)
+    needs: [check, java, example]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Sign and publish
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: mvn -B -ntp -f java/pom.xml deploy -DskipTests -P central
+
   java:
     name: java tests, coverage, artefacts
     runs-on: ubuntu-24.04

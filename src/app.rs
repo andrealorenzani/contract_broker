@@ -6,7 +6,9 @@
 use std::{
     future::Future,
     io::{Read, Write},
+    net::SocketAddr,
     sync::Arc,
+    time::Duration,
 };
 
 use tokio::net::TcpListener;
@@ -17,17 +19,46 @@ use crate::{
     admin::{self, AdminError},
     api::{self, AppState},
     config::{Cli, Command, RuntimeSettings, ServeArgs},
+    control::Control,
+    launcher::{self, Opener, SystemOpener},
     model::{Username, UsernameError},
-    store::{AccountStore, Broker, StoreError, postgres::PgStore, postgres::PoolSettings},
-    transport::{self, Limits, Mode, TransportError},
+    settings::{self, Context, DatabaseConfig, Env, SettingsError},
+    store::{
+        AccountStore, Broker, StoreError, backend::Backend, postgres::PgStore,
+        postgres::PoolSettings,
+    },
+    transport::{self, Limits, Mode, TransportError, local_cert::LocalCertError},
 };
 
 /// A failure that stops the executable.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     /// No database was configured.
-    #[error("set the environment variable CONTRACTBROKER_DATABASE_URL or pass --database-url")]
+    #[error(
+        "no database is configured: set the environment variable CONTRACTBROKER_DATABASE_URL, \
+         pass --database-url or run `config database set`"
+    )]
     NoDatabase,
+    /// The settings file or a variable is wrong.
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
+    /// The launcher serves the local machine only.
+    #[error("the launcher listens on a loopback address only (127.0.0.1 or ::1), not on {0}")]
+    LauncherAddress(SocketAddr),
+    /// The port is busy or may not be used.
+    #[error("cannot listen on {address}: {source}")]
+    Bind {
+        /// The address.
+        address: SocketAddr,
+        /// Why.
+        source: std::io::Error,
+    },
+    /// The local certificate could not be made.
+    #[error(transparent)]
+    LocalCertificate(#[from] LocalCertError),
+    /// The operating system gave no random bytes.
+    #[error("no random numbers from the operating system: {0}")]
+    Random(#[from] rand::rngs::SysError),
     /// The database could not be reached or prepared.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -103,53 +134,100 @@ pub async fn bootstrap<S: AccountStore>(store: &S) -> Result<(), AppError> {
 /// Serves the broker on `listener`, in the mode prepared for it, until `shutdown` completes.
 pub async fn serve<S: Broker>(
     listener: TcpListener,
-    store: S,
-    args: &ServeArgs,
+    state: AppState<S>,
+    request_timeout: Duration,
     mode: Mode,
-    settings: RuntimeSettings,
     shutdown: impl Future<Output = ()> + Send,
 ) -> Result<(), AppError> {
-    let state = AppState {
-        settings: Arc::new(settings),
-        ..AppState::new(store, args.body_limit)
-    };
-    let router = api::router(state, args.timeout());
+    let router = api::router(state, request_timeout);
     transport::serve(listener, router, mode, Limits::default(), shutdown).await?;
     Ok(())
 }
 
-/// Runs the command line: both modes connect to the database and apply the migrations first. The
-/// service checks its transport settings before that, creates the first administrator after it,
-/// and only then listens.
+/// The sources of the settings for this command line and environment.
+pub fn context(cli: &Cli, env: Env) -> Context {
+    let flags = match &cli.command {
+        Some(Command::Serve(args)) => args.clone(),
+        _ => ServeArgs::default(),
+    };
+    Context {
+        path: settings::settings_path(cli.settings_file.as_deref(), &env),
+        env,
+        database_url: cli.database_url.clone(),
+        flags,
+    }
+}
+
+/// Runs the command line with the environment of the process and the system browser.
 pub async fn run(
     cli: Cli,
     shutdown: impl Future<Output = ()> + Send,
     input: &mut dyn Read,
     out: &mut dyn Write,
 ) -> Result<(), AppError> {
-    let url = cli.database_url.ok_or(AppError::NoDatabase)?;
-    match cli.command {
-        Command::Serve(args) => {
-            let mode = transport::prepare(
-                args.listen,
-                args.tls_cert.as_deref(),
-                args.tls_key.as_deref(),
-            )?;
-            let settings = RuntimeSettings::new(&args, &url);
-            let store = PgStore::connect(&url.0, args.pool()).await?;
-            bootstrap(&store).await?;
-            let listener = TcpListener::bind(args.listen).await?;
-            serve(listener, store, &args, mode, settings, shutdown).await
-        }
-        Command::Admin { command } => {
+    let context = context(&cli, settings::process_env());
+    run_with(cli.command, context, &SystemOpener, shutdown, input, out).await
+}
+
+/// Runs one command. `serve` checks its transport settings before it connects and applies the
+/// migrations, creates the first administrator after that, and only then listens. Without a
+/// command the launcher starts, which also works without a database.
+pub async fn run_with(
+    command: Option<Command>,
+    context: Context,
+    opener: &dyn Opener,
+    shutdown: impl Future<Output = ()> + Send,
+    input: &mut dyn Read,
+    out: &mut dyn Write,
+) -> Result<(), AppError> {
+    match command {
+        None => launcher::run(context, opener, out, shutdown).await,
+        Some(Command::Serve(_)) => run_service(context, shutdown).await,
+        Some(Command::Admin { command }) => {
+            let database = context.effective()?.database.ok_or(AppError::NoDatabase)?;
             let settings = PoolSettings {
                 max_connections: 1,
                 ..PoolSettings::default()
             };
-            let store = PgStore::connect(&url.0, settings).await?;
+            let store = connect(&database.value, settings).await?;
             admin::execute(&store, command, input, out).await?;
             store.close().await;
             Ok(())
         }
+        Some(Command::Config { command }) => {
+            Ok(admin::configure(&context, command, input, out).await?)
+        }
     }
+}
+
+async fn run_service(
+    context: Context,
+    shutdown: impl Future<Output = ()> + Send,
+) -> Result<(), AppError> {
+    let effective = context.effective()?;
+    let database = effective.database.clone().ok_or(AppError::NoDatabase)?;
+    let address = effective.listen.value;
+    let mode = transport::prepare(address, effective.certificate(), effective.key())?;
+    let store = connect(&database.value, effective.pool()).await?;
+    bootstrap(&store).await?;
+    let listener = TcpListener::bind(address)
+        .await
+        .map_err(|source| AppError::Bind { address, source })?;
+    let settings = RuntimeSettings::new(&effective);
+    let backend = Backend::connected(store);
+    let control = Control::new(context, backend.clone(), effective.pool(), None);
+    let state = AppState {
+        settings: Arc::new(settings),
+        control: Some(Arc::new(control)),
+        ..AppState::new(backend, effective.body_limit.value)
+    };
+    serve(listener, state, effective.timeout(), mode, shutdown).await
+}
+
+async fn connect(database: &DatabaseConfig, pool: PoolSettings) -> Result<PgStore, AppError> {
+    // The parse error is replaced: it could repeat the URL, which holds the password.
+    let options = database.options().ok_or_else(|| {
+        StoreError::Database(sqlx::Error::Configuration("invalid database URL".into()))
+    })?;
+    Ok(PgStore::connect_with(options, pool).await?)
 }

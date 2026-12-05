@@ -26,6 +26,12 @@ The database tables are created or updated at start-up. The other options are li
 
 `RUST_LOG` changes the log level. Database statements are limited to 30 seconds.
 
+## Starting with a double click
+
+Running the executable with no arguments starts the launcher: the broker serves HTTPS on `127.0.0.1:8080` with a certificate generated on the machine, keeps the certificate and key in the `tls` folder next to the settings file, and opens the user interface in the default browser. The printed address carries a launch token that the set-up page sends in the `X-Setup-Token` header. The browser shows a certificate warning that the user accepts for this address only. On Windows a console window shows the output; on macOS a Terminal window does. macOS may require allowing the unsigned executable (not verified).
+
+With no database configured, the set-up page asks for the host, port, database name, user and password, tests the connection and saves the settings to a local settings file. The database password is never shown again. A setting given by an environment variable overrides the file. The broker can also run with no database: it shows a warning, and every REST API and MCP call returns an error saying that no database is connected.
+
 ## HTTPS and certificates
 
 - With a certificate and a key the broker serves HTTPS only, on the address it is given. Without them it serves plain HTTP on a loopback address only (`127.0.0.1`, `127.0.0.2`, `::1`), and refuses to start on any other address.
@@ -117,6 +123,14 @@ curl -b jar -H 'Content-Type: application/json' -H "X-CSRF-Token: $TOKEN" \
 
 Add `contract-annotations` and `contract-maven-plugin` (group `name.andrealorenzani.contractbroker`, version `0.1.0`, installed locally as described in the [README](../README.md#installation)) to a Spring Boot 3.x or later project, and set `brokerUrl` and `environment` in the plugin configuration. The goal `verify` (test phase) checks the project's contracts against the broker in both directions; `publish` (package phase) sends them, from the main branch by default. Builds fail on broken contracts by default; each check can be set to `fail`, `warn` or `ignore`. The plugin refuses `http://` to a broker that is not on loopback, unless `contractbroker.allowInsecureHttp=true` is set. All settings are listed in [plugin settings](code-plugin.md#using-the-plugin).
 
+## Service aliases
+
+`@ContractServiceName("name")` on the Spring Boot application class gives the service an alias, published with the service. An alias is unique in the broker: a second service that claims it is refused when it publishes. `@ContractProvider` accepts a service name or an alias; a name that matches nothing fails the build as before.
+
+## Interaction map and faults
+
+The broker page draws one node per service and a line between two services when the first calls the second; the part near the caller is yellow and the part near the callee is green. A writer or an administrator sets a service faulty or clears it on the map; the faulty state, who set it and when survive a restart. While a fault lasts, the direct callers of the service show a red notification and its direct dependencies show a yellow one. The REST API lists the map, the faults and the notifications, and sets or clears a fault with a write token that covers the service; reads stay open. The MCP endpoint offers the same operations with the same token rules.
+
 ## Naming the target of a call
 
 Mark the provider with `@ContractProvider("name")`, on a client class, a client method, a Feign or `@HttpExchange` interface, or the `@Bean` that builds the HTTP client. When several apply, the nearest one wins.
@@ -169,8 +183,29 @@ Analysis:
 - The last publish of a service and version replaces its definitions, so a version can change without a new version number.
 - The broker has no pagination of the REST API, no health route and no retention of verification runs.
 
+Start and database:
+
+- The launch address with its token is visible in the process list to other local users while the set-up runs.
+- The Host check of plain HTTP and of the launcher refuses a reverse proxy that keeps the public Host header (`403 forbidden_host`).
+- The database password is kept in clear in the settings file, protected only by file permissions.
+- The set-up page does not show why a saved database failed to connect; the reason is only in the terminal log.
+- Not yet checked by hand: the double-click start on macOS and Windows, the certificate warning in Safari, Chrome and Firefox, and the set-up, configuration and map pages.
+
+Map, faults and aliases:
+
+- Faults keep only the current state: there is no history of when a fault started or ended.
+- Faults do not fail builds and do not change verification results.
+- The map is not aimed at thousands of services, and its response time is not measured.
+- An alias is limited to 100 characters, and an alias equal to the service own name is accepted.
+
+Distribution:
+
+- The Maven Central publishing job and the example CI job have never run; publishing needs the owner Maven Central set-up first.
+- A version published to Maven Central cannot be changed or deleted.
+
 ## Latest changes
 
+- **0.2.0** — double-click start that opens the user interface in the browser, with a set-up screen for the database when none is configured and a broker that starts without a database; service aliases with `@ContractServiceName`; an interaction map on the broker page, with faulty services and notifications on the page, in the REST API and in the MCP endpoint; example projects in `example/`; publication of the Java library to Maven Central from releases (not yet run).
 - **0.1.0** — accounts with four roles and a sign-in, a configuration page for teams, tokens, users and settings, HTTPS served by the broker with a certificate and key, plain HTTP only on loopback, a container image, and new administration commands for users.
 - **0.0.1** — first version: the broker (REST API, read-only web page, PostgreSQL storage, team tokens) and the Maven plugin (`verify` and `publish` of Spring Boot 3.x or later contracts, checks in both directions).
 

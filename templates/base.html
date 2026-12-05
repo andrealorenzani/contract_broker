@@ -8,7 +8,14 @@
   {% block head %}{% endblock %}
 </head>
 <body>
-  <header><a href="/">Contract broker</a> <a href="/config">Account and configuration</a></header>
+  <header><a href="/">Contract broker</a> <a href="/map">Map</a> <a href="/config">Account and configuration</a></header>
+  {% if let Some(info) = &database.details %}
+  <p class="database">Database: {{ info.user }}@{{ info.host }}:{{ info.port }}/{{ info.name.as_deref().unwrap_or("-") }}</p>
+  {% else if database.connected %}
+  <p class="database">Database: connected</p>
+  {% else %}
+  <p class="no-database" role="alert">No database is connected{% if let Some(reason) = &database.reason %}: {{ reason }}{% endif %}. Nothing can be read or written.</p>
+  {% endif %}
   <main>
   {% block content %}{% endblock %}
   </main>

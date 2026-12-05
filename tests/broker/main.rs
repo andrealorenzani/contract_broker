@@ -8,6 +8,8 @@ mod admin;
 mod api;
 mod config_page;
 mod delivery;
+mod map;
+mod setup;
 mod store;
 mod support;
 mod transport;

@@ -9,13 +9,23 @@ import name.andrealorenzani.contractbroker.core.model.ClientDefinition;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
 
 /** The static analysis of a built project: what it exposes and what it calls. */
 public final class ProjectAnalyzer {
   private ProjectAnalyzer() {}
 
-  /** The endpoint definition, the client definition and the problems met. */
-  public record Result(ObjectNode endpoints, ClientDefinition clients, List<String> warnings) {}
+  private static final String SERVICE_NAME =
+      "name/andrealorenzani/contractbroker/ContractServiceName";
+
+  /**
+   * The endpoint definition, the client definition, the problems met and the alias declared with
+   * {@code @ContractServiceName}, or null.
+   */
+  public record Result(
+      ObjectNode endpoints, ClientDefinition clients, List<String> warnings, String alias) {}
 
   /**
    * Analyses a project without running any of its code.
@@ -36,10 +46,35 @@ public final class ProjectAnalyzer {
       return new Result(
           endpoints,
           ClientDefinition.of(service, version, calls.calls(), calls.unresolved()),
-          warnings);
+          warnings,
+          alias(classes));
     } catch (RuntimeException e) {
       // Damaged signatures and the like surface as unchecked exceptions of the parsers.
       throw new AnalysisException("the analysis failed: " + e, e);
     }
+  }
+
+  /** The alias of the one annotated class of the project; a build has at most one. */
+  private static String alias(ProjectClasses classes) throws AnalysisException {
+    String alias = null;
+    String owner = null;
+    for (ClassNode node : classes.project()) {
+      Optional<AnnotationNode> found = Annotations.find(Annotations.of(node), SERVICE_NAME);
+      if (found.isEmpty()) {
+        continue;
+      }
+      if (owner != null) {
+        throw new AnalysisException(
+            "@ContractServiceName is on more than one class: "
+                + owner.replace('/', '.') + " and " + node.name.replace('/', '.'),
+            null);
+      }
+      owner = node.name;
+      alias =
+          Annotations.string(found.get(), "value")
+              .orElseThrow(
+                  () -> new AnalysisException("@ContractServiceName has an empty name", null));
+    }
+    return alias;
   }
 }

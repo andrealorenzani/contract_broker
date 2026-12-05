@@ -15,7 +15,7 @@ use crate::{
     error::ApiError,
     model::Role,
     rights::{self, Right},
-    store::{AccountStore, SessionRecord},
+    store::{AccountStore, DatabaseView, SessionRecord, Store},
 };
 
 /// Name of the session cookie.
@@ -146,8 +146,17 @@ pub fn check_same_site(headers: &HeaderMap, uri: &Uri) -> Result<(), ApiError> {
     if !json {
         return Err(ApiError::Csrf);
     }
+    if same_origin(headers, uri) {
+        Ok(())
+    } else {
+        Err(ApiError::Csrf)
+    }
+}
+
+/// Whether the origin the browser names, when it names one, is the host of the request.
+pub fn same_origin(headers: &HeaderMap, uri: &Uri) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
-        return Ok(());
+        return true;
     };
     let host = headers
         .get(header::HOST)
@@ -158,10 +167,7 @@ pub fn check_same_site(headers: &HeaderMap, uri: &Uri) -> Result<(), ApiError> {
             .strip_prefix("https://")
             .or_else(|| origin.strip_prefix("http://"))
     });
-    match (from, host) {
-        (Some(from), Some(host)) if from.eq_ignore_ascii_case(host) => Ok(()),
-        _ => Err(ApiError::Csrf),
-    }
+    matches!((from, host), (Some(from), Some(host)) if from.eq_ignore_ascii_case(host))
 }
 
 /// Whether the record still lets its holder in.
@@ -192,6 +198,16 @@ pub async fn authenticate<S: AccountStore>(
         csrf_token: csrf_token(token),
         record,
     })
+}
+
+/// What the caller of this request is shown of the database: the details only with a live
+/// session. A session that cannot be checked counts as none.
+pub async fn database_view<S: Store + AccountStore>(
+    store: &S,
+    headers: &HeaderMap,
+) -> DatabaseView {
+    let signed_in = authenticate(store, headers).await.is_ok();
+    DatabaseView::of(store.database_status(), signed_in)
 }
 
 #[cfg(test)]

@@ -43,8 +43,29 @@
 </section>
 
 <section id="settings" hidden>
-  <h2>Start-up settings</h2>
-  <p>Read-only: they are set in the environment of the broker and need a restart.</p>
+  <h2>Running settings</h2>
   <table><tbody id="setting-rows"></tbody></table>
+  <h2>Database</h2>
+  <p>It is tested, saved and used at once. An empty password keeps the saved one for the same server and user.</p>
+  <form id="database-settings" method="post">
+    <label>Host <input name="host" required maxlength="253"></label>
+    <label>Port <input name="port" type="number" min="1" max="65535" value="5432" required></label>
+    <label>Database <input name="name" required maxlength="253"></label>
+    <label>User <input name="user" required maxlength="253"></label>
+    <label>Password <input name="password" type="password" autocomplete="new-password"></label>
+    <button type="submit">Test and save</button>
+  </form>
+  <h2>Start-up settings</h2>
+  <p>Saved in the settings file; they take effect at the next start. A value set by a flag or an environment variable cannot be changed here. An empty field removes the saved value.</p>
+  <p id="setting-sources"></p>
+  <form id="startup-settings" method="post">
+    <label>Listen address <input name="listen"></label>
+    <label>Certificate file <input name="tls_certificate"></label>
+    <label>Key file <input name="tls_key"></label>
+    <label>Body limit (bytes) <input name="body_limit" type="number" min="1"></label>
+    <label>Pool size <input name="pool_size" type="number" min="1"></label>
+    <label>Request timeout (seconds) <input name="request_timeout" type="number" min="1"></label>
+    <button type="submit">Save for the next start</button>
+  </form>
 </section>
 {% endblock %}

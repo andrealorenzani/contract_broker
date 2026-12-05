@@ -69,6 +69,6 @@ Business rules: [accounts and roles](business-access.md). Design of the page tha
 
 ## Known limitations
 
-- Passwords and session cookies cross the network only over HTTPS, or on a loopback address in plain mode (REQ-045; see [transport](architecture-transport.md)). A Safari user may be unable to sign in over plain loopback HTTP (to verify at release).
+- Passwords and session cookies cross the network only over HTTPS, or on a loopback address in plain mode (REQ-045; see [transport](architecture-transport.md)). A Safari user may be unable to sign in over the plain loopback HTTP of `serve` (to verify at release); the launcher is HTTPS (0.2.0).
 - The initial password is public in the documentation until the first change.
 - Registration reveals whether a name is taken (409).

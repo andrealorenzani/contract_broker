@@ -4,14 +4,18 @@
 //! Storage traits and the records they exchange. [`postgres::PgStore`] implements them.
 
 mod accounts;
+pub mod backend;
+mod map;
 pub mod postgres;
 
 use std::future::Future;
 
 pub use accounts::{AccountStore, Credentials, NewSession, SessionRecord, User};
 use chrono::{DateTime, Utc};
+pub use map::MapStore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::postgres::PgConnectOptions;
 
 use crate::model::{Environment, ProviderName, ServiceName, TeamName, Version};
 
@@ -27,6 +31,12 @@ pub enum StoreError {
     /// The change would leave no enabled administrator.
     #[error("the last enabled administrator cannot be demoted or disabled")]
     LastAdmin,
+    /// No database is connected.
+    #[error("no database is connected")]
+    NoDatabase,
+    /// The name or alias belongs to another service.
+    #[error("'{0}' is already the name or the alias of another service")]
+    NameTaken(String),
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -37,6 +47,73 @@ pub enum StoreError {
 
 /// Result of a store operation.
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// The facts about a database that may be shown: never the password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DatabaseInfo {
+    /// Host.
+    pub host: String,
+    /// Port.
+    pub port: u16,
+    /// Database name.
+    pub name: Option<String>,
+    /// User.
+    pub user: String,
+}
+
+impl DatabaseInfo {
+    /// The facts of these connection options.
+    pub fn of(options: &PgConnectOptions) -> Self {
+        Self {
+            host: options.get_host().to_owned(),
+            port: options.get_port(),
+            name: options.get_database().map(str::to_owned),
+            user: options.get_username().to_owned(),
+        }
+    }
+}
+
+/// Whether a database is connected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum DatabaseStatus {
+    /// Connected to this database.
+    Connected(DatabaseInfo),
+    /// No database, and why.
+    NotConnected {
+        /// In words.
+        reason: String,
+    },
+}
+
+/// What one caller is shown of the database (ADR-085): anyone learns whether one is connected;
+/// only a signed-in caller learns which one, or why there is none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DatabaseView {
+    /// Whether a database is connected.
+    pub connected: bool,
+    /// Host, port, name and user; never for an anonymous caller.
+    #[serde(flatten)]
+    pub details: Option<DatabaseInfo>,
+    /// Why there is no database; it can name the server, so never for an anonymous caller.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl DatabaseView {
+    /// The view of this status.
+    pub fn of(status: DatabaseStatus, signed_in: bool) -> Self {
+        let (connected, details, reason) = match status {
+            DatabaseStatus::Connected(info) => (true, Some(info), None),
+            DatabaseStatus::NotConnected { reason } => (false, None, Some(reason)),
+        };
+        Self {
+            connected,
+            details: details.filter(|_| signed_in),
+            reason: reason.filter(|_| signed_in),
+        }
+    }
+}
 
 /// Which definition of a service version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,6 +339,9 @@ pub struct TokenInfo {
 
 /// Definitions, deployments and verification results.
 pub trait Store: Send + Sync + 'static {
+    /// The database behind the store.
+    fn database_status(&self) -> DatabaseStatus;
+
     /// Looks a token up by its hash and tells whether its team may write for `service`.
     fn access(
         &self,
@@ -396,9 +476,9 @@ pub struct ActiveToken {
 }
 
 /// Everything the broker service needs from its storage.
-pub trait Broker: Store + AdminStore + AccountStore {}
+pub trait Broker: Store + AdminStore + AccountStore + MapStore {}
 
-impl<S: Store + AdminStore + AccountStore> Broker for S {}
+impl<S: Store + AdminStore + AccountStore + MapStore> Broker for S {}
 
 /// Teams, grants and tokens, used by the administration commands and the configuration page.
 /// A removed team is unknown to every operation except the listings.
@@ -448,6 +528,9 @@ pub trait AdminStore: Send + Sync {
         team: &TeamName,
         token_hash: &[u8],
     ) -> impl Future<Output = Result<i64>> + Send;
+
+    /// Name of the team that owns a token.
+    fn team_of_token(&self, token_id: i64) -> impl Future<Output = Result<Option<String>>> + Send;
 
     /// Revokes the active token of a team; false when it had none.
     fn revoke_team_token(&self, team: &TeamName) -> impl Future<Output = Result<bool>> + Send;

@@ -8,6 +8,9 @@ Sub-documents:
 - [Verification](business-verification.md): the checks at test time, the breaking-change rules, the modes.
 - [Accounts and roles](business-access.md): registration, the four roles, the initial administrator (0.1.0).
 - [Configuration page](business-ui.md): the browser page that configures the broker (0.1.0).
+- [Start and administration](business-start.md): double-click start, database set-up, running with no database, command-line parity (0.2.0).
+- [Interaction map and faulty services](business-map.md): service aliases, the map of calls, faulty services with notifications, API and MCP (0.2.0).
+- [Example and Maven Central](business-distribution.md): the example producer and consumer, publication of the Java artefacts at release (0.2.0).
 
 ## Purpose and problems solved
 
@@ -28,6 +31,8 @@ Sub-documents:
 - **Broker administrators**: sign in to the configuration page to manage users, roles, teams, write tokens and service grants (0.1.0).
 - **Registered users** (untrusted until promoted): an account that sees nothing until an administrator gives it a role (0.1.0).
 - **Owners of external APIs** (outside the organisation): their Swagger file can be attached by a team, so calls to them are checked too.
+- **Operators on a workstation or in a small team** (0.2.0): start the broker by double-click and configure it without a terminal.
+- **Incident responders** (0.2.0): see which services depend on a failing service, and mark it faulty, on the map, by API or by a tool that speaks MCP.
 
 ## Scope of 0.0.1
 
@@ -46,6 +51,15 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Container image: a Dockerfile, published to the GitHub Container Registry at each version tag (REQ-041, REQ-042).
 - README reduced to What the project is, Installation, Usage (with a code example), Documentation and License. The rest moves to a document in `docs/`, linked from Documentation (documentation item, not a requirement).
 
+## Scope of 0.2.0
+
+- Double-click start: the executable opens the broker's user interface, which sets the database and every other setting, and shows the database to signed-in users; anonymous visitors see only whether a database is connected (REQ-046 to REQ-048, REQ-051, REQ-052).
+- The broker runs with no database: it warns, and every API and MCP call returns an error message (REQ-049).
+- Every administration action of the interface is also a command-line command (REQ-050).
+- Service aliases: `@ContractServiceName` names a service and `@ContractProvider` may use that name (REQ-053, REQ-054).
+- Interaction map on the broker page, faulty services with red and yellow notifications, through the page, the REST API and MCP (REQ-055 to REQ-059).
+- Example producer and consumer in `example/` (REQ-061); Java artefacts published to Maven Central only at a release (REQ-060).
+
 ## Key decisions
 
 - **Static verification**: the plugin compares published definitions. No running application and no replay of traffic.
@@ -56,7 +70,7 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - **Counterpart versions by environment**: versions are recorded as deployed to environments (for example `test`, `prod`). The check targets the configured environment and falls back to the latest published version.
 - **Strict by default**: a broken contract, an unannotated call, an unresolved call, an undeclared provider and an unreachable broker each fail the build. Each is configurable (fail, warn, ignore).
 - **Compatibility depth**: path, method, parameters, headers, request body, and the response fields and types the client deserialises.
-- **Security**: a bearer token limited to one team's services is required for writes; REST reads are open. Tokens are created and revoked by a writer or administrator on the configuration page, one per team (from 0.1.0). From 0.1.0 the broker serves HTTPS itself and credentials are never sent in clear; plain HTTP is only for loopback without a certificate (REQ-043 to REQ-045); the Maven plugin alone may opt in to plain HTTP (REQ-015).
+- **Security**: a bearer token limited to one team's services is required for writes; REST reads are open. Tokens are created and revoked by a writer or administrator on the configuration page, one per team (from 0.1.0). From 0.1.0 the broker serves HTTPS itself and credentials are never sent in clear; plain HTTP is only for loopback without a certificate (REQ-043 to REQ-045); the Maven plugin alone may opt in to plain HTTP (REQ-015). From 0.2.0 the double-click launcher serves HTTPS on loopback with a locally generated certificate, the browser warning accepted by the operator (REQ-046): the one exception to the no-self-signed rule.
 - **Storage**: PostgreSQL.
 - **Quality**: the Java side has the same gates as the Rust side.
 - **Assumption**: every analysed project is Spring Boot 3.x or later.
@@ -69,7 +83,18 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Editing contract definitions in the web page; single sign-on (user accounts and the configuration page are in 0.1.0).
 - Verification of calls whose target is only known at runtime (reported as unresolved, see verification).
 
+## Out of scope (0.2.0)
+
+- Faults do not fail builds, change verification results or block deployments.
+- Failures are not detected automatically: a person or a tool sets a service faulty.
+- Notifications are not sent by e-mail or push; they show on the map and through the API and MCP.
+- Notifications reach direct callers and direct dependencies only, not the whole chain.
+- A signed macOS application and a Windows installer: the double click uses a plain executable in 0.2.0 (Terminal or console window).
+
 ## Known limitations (expected)
+
+- A faulty mark stays until someone clears it, even after the service recovers (0.2.0).
+- The local settings file (REQ-052) holds the database password; file permissions are the only protection (0.2.0).
 
 - Static analysis cannot see values computed only at runtime; such calls are reported as unresolved, not silently skipped.
 - Strict defaults can block a build on an external provider until it is declared or given a Swagger file.

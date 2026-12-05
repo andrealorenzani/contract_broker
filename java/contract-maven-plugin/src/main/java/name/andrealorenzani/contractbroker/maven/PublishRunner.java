@@ -53,6 +53,9 @@ final class PublishRunner {
     try (BrokerClient broker =
         new BrokerClient(settings.brokerUrl(), settings.token(), settings.timeout())) {
       broker.publishEndpoints(settings.service(), build.version(), analysis.endpoints());
+      // Always sent, so that an alias removed from the code is removed from the broker, and
+      // before the calls, so that a refused alias publishes no calls.
+      broker.publishAlias(settings.service(), analysis.alias());
       broker.publishClients(analysis.clients());
       log.info("Published " + settings.service() + " " + build.version() + ".");
       // A stable order makes the log and a failure the same on every build.

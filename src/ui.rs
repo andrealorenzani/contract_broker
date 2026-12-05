@@ -7,14 +7,20 @@
 use askama::Template;
 use axum::{
     Router,
-    http::{StatusCode, header},
-    response::{IntoResponse, Response},
+    extract::State,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Redirect, Response},
     routing::get,
 };
 
-use crate::{api::AppState, store::Broker, web};
+use crate::{
+    api::AppState,
+    session,
+    store::{Broker, DatabaseStatus, DatabaseView},
+    web,
+};
 
-/// Policy of the two pages with a script: only the broker's own files and API.
+/// Policy of the pages with a script: only the broker's own files and API.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
                    base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -23,17 +29,35 @@ const STYLE: &str = include_str!("../static/style.css");
 
 #[derive(Template)]
 #[template(path = "login.html")]
-struct LoginPage;
+struct LoginPage {
+    database: DatabaseView,
+}
 
 #[derive(Template)]
 #[template(path = "config.html")]
-struct ConfigPage;
+struct ConfigPage {
+    database: DatabaseView,
+}
+
+#[derive(Template)]
+#[template(path = "setup.html")]
+struct SetupPage {
+    database: DatabaseView,
+}
+
+#[derive(Template)]
+#[template(path = "map.html")]
+struct MapPage {
+    database: DatabaseView,
+}
 
 /// Routes of the two pages and of the static files.
 pub(crate) fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
-        .route("/login", get(async || scripted(&LoginPage)))
-        .route("/config", get(async || scripted(&ConfigPage)))
+        .route("/login", get(login::<S>))
+        .route("/config", get(config::<S>))
+        .route("/setup", get(setup::<S>))
+        .route("/map", get(map::<S>))
         .route(
             "/static/app.js",
             get(async || asset("text/javascript; charset=utf-8", SCRIPT)),
@@ -42,6 +66,39 @@ pub(crate) fn routes<S: Broker>() -> Router<AppState<S>> {
             "/static/style.css",
             get(async || asset("text/css; charset=utf-8", STYLE)),
         )
+}
+
+async fn login<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    scripted(&LoginPage {
+        database: session::database_view(state.store.as_ref(), &headers).await,
+    })
+}
+
+async fn config<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    scripted(&ConfigPage {
+        database: session::database_view(state.store.as_ref(), &headers).await,
+    })
+}
+
+/// The first set-up, shown only while no database is connected.
+async fn setup<S: Broker>(State(state): State<AppState<S>>) -> Response {
+    match state.store.database_status() {
+        DatabaseStatus::Connected(_) => Redirect::to("/config").into_response(),
+        status => scripted(&SetupPage {
+            database: DatabaseView::of(status, false),
+        }),
+    }
+}
+
+/// The map: a page for signed-in readers, drawn by the script from the open API.
+async fn map<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    if let Some(refused) = web::refusal(&state, &headers).await {
+        return web::private(refused);
+    }
+    // `refusal` let only a signed-in reader through.
+    scripted(&MapPage {
+        database: DatabaseView::of(state.store.database_status(), true),
+    })
 }
 
 fn scripted<T: Template>(template: &T) -> Response {
@@ -64,11 +121,51 @@ fn asset(content_type: &'static str, content: &'static str) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::DatabaseInfo;
+
+    fn connected() -> DatabaseView {
+        view(true)
+    }
+
+    fn view(signed_in: bool) -> DatabaseView {
+        let info = DatabaseInfo {
+            host: "db.internal".into(),
+            port: 5432,
+            name: Some("contracts".into()),
+            user: "dbuser".into(),
+        };
+        DatabaseView::of(DatabaseStatus::Connected(info), signed_in)
+    }
+
+    fn pages() -> Vec<String> {
+        vec![
+            LoginPage {
+                database: connected(),
+            }
+            .render()
+            .unwrap(),
+            ConfigPage {
+                database: connected(),
+            }
+            .render()
+            .unwrap(),
+            SetupPage {
+                database: connected(),
+            }
+            .render()
+            .unwrap(),
+            MapPage {
+                database: connected(),
+            }
+            .render()
+            .unwrap(),
+        ]
+    }
 
     #[test]
     fn the_pages_have_no_inline_script_and_the_script_writes_text_only() {
         // covers: REQ-039
-        for html in [LoginPage.render().unwrap(), ConfigPage.render().unwrap()] {
+        for html in pages() {
             assert_eq!(html.matches("<script").count(), 1, "{html}");
             assert!(html.contains("<script src=\"/static/app.js\" defer></script>"));
             assert!(
@@ -89,7 +186,7 @@ mod tests {
 
     #[test]
     fn every_element_the_script_looks_up_exists_in_a_page() {
-        let pages = LoginPage.render().unwrap() + &ConfigPage.render().unwrap();
+        let pages = pages().concat();
         let ids: Vec<&str> = SCRIPT
             .split("byId(\"")
             .skip(1)
@@ -120,6 +217,60 @@ mod tests {
             "\"/admin/settings\"",
         ] {
             assert!(SCRIPT.contains(route), "{route}");
+        }
+    }
+
+    // covers: REQ-048, REQ-049
+    #[test]
+    fn the_banner_gives_details_only_when_signed_in_and_warns_without_a_database() {
+        for html in pages() {
+            assert!(html.contains("dbuser@db.internal:5432/contracts"), "{html}");
+        }
+        let login = |database| LoginPage { database }.render().unwrap();
+        let anonymous = login(view(false));
+        assert!(anonymous.contains("Database: connected"), "{anonymous}");
+        for detail in ["db.internal", "5432", "contracts", "dbuser"] {
+            assert!(!anonymous.contains(detail), "{detail}: {anonymous}");
+        }
+        let status = DatabaseStatus::NotConnected {
+            reason: "cannot reach dbuser@db.internal".into(),
+        };
+        for signed_in in [false, true] {
+            let none = login(DatabaseView::of(status.clone(), signed_in));
+            assert!(none.contains("class=\"no-database\""), "{none}");
+            assert!(none.contains("No database is connected"), "{none}");
+            assert_eq!(none.contains("db.internal"), signed_in, "{none}");
+        }
+    }
+
+    // covers: REQ-047, REQ-055, REQ-056
+    #[test]
+    fn the_map_page_has_a_legend_and_the_script_draws_the_lines() {
+        let html = MapPage {
+            database: connected(),
+        }
+        .render()
+        .unwrap();
+        for text in [
+            "id=\"map\"",
+            "Legend",
+            "near the caller",
+            "near the service called",
+            "/static/app.js",
+        ] {
+            assert!(html.contains(text), "{text}: {html}");
+        }
+        for text in [
+            "createElementNS",
+            "\"/map\"",
+            "\"/fault\"",
+            "#setup=",
+            "X-Setup-Token",
+            "history.replaceState",
+            "\"/setup/database\"",
+            "\"/admin/settings/database\"",
+        ] {
+            assert!(SCRIPT.contains(text), "{text}");
         }
     }
 }

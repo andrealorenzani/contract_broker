@@ -8,8 +8,9 @@ use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 use axum::{Router, routing::get};
 use clap::Parser;
 use contract_broker::{
+    api::AppState,
     app::{self, AppError},
-    config::{Cli, Command, RuntimeSettings},
+    config::{Cli, DEFAULT_BODY_LIMIT},
     model::Role,
     store::AccountStore,
     transport::{self, Limits, Mode},
@@ -91,10 +92,15 @@ async fn exchange(mut stream: impl AsyncRead + AsyncWrite + Unpin, request: &str
 
 const LIST: &str = "GET /api/v1/services HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
 
-fn sign_in(name: &str) -> String {
+/// A request line and headers naming the listener, as the plain mode requires.
+fn request_for(path: &str, host: impl std::fmt::Display) -> String {
+    format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+}
+
+fn sign_in(name: &str, host: impl std::fmt::Display) -> String {
     let body = format!("{{\"username\":\"{name}\",\"password\":\"{PASSWORD}\"}}");
     format!(
-        "POST /api/v1/session HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+        "POST /api/v1/session HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\
          Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     )
@@ -142,8 +148,6 @@ fn hello() -> Router {
     Router::new().route("/", get(async || "hello"))
 }
 
-const HELLO: &str = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
-
 // covers: REQ-043, REQ-045
 #[tokio::test]
 async fn with_a_certificate_everything_is_https_with_tls_1_3_only() {
@@ -169,7 +173,7 @@ async fn with_a_certificate_everything_is_https_with_tls_1_3_only() {
     );
     let page = secure("GET /login HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").await;
     assert!(page.contains("strict-transport-security"), "{page}");
-    let signed_in = secure(&sign_in("ada")).await;
+    let signed_in = secure(&sign_in("ada", "localhost")).await;
     assert!(signed_in.starts_with("HTTP/1.1 200"), "{signed_in}");
     assert!(signed_in.contains("; Secure"), "{signed_in}");
 
@@ -191,11 +195,38 @@ async fn plain_loopback_http_has_no_hsts_and_still_secures_the_cookie() {
     let app = App::new().await;
     app.account("ada", Role::Reader).await;
     let server = Running::start(app.router.clone(), Mode::Plain, Limits::default()).await;
-    let listed = soon(exchange(server.connect().await, LIST)).await;
+    let host = server.address;
+    let request = request_for("/api/v1/services", host);
+    let listed = soon(exchange(server.connect().await, &request)).await;
     assert!(listed.starts_with("HTTP/1.1 200"), "{listed}");
     assert!(!listed.contains("strict-transport-security"), "{listed}");
-    let signed_in = soon(exchange(server.connect().await, &sign_in("ada"))).await;
+    let signed_in = soon(exchange(server.connect().await, &sign_in("ada", host))).await;
     assert!(signed_in.contains("; Secure"), "{signed_in}");
+    server.stop().await;
+}
+
+// covers: REQ-044, REQ-046
+#[tokio::test]
+async fn the_plain_listener_answers_only_to_its_own_names() {
+    let server = Running::start(hello(), Mode::Plain, Limits::default()).await;
+    let port = server.address.port();
+    for host in [
+        server.address.to_string(),
+        format!("localhost:{port}"),
+        format!("[::1]:{port}"),
+    ] {
+        let reply = soon(exchange(server.connect().await, &request_for("/", &host))).await;
+        assert!(reply.contains("hello"), "{host}: {reply}");
+    }
+    for host in [
+        "evil.example".to_owned(),
+        format!("evil.example:{port}"),
+        "localhost".into(),
+    ] {
+        let reply = soon(exchange(server.connect().await, &request_for("/", &host))).await;
+        assert!(reply.starts_with("HTTP/1.1 403"), "{host}: {reply}");
+        assert!(reply.contains("forbidden_host"), "{reply}");
+    }
     server.stop().await;
 }
 
@@ -228,16 +259,20 @@ async fn connections_over_the_limit_wait_for_a_free_place() {
         ..Limits::default()
     };
     let server = Running::start(hello(), Mode::Plain, limits).await;
+    let host = server.address;
     let mut first = server.connect().await;
     // A complete answer shows that the first connection holds the only place.
     first
-        .write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+        .write_all(format!("GET / HTTP/1.1\r\nHost: {host}\r\n\r\n").as_bytes())
         .await
         .unwrap();
     let mut start = [0_u8; 12];
     first.read_exact(&mut start).await.unwrap();
     let mut second = server.connect().await;
-    second.write_all(HELLO.as_bytes()).await.unwrap();
+    second
+        .write_all(request_for("/", host).as_bytes())
+        .await
+        .unwrap();
     let mut byte = [0_u8; 1];
     let waiting = tokio::time::timeout(Duration::from_millis(200), second.read(&mut byte)).await;
     assert!(waiting.is_err(), "the second connection waits");
@@ -268,7 +303,8 @@ async fn stopping_finishes_open_requests_but_not_forever() {
         };
         let server = Running::start(slow, Mode::Plain, limits).await;
         let stream = server.connect().await;
-        let client = tokio::spawn(exchange(stream, HELLO));
+        let request = request_for("/", server.address);
+        let client = tokio::spawn(async move { exchange(stream, &request).await });
         soon(running.recv()).await.unwrap();
         soon(server.stop()).await;
         let reply = soon(client).await.unwrap();
@@ -306,10 +342,6 @@ async fn the_service_starts_only_with_a_safe_listener() {
     assert_eq!(db.store.users().await.unwrap().len(), 1);
 
     // The whole service over HTTPS, as the executable wires it.
-    let cli = Cli::try_parse_from([&["contract_broker", "serve"][..], &https].concat()).unwrap();
-    let Command::Serve(args) = cli.command else {
-        panic!("serve");
-    };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let store = contract_broker::store::postgres::PgStore::connect(&db.url, pool_settings())
@@ -318,8 +350,9 @@ async fn the_service_starts_only_with_a_safe_listener() {
     let mode = certificate.mode();
     let (stop, stopped) = oneshot::channel::<()>();
     let server = tokio::spawn(async move {
-        let settings = RuntimeSettings::default();
-        app::serve(listener, store, &args, mode, settings, async {
+        let state = AppState::new(store, DEFAULT_BODY_LIMIT);
+        let timeout = Duration::from_secs(60);
+        app::serve(listener, state, timeout, mode, async {
             let _ = stopped.await;
         })
         .await

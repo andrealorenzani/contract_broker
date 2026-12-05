@@ -62,6 +62,15 @@ public final class BrokerClient implements AutoCloseable {
         definition);
   }
 
+  /** Sets the alias of the service; null removes it. */
+  public void publishAlias(String service, String alias)
+      throws BrokerException, UnreachableBrokerException {
+    write(
+        "PUT",
+        "/services/" + segment(service) + "/alias",
+        Json.mapper().createObjectNode().put("alias", alias));
+  }
+
   /** Attaches the definition of an external provider to a version of the consumer. */
   public void publishExternal(String service, String version, String provider, JsonNode openApi)
       throws BrokerException, UnreachableBrokerException {
