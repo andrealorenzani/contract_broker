@@ -220,6 +220,142 @@ impl fmt::Display for Role {
     }
 }
 
+/// The database engine that holds the data of the broker.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    /// PostgreSQL.
+    #[default]
+    Postgres,
+    /// MySQL.
+    Mysql,
+    /// SQLite, one file.
+    Sqlite,
+    /// Cassandra: the database is a keyspace.
+    Cassandra,
+    /// Amazon DynamoDB: the database is a table name prefix.
+    Dynamodb,
+    /// Redis: the database is a key namespace.
+    Redis,
+    /// In the memory of the broker: nothing survives a restart.
+    Memory,
+}
+
+impl Engine {
+    /// Every engine.
+    pub const ALL: [Self; 7] = [
+        Self::Postgres,
+        Self::Mysql,
+        Self::Sqlite,
+        Self::Cassandra,
+        Self::Dynamodb,
+        Self::Redis,
+        Self::Memory,
+    ];
+
+    /// Name used in settings, forms and the command line.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres",
+            Self::Mysql => "mysql",
+            Self::Sqlite => "sqlite",
+            Self::Cassandra => "cassandra",
+            Self::Dynamodb => "dynamodb",
+            Self::Redis => "redis",
+            Self::Memory => "memory",
+        }
+    }
+
+    /// The port used when none is given; 0 for an engine without a port.
+    pub fn default_port(self) -> u16 {
+        match self {
+            Self::Postgres => 5432,
+            Self::Mysql => 3306,
+            Self::Cassandra => 9042,
+            Self::Redis => 6379,
+            Self::Sqlite | Self::Dynamodb | Self::Memory => 0,
+        }
+    }
+}
+
+impl std::str::FromStr for Engine {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|engine| engine.as_str() == value)
+            .ok_or_else(|| {
+                "use postgres, mysql, sqlite, cassandra, dynamodb, redis or memory".to_owned()
+            })
+    }
+}
+
+impl fmt::Display for Engine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// A rejected database name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("invalid database name: use a letter, then at most 47 letters, digits or '_'")]
+pub struct DatabaseNameError;
+
+/// The name of a database, keyspace, table prefix or key namespace: valid for every engine, so
+/// it can be quoted into a statement that creates it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatabaseName(String);
+
+impl DatabaseName {
+    /// Validates the value.
+    pub fn new(value: &str) -> Result<Self, DatabaseNameError> {
+        let mut bytes = value.bytes();
+        let first = bytes.next().is_some_and(|b| b.is_ascii_alphabetic());
+        if first && value.len() <= 48 && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            Ok(Self(value.to_owned()))
+        } else {
+            Err(DatabaseNameError)
+        }
+    }
+
+    /// The name as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// How bad it is for a caller that a provider is unavailable, from the least to the worst.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Severity {
+    /// The caller keeps working.
+    Warning,
+    /// The default.
+    #[default]
+    High,
+    /// The caller cannot work.
+    Critical,
+}
+
+impl Severity {
+    /// Wire and database name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Warning => "WARNING",
+            Self::High => "HIGH",
+            Self::Critical => "CRITICAL",
+        }
+    }
+
+    /// The severity of this name.
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Warning, Self::High, Self::Critical]
+            .into_iter()
+            .find(|severity| severity.as_str() == value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,5 +415,43 @@ mod tests {
         for name in ["", "Admin", "root"] {
             assert_eq!(name.parse::<Role>(), Err(RoleError), "{name:?}");
         }
+    }
+
+    // covers: REQ-062, REQ-063
+    #[test]
+    fn engines_and_database_names_are_checked() {
+        for engine in Engine::ALL {
+            assert_eq!(engine.to_string().parse::<Engine>(), Ok(engine));
+            assert_eq!(serde_json::to_value(engine).unwrap(), engine.as_str());
+        }
+        assert!("oracle".parse::<Engine>().is_err());
+        for good in ["a", "contracts_2", &"a".repeat(48)] {
+            assert_eq!(DatabaseName::new(good).unwrap().as_str(), good);
+        }
+        for bad in [
+            "",
+            "1a",
+            "_a",
+            "a-b",
+            "a b",
+            "a\"b",
+            "a`b",
+            "é",
+            &"a".repeat(49),
+        ] {
+            assert_eq!(DatabaseName::new(bad), Err(DatabaseNameError), "{bad}");
+        }
+    }
+
+    // covers: REQ-067
+    #[test]
+    fn severities_are_ordered_and_high_by_default() {
+        assert!(Severity::Warning < Severity::High && Severity::High < Severity::Critical);
+        assert_eq!(Severity::default(), Severity::High);
+        for severity in [Severity::Warning, Severity::High, Severity::Critical] {
+            assert_eq!(Severity::parse(severity.as_str()), Some(severity));
+            assert_eq!(serde_json::to_value(severity).unwrap(), severity.as_str());
+        }
+        assert_eq!(Severity::parse("high"), None);
     }
 }

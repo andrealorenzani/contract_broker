@@ -95,7 +95,7 @@ final class InterfaceClients {
     Optional<Obj> bound = engine.proxies().client(node.name);
     if (bound.isPresent()) {
       Obj client = bound.get();
-      for (String field : List.of("base", "provider", "external")) {
+      for (String field : List.of("base", "provider", "external", "severity")) {
         if (client.field(field) != null) {
           request = request.with(field, client.field(field));
         }

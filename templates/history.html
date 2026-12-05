@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}History - Contract broker{% endblock %}
+{% block content %}
+<h1>History</h1>
+<p>The newest entries first. Entries cannot be changed or removed. Older ones are returned by the REST API.</p>
+<h2>Outages and faulty marks</h2>
+<table>
+  <thead><tr><th>When</th><th>Service</th><th>Event</th><th>By</th><th>Severity</th><th>Affected</th></tr></thead>
+  <tbody>
+  {% for entry in outages %}
+    <tr>
+      <td>{{ entry.at }}</td>
+      <td>{{ entry.service }}</td>
+      <td>{{ entry.event }}</td>
+      <td>{{ entry.by }}</td>
+      <td>{{ entry.severity }}</td>
+      <td>{% for line in entry.affected %}<div>{{ line }}</div>{% endfor %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6">Nothing was declared.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<h2>Broken contracts</h2>
+<table>
+  <thead><tr><th>When</th><th>Service</th><th>Version</th><th>Environment</th><th>Findings</th></tr></thead>
+  <tbody>
+  {% for run in runs %}
+    <tr>
+      <td>{{ run.created_at.to_rfc3339() }}</td>
+      <td>{{ run.service }}</td>
+      <td>{{ run.version }}</td>
+      <td>{{ run.environment }}</td>
+      <td>{% for finding in run.findings %}<div>{{ finding.consumer.as_deref().unwrap_or("-") }} to {{ finding.provider.as_deref().unwrap_or("-") }}: {{ finding.message }}</div>{% endfor %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5">No verification failed.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

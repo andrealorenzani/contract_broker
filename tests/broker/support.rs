@@ -174,6 +174,7 @@ pub fn settings() -> RuntimeSettings {
     RuntimeSettings {
         listen: "127.0.0.1:8080".into(),
         transport: "plain_loopback",
+        database_engine: "postgres".into(),
         database_host: "db.internal".into(),
         database_name: Some("contracts".into()),
         ..RuntimeSettings::default()

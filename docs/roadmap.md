@@ -24,10 +24,19 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Fault notifications by e-mail or push** — notifications show on the map and through the API and MCP only (source: 0.2.0, out of scope).
 - **Fault notifications beyond direct callers** — notifications reach direct callers and direct dependencies only, not the whole chain (source: 0.2.0, out of scope).
 - **Effects of faults on verification** — faults do not fail builds, change verification results or block deployments; a later version could decide otherwise (source: 0.2.0, out of scope).
-- **Fault history** — faults show only their current state, so it is not possible to see when a fault started or ended; a history would help diagnosis (source: 0.2.0, known limitation).
 - **Map size** — the interaction map is not aimed at thousands of services; filtering or paging the map would be needed for very large catalogues (source: 0.2.0, known limitation).
 - **Alias limit** — an alias is limited to 100 characters, and an alias equal to the service own name is accepted; a stricter rule would be clearer (source: 0.2.0, known limitation).
 - **Set-up failure reason** — the set-up page does not show why a saved database failed to connect; the reason is only in the terminal log (source: 0.2.0, known limitation).
+- **Outage declaration over MCP** — a service that goes down declares it through the REST endpoint only; an MCP operation would let assistants and tools declare it too (source: 0.3.0, postponed in the business scope).
+- **Moving data between database engines** — changing the engine or the database does not move existing data; a migration would let an operator switch engines without losing the history (source: 0.3.0, out of scope).
+- **Retention of the audit history** — the audit history is kept without a time limit and cannot be deleted; a retention rule would bound it (source: 0.3.0, business assumption).
+- **Redis cluster** — 0.3.0 supports a single Redis server only; cluster support would need its own key layout and client set-up (source: 0.3.0, known limitation).
+- **Billing mode for DynamoDB** — DynamoDB tables use on-demand billing, so the cost of each request falls on the owner's AWS account; a choice of billing mode would let the owner control it (source: 0.3.0, architecture decision).
+- **Outage reports by monitoring tools** — a provider's outage needs a token whose scope covers that provider, so the provider's own team reports it; a shared reporting token for monitoring tools would need a new scope (source: 0.3.0, architecture security).
+
+- **Orphan chunk sweep** — a failed publication leaves its documents and chunks in the database and nothing removes them at start-up; a sweep would give that space back (source: 0.3.0, known limitation).
+- **Paging inside the stores** — reads of the Cassandra and DynamoDB stores are bounded by the service scope of each collection and are not paged inside the engine; paging would bound large reads (source: 0.3.0, known limitation).
+- **Memory engine on the settings page** — the settings page lists the memory engine also off loopback, where the server refuses it; the page should hide it there (source: 0.3.0, deviation as built).
 
 ## Verification
 
@@ -59,6 +68,10 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Signed and notarised macOS app** — the macOS executables are not signed or notarised, and a signed app needs an Apple Developer membership; a signed app would open without the Gatekeeper steps (source: 0.2.0, architecture decision).
 - **Windows SmartScreen warning** — the Windows executable is not signed, so SmartScreen warns on first start (source: 0.2.0, architecture known limitation).
 
+- **Cargo features per database engine** — the drivers of all engines are built into the executable; cargo features would let a build include only the engines it needs, reducing size and build time (source: 0.3.0, architecture risk).
+- **One TLS crypto provider** — the build links two rustls crypto providers; using one would simplify the dependency tree (source: 0.3.0, architecture).
+- **macOS and Windows builds with the new dependencies** — the macOS and Windows executables have not been compiled with the new database drivers yet (source: 0.3.0, open item).
+
 ## Security
 
 - **E-mail confirmation of registration** — accounts are created without proof of an e-mail address; a confirmation step would limit fake accounts (source: 0.1.0, business future work).
@@ -77,6 +90,11 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Launch address in the process list** — while the set-up runs, the launch address with its token is visible in the process list to other local users; a token passed another way would hide it (source: 0.2.0, known limitation).
 - **Host name check behind a reverse proxy** — plain HTTP and the launcher refuse a Host header that does not name the listener, so a reverse proxy that keeps the public Host is refused; a setting for the allowed host names would fix it (source: 0.2.0, known limitation).
 
+- **Warning for the database opt-out** — the broker starts silently with the unencrypted database opt-out; a log warning would make the risk visible (source: 0.3.0, review of the TLS rule).
+- **TLS rule in the store connection** — the rule is applied by the settings before a connection, while the PostgreSQL store connect function applies none, so a new caller could skip it (source: 0.3.0, code review).
+- **Cassandra nodes found from a loopback contact point** — nodes found from a loopback contact point would be reached without TLS; read in the code, not tested (source: 0.3.0, code review).
+- **DynamoDB endpoint over plain HTTP** — confirm that an endpoint URL typed in the set-up form follows the plain-HTTP rule as intended (source: 0.3.0, open item).
+
 ## Quality
 
 - **Measure the non-functional targets** — the targets (broker read p95 under 200 ms, plugin analysis under 60 s on 500 classes) are not measured yet, and neither is the response time of the map (source: 0.0.1 and 0.2.0, architecture quality).
@@ -91,6 +109,12 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Safari with Secure cookies over loopback HTTP** — Safari may refuse the Secure session cookie on plain loopback HTTP, so sign-in may fail there; test it on Safari and document the result (source: 0.1.0, architecture risk).
 - **Check on a Mac and in browsers before release** — check by hand that Finder opens the macOS executable and that the release notes give the Gatekeeper allow step, that Safari, Chrome and Firefox accept the launcher certificate after the warning, and that the set-up, configuration and map pages work in a browser (source: 0.2.0, architecture risk and manual checks).
 - **Scripted example run** — the end-to-end run of the example producer and consumer is manual; a scripted run would catch breakages in the distribution (source: 0.2.0, architecture quality).
+- **Docker for the Rust coverage gate** — the Rust tests of the database engines run against PostgreSQL, MySQL, Cassandra, DynamoDB Local and Redis containers, so the coverage gate needs Docker on the machine (source: 0.3.0, architecture quality).
+- **Licence and advisory check of the new dependencies** — the dependency trees of the new database drivers are checked for licences by hand; an automated licence and advisory check would keep it current (source: 0.3.0, architecture security).
+- **Size and build time at release** — measure the container image size, the executable size and the build time at each release, since the new database drivers add weight (source: 0.3.0, architecture risk).
+
+- **Real-environment tests of the new engines and TLS** — not tested yet: the real AWS DynamoDB, TLS to MySQL, Redis and Cassandra, TLS conformance tests, and the new page fields and the history page in a real browser (source: 0.3.0, architecture quality).
+- **Retry for the database images in CI** — the CI pulls five database images with no retry, so one failed pull fails the job (source: 0.3.0, CI review).
 
 ## Not planned
 

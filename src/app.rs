@@ -19,13 +19,13 @@ use crate::{
     admin::{self, AdminError},
     api::{self, AppState},
     config::{Cli, Command, RuntimeSettings, ServeArgs},
-    control::Control,
+    control::{Control, MEMORY_REFUSED},
     launcher::{self, Opener, SystemOpener},
-    model::{Username, UsernameError},
+    model::{Engine, Username, UsernameError},
     settings::{self, Context, DatabaseConfig, Env, SettingsError},
     store::{
-        AccountStore, Broker, StoreError, backend::Backend, postgres::PgStore,
-        postgres::PoolSettings,
+        AccountStore, AnyStore, Broker, StoreError, backend::Backend, postgres::PoolSettings,
+        provision,
     },
     transport::{self, Limits, Mode, TransportError, local_cert::LocalCertError},
 };
@@ -42,6 +42,12 @@ pub enum AppError {
     /// The settings file or a variable is wrong.
     #[error(transparent)]
     Settings(#[from] SettingsError),
+    /// The memory store on a listener that others can reach.
+    #[error("{MEMORY_REFUSED}")]
+    MemoryNotLoopback,
+    /// The command needs data that outlives the process.
+    #[error("the memory store holds its data in the running broker only: nothing to administer")]
+    NothingToAdminister,
     /// The launcher serves the local machine only.
     #[error("the launcher listens on a loopback address only (127.0.0.1 or ::1), not on {0}")]
     LauncherAddress(SocketAddr),
@@ -154,6 +160,7 @@ pub fn context(cli: &Cli, env: Env) -> Context {
         path: settings::settings_path(cli.settings_file.as_deref(), &env),
         env,
         database_url: cli.database_url.clone(),
+        database_allow_unencrypted: cli.database_allow_unencrypted,
         flags,
     }
 }
@@ -189,6 +196,9 @@ pub async fn run_with(
                 max_connections: 1,
                 ..PoolSettings::default()
             };
+            if database.value.engine() == Some(Engine::Memory) {
+                return Err(AppError::NothingToAdminister);
+            }
             let store = connect(&database.value, settings).await?;
             admin::execute(&store, command, input, out).await?;
             store.close().await;
@@ -208,14 +218,25 @@ async fn run_service(
     let database = effective.database.clone().ok_or(AppError::NoDatabase)?;
     let address = effective.listen.value;
     let mode = transport::prepare(address, effective.certificate(), effective.key())?;
+    let memory = database.value.engine() == Some(Engine::Memory);
+    if memory && !address.ip().is_loopback() {
+        return Err(AppError::MemoryNotLoopback);
+    }
     let store = connect(&database.value, effective.pool()).await?;
     bootstrap(&store).await?;
+    if memory {
+        tracing::warn!(
+            "the memory store keeps nothing after a restart, and the initial administrator is \
+             created again at each start"
+        );
+    }
     let listener = TcpListener::bind(address)
         .await
         .map_err(|source| AppError::Bind { address, source })?;
     let settings = RuntimeSettings::new(&effective);
     let backend = Backend::connected(store);
-    let control = Control::new(context, backend.clone(), effective.pool(), None);
+    let control =
+        Control::new(context, backend.clone(), effective.pool(), None).listening_on(address);
     let state = AppState {
         settings: Arc::new(settings),
         control: Some(Arc::new(control)),
@@ -224,10 +245,8 @@ async fn run_service(
     serve(listener, state, effective.timeout(), mode, shutdown).await
 }
 
-async fn connect(database: &DatabaseConfig, pool: PoolSettings) -> Result<PgStore, AppError> {
-    // The parse error is replaced: it could repeat the URL, which holds the password.
-    let options = database.options().ok_or_else(|| {
-        StoreError::Database(sqlx::Error::Configuration("invalid database URL".into()))
-    })?;
-    Ok(PgStore::connect_with(options, pool).await?)
+async fn connect(database: &DatabaseConfig, pool: PoolSettings) -> Result<AnyStore, AppError> {
+    Ok(provision::open(database, pool)
+        .await
+        .map_err(StoreError::Backend)?)
 }

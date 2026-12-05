@@ -43,6 +43,7 @@ struct ConfigPage {
 #[template(path = "setup.html")]
 struct SetupPage {
     database: DatabaseView,
+    memory: bool,
 }
 
 #[derive(Template)]
@@ -86,6 +87,10 @@ async fn setup<S: Broker>(State(state): State<AppState<S>>) -> Response {
         DatabaseStatus::Connected(_) => Redirect::to("/config").into_response(),
         status => scripted(&SetupPage {
             database: DatabaseView::of(status, false),
+            memory: state
+                .control
+                .as_ref()
+                .is_some_and(|control| control.memory_allowed()),
         }),
     }
 }
@@ -129,6 +134,7 @@ mod tests {
 
     fn view(signed_in: bool) -> DatabaseView {
         let info = DatabaseInfo {
+            engine: crate::model::Engine::Postgres,
             host: "db.internal".into(),
             port: 5432,
             name: Some("contracts".into()),
@@ -151,6 +157,7 @@ mod tests {
             .unwrap(),
             SetupPage {
                 database: connected(),
+                memory: true,
             }
             .render()
             .unwrap(),
@@ -160,6 +167,20 @@ mod tests {
             .render()
             .unwrap(),
         ]
+    }
+
+    // covers: REQ-071
+    #[test]
+    fn the_set_up_screen_offers_the_unencrypted_opt_out() {
+        let setup = SetupPage {
+            database: connected(),
+            memory: true,
+        }
+        .render()
+        .unwrap();
+        // Unchecked by default, and sent as the boolean the settings expect.
+        assert!(setup.contains(r#"<input name="allow_unencrypted" type="checkbox">"#));
+        assert!(SCRIPT.contains(r#"fields.allow_unencrypted = true"#));
     }
 
     #[test]
@@ -224,7 +245,10 @@ mod tests {
     #[test]
     fn the_banner_gives_details_only_when_signed_in_and_warns_without_a_database() {
         for html in pages() {
-            assert!(html.contains("dbuser@db.internal:5432/contracts"), "{html}");
+            assert!(
+                html.contains("postgres dbuser@db.internal:5432/contracts"),
+                "{html}"
+            );
         }
         let login = |database| LoginPage { database }.render().unwrap();
         let anonymous = login(view(false));
@@ -272,5 +296,25 @@ mod tests {
         ] {
             assert!(SCRIPT.contains(text), "{text}");
         }
+    }
+
+    // covers: REQ-062, REQ-064
+    #[test]
+    fn the_set_up_offers_every_engine_and_memory_only_on_loopback() {
+        let page = |memory| {
+            SetupPage {
+                database: connected(),
+                memory,
+            }
+            .render()
+            .unwrap()
+        };
+        let offered = page(true);
+        for engine in crate::model::Engine::ALL {
+            assert!(offered.contains(&format!("value=\"{engine}\"")), "{engine}");
+        }
+        assert!(offered.contains("memory (no database server)"));
+        assert!(!page(false).contains("memory (no database server)"));
+        assert!(!offered.contains("secret_access_key"), "{offered}");
     }
 }

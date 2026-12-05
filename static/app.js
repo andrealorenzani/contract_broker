@@ -223,16 +223,46 @@ async function showSettings() {
   const database = editable.database;
   if (database && database.value) {
     const target = byId("database-settings");
+    const shown = database.value;
+    target.elements.namedItem("engine").value = shown.engine;
     for (const name of ["host", "port", "name", "user"]) {
-      target.elements.namedItem(name).defaultValue = database.value[name] ?? "";
+      target.elements.namedItem(name).defaultValue = shown[name] || "";
     }
+    // The shown values of these two engines are kept in other fields.
+    if (shown.engine === "sqlite") target.elements.namedItem("file").defaultValue = shown.name || "";
+    if (shown.engine === "dynamodb") target.elements.namedItem("region").defaultValue = shown.host || "";
+    showEngine(target);
     const fixed = database.source === "flag" || database.source === "environment";
     for (const field of target.elements) field.disabled = fixed;
   }
 }
 
+// Shows the fields of the chosen engine only; hidden fields are disabled, so they are neither
+// checked nor sent.
+function showEngine(form) {
+  const engine = form.elements.namedItem("engine").value;
+  for (const part of form.querySelectorAll("[data-engines]")) {
+    const used = part.dataset.engines.split(" ").includes(engine);
+    part.hidden = !used;
+    for (const field of part.querySelectorAll("input")) field.disabled = !used;
+  }
+}
+
+function watchEngine(form) {
+  form.elements.namedItem("engine").addEventListener("change", () => showEngine(form));
+  // A reset changes the engine back after the event.
+  form.addEventListener("reset", () => setTimeout(() => showEngine(form)));
+  showEngine(form);
+}
+
+// The fields as the API takes them: empty ones are left out.
 function databaseFields(values) {
-  return { ...values, port: Number(values.port) };
+  const fields = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ""));
+  for (const name of ["port", "replication_factor"]) {
+    if (name in fields) fields[name] = Number(fields[name]);
+  }
+  if ("allow_unencrypted" in fields) fields.allow_unencrypted = true;
+  return fields;
 }
 
 function changedSettings(values) {
@@ -371,6 +401,7 @@ if (byId("account")) {
     await reload();
     say("Password changed.");
   });
+  watchEngine(byId("database-settings"));
   onSubmit(byId("database-settings"), async (values) => {
     await call("PUT", "/admin/settings/database", databaseFields(values));
     say("Database saved and connected. Sign in again if it is another database.");
@@ -403,6 +434,7 @@ if (byId("setup")) {
   history.replaceState(null, "", location.pathname);
   if (!token) say("Open the address printed by the broker in its window to set it up.", true);
   const headers = { "X-Setup-Token": token };
+  watchEngine(byId("setup"));
   const fields = () => databaseFields(Object.fromEntries(new FormData(byId("setup"))));
   byId("test-database").addEventListener("click", () => attempt(async () => {
     await call("POST", "/setup/database/test", fields(), headers);

@@ -80,6 +80,13 @@ Java (latest stable on Maven Central on 2026-11-26):
 | org.jacoco:jacoco-maven-plugin | 0.8.16 | EPL-2.0 | build coverage only, not distributed |
 | org.sonatype.central:central-publishing-maven-plugin | 0.12.0 | Apache-2.0 | publishing to Maven Central, release tags only (0.2.0, ADR-080) |
 | maven-gpg-plugin, maven-source-plugin, maven-javadoc-plugin | latest 3.x (to fix at coding time) | Apache-2.0 | signing, sources and javadoc jars for Maven Central, `central` profile only (0.2.0) |
+| sqlx (features `mysql`, `sqlite`) | 0.9.1 | MIT OR Apache-2.0 | MySQL and SQLite engines (0.3.0); `libsqlite3-sys` bundles SQLite (public domain) |
+| scylla | 1.10.0 | MIT OR Apache-2.0 | Cassandra engine, rustls feature, no OpenSSL (0.3.0) |
+| redis | 1.8.3 | BSD-3-Clause | Redis engine, tokio and rustls features (0.3.0); 2.0 pre-release not used |
+| aws-sdk-dynamodb, aws-config | 1.141.0, 1.13.4 | Apache-2.0 | DynamoDB engine and the default credential chain (0.3.0) |
+| uuid | 1.29.3 | Apache-2.0 OR MIT | time-ordered history identifiers, feature `v7` (0.3.0) |
+
+Versions and MSRV of the 0.3.0 crates: `cargo info` at PLAN time (scylla 1.94, aws-sdk-dynamodb 1.94.1, redis 1.88, uuid 1.89, all below the project's 1.100).
 
 Licence check: all distributed libraries are permissive and compatible with GPL-3.0-only. EPL-2.0 (JUnit, JaCoCo) is used only for building and testing and is not part of any artefact.
 

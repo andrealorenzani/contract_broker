@@ -52,6 +52,21 @@ class ClientDefinitionJsonTest {
     assertEquals("other", call.withProvider("other", "pom").provider());
   }
 
+  // covers: REQ-068
+  @Test
+  void theSeverityIsWrittenOnlyWhenSaid() throws Exception {
+    Call silent =
+        new Call(
+            "c", "restclient", null, null, "GET", "/x", null, null, null, null, null,
+            new Location("a", "b", 1));
+    assertEquals(false, Json.mapper().writeValueAsString(silent).contains("severity"));
+    Call severe = silent.withProvider("orders", "annotation", "CRITICAL");
+    JsonNode written = Json.mapper().readTree(Json.mapper().writeValueAsBytes(severe));
+    assertEquals("CRITICAL", written.get("severity").asText());
+    assertEquals(severe, Json.mapper().treeToValue(written, Call.class));
+    assertEquals("CRITICAL", severe.withProvider("orders", "pom").severity());
+  }
+
   @Test
   void unknownFieldsAndMissingListsAreAccepted() throws Exception {
     ClientDefinition read =

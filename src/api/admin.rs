@@ -295,6 +295,7 @@ async fn settings<S: Broker>(
         editable = control.context.effective()?.masked_view();
         // The database may have been changed since the start.
         if let DatabaseStatus::Connected(info) = state.store.database_status() {
+            running.database_engine = info.engine.to_string();
             running.database_host = info.host;
             running.database_name = info.name;
         }

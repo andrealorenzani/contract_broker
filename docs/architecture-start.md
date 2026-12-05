@@ -24,11 +24,11 @@ Browser opening uses the `open` crate (MIT): `open` on macOS, `start` on Windows
 
 - **Connected**: the normal state. Start-up connects, applies the migrations and creates the first administrator (as in 0.1.0).
 - **Not connected** (REQ-049): no database configured, or the configured one cannot be reached or migrated. The launcher keeps running (only the launcher; `serve` still refuses to start, ADR-067). Every page shows a warning; an anonymous visitor (not signed in) sees only that no database is connected, a signed-in user also the reason (REQ-048, ADR-085). Every API route except `GET /api/v1/status` and the set-up routes returns `503 no_database`, and so does every MCP call.
-- The state is held by `store::Backend`: an optional PostgreSQL store behind a tokio `RwLock`. Each trait method reads the current store or returns `StoreError::NoDatabase`.
+- The state is held by `store::Backend`: an optional store behind a tokio `RwLock` (PostgreSQL in 0.2.0; any 0.3.0 engine). Each trait method reads the current store or returns `StoreError::NoDatabase`.
 
 ## Database set-up (REQ-047, REQ-048)
 
-- Fields: host, port (default 5432), database name, user, password. The connection options are built field by field (`PgConnectOptions`), never by joining a URL string.
+- Fields: host, port (default 5432), database name, user, password (PostgreSQL). From 0.3.0 the fields depend on the chosen engine, with memory as one more choice, offered only on a loopback listener (ADR-091) ([database engines](architecture-storage.md)). The connection options are built field by field (`PgConnectOptions`), never by joining a URL string.
 - Test: connect with a 5 s timeout and run `SELECT 1`. A failed test saves nothing (`422 database_unreachable`, the reason in words, never the password).
 - Save: the settings file is written, then the migrations run, the first administrator is created if none exists, and the new store replaces the old one. Database settings take effect at once; no restart (ADR-068). This differs from the REQ-051 wording "next start": the product manager aligns REQ-051 at the next REFINE.
 - The set-up routes need the launch token (header `X-Setup-Token`, ADR-070) and work only while no database is connected. Afterwards the database is changed on the settings page by an administrator (session, CSRF).

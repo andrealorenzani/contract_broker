@@ -142,6 +142,27 @@ class PublishMojoTest {
     assertEquals(2, broker.requests.size(), "no calls are published");
   }
 
+  // covers: REQ-068
+  @Test
+  void theSeverityOfEachProviderIsPublished(@TempDir Path other) throws Exception {
+    Path compiled =
+        MavenFixture.billing()
+            .type(
+                """
+                public class Severe {
+                  private final RestTemplate template = new RestTemplate();
+
+                  @ContractProvider(value = "mail", severity = ContractProvider.Severity.CRITICAL)
+                  public void send() { template.delete("https://mail/x"); }
+                }
+                """)
+            .compile(other);
+    maven = new MavenFixture(other, compiled);
+    goal().execute();
+    String clients = broker.requests.get(broker.requests.size() - 1).body();
+    assertTrue(clients.contains("\"severity\":\"CRITICAL\""), clients);
+  }
+
   // covers: REQ-009
   @Test
   void anUnreadableExternalFileFailsAndIsNotUploaded() {

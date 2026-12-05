@@ -391,7 +391,10 @@ final class Engine {
     Call named =
         found == null
             ? null
-            : found.withProvider(name, provider.map(Provider::source).orElse(null));
+            : found.withProvider(
+                name,
+                provider.map(Provider::source).orElse(null),
+                provider.map(Provider::severity).orElse(null));
     Unresolved unreadable =
         found != null
             ? null
@@ -429,7 +432,7 @@ final class Engine {
               new Call(
                   c.id(), c.library(), c.provider(), c.providerSource(), c.method(), c.path(),
                   c.pathParams(), c.queryParams(), c.headers(), c.requestBody(), schema,
-                  c.location());
+                  c.location(), c.severity());
           return new Observations.Observation(
               o.site(), o.depth(), o.root(), read, null, false);
         });

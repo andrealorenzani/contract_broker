@@ -25,4 +25,20 @@ public @interface ContractProvider {
 
   /** The provider is outside the organisation and publishes nothing to the broker. */
   boolean external() default false;
+
+  /**
+   * How severe it is for this project that the provider is unavailable: the broker sends it to the
+   * provider's team when an outage is declared.
+   */
+  Severity severity() default Severity.HIGH;
+
+  /** From the least to the most severe. */
+  enum Severity {
+    /** This project keeps working. */
+    WARNING,
+    /** The default. */
+    HIGH,
+    /** This project cannot work. */
+    CRITICAL
+  }
 }

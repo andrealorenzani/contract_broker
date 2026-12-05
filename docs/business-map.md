@@ -20,12 +20,19 @@ Example: service A declares `@ContractServiceName("BookingEngine")` in its main 
 - REQ-058 (implemented): The REST API lists the map (services, aliases, calls), the faulty services and their notifications, and sets or clears a faulty state. A change needs a team write token that covers the service (REQ-031). Reads stay open (REQ-006).
 - REQ-059 (implemented): The broker offers a Model Context Protocol (MCP) endpoint with the same operations as REQ-058 and the same token rules, for assistants and tools that speak MCP.
 
+## Outages and severity (0.3.0)
+
+- REQ-065 (implemented): A service that goes down declares it to the broker through a REST endpoint, naming the service. The broker marks the service faulty (REQ-056; a team write token covering the service, REQ-058) and answers with the services that may be affected: its direct neighbours on the map, in both directions, as JSON `{"affectedComponents": [{"name", "severity", "affectedFunctionality": [{"type": "consumer" or "producer", "endpoint"}]}]}`. The type is `consumer` when the affected service calls the down service, and `producer` when the down service calls it.
+- REQ-066 (implemented): Only services that call the down service get the severity of their calls to it (REQ-067). A service that the down service calls always gets `WARNING`.
+- REQ-067 (implemented): `@ContractProvider` takes a `severity` value, `WARNING`, `HIGH` (default) or `CRITICAL`: the severity sent to a caller when that provider is unavailable. When a caller has several calls to the down service, its severity is the highest value among them, a call without a `severity` counting as `HIGH`: `CRITICAL` if any call says so, `WARNING` only if all calls say `WARNING`, otherwise `HIGH`.
+
 ## Decisions
 
 - A faulty mark is a signal only: it does not fail a build, change a verification result or block a deployment.
 - People or tools set faults; the broker never detects a failure itself.
 - The map uses the latest published client definition of each service (assumption).
 - Red reaches the services that call the faulty one; yellow reaches the services it calls. The request says "those receiving requests to the faulty component" for yellow; this reading (its dependencies) is the one that makes the notification useful (assumption).
+- A component that both calls and is called by the down service appears once, with the higher severity (REQ-066).
 - A page change needs the writer or administrator role (REQ-040). An API or MCP change needs a team token covering the service, so the change is attributed to a team.
 
 ## Known limitations

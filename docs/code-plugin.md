@@ -60,6 +60,10 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 
 The team token comes from `-Dcontractbroker.token`, from a property of the Maven settings, or from the environment variable `CONTRACTBROKER_TOKEN`; a token written in a POM stops the build. Writes need it: `publish` fails without it, `verify` runs and warns that the results are not sent.
 
+## Severity
+
+`@ContractProvider` has `severity` (`WARNING`, `HIGH` by default, `CRITICAL`). The nearest annotation gives it together with the name (`clients/Provider.java`); a call named by an annotation always carries it, other calls carry none and count as `HIGH` in the broker.
+
 ## Aliases
 
 `publish` sends the alias of `@ContractServiceName` (or none, which removes it) after the endpoints and before the calls. `verify` also checks the consumers that call the service by this alias.

@@ -18,6 +18,7 @@ The plugin is a Maven plugin in `java/`. It is added to a Spring Boot 3.x projec
 - REQ-016 (implemented): By default the plugin publishes only from builds of the main branch. The branch and the on/off switch are configurable (decision by the Product Manager; see below).
 - REQ-017 (implemented): For any project that is not Spring Boot 3.x or later, the plugin stops the build with a clear message.
 - REQ-032 (implemented): The plugin publishes the Maven project version as it is, including a `-SNAPSHOT` suffix. Rebuilding the same version replaces the definitions already published for it (REQ-008).
+- REQ-068 (implemented): The plugin publishes the severity of each provider call (`@ContractProvider` severity, REQ-067) with its client definition (REQ-013). A client definition published before 0.3.0 counts as `HIGH`, the default (assumption).
 
 ## Decisions
 

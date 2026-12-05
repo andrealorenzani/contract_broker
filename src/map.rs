@@ -6,7 +6,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::model::Severity;
 
 /// A service with its alias.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +18,62 @@ pub struct Node {
     pub name: String,
     /// Alias.
     pub alias: Option<String>,
+}
+
+/// One endpoint a version calls, with the severity of its loss.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct CallDetail {
+    /// Method and path template, such as `GET /rooms/{id}`.
+    pub endpoint: String,
+    /// Severity written on the call.
+    pub severity: Severity,
+}
+
+/// The calls of one client definition to one provider name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallSummary {
+    /// Provider as written.
+    pub provider: String,
+    /// Number of calls.
+    pub count: i64,
+    /// The highest severity of the calls.
+    pub severity: Severity,
+    /// The calls.
+    pub details: Vec<CallDetail>,
+}
+
+/// Groups the calls of a client definition by provider name; calls without a provider are left
+/// out, and a missing severity counts as `HIGH`.
+pub fn summarize(clients: &Value) -> Vec<CallSummary> {
+    let text = |call: &Value, field: &str| {
+        call.get(field)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut providers: BTreeMap<String, Vec<CallDetail>> = BTreeMap::new();
+    let calls = clients.get("calls").and_then(Value::as_array);
+    for call in calls.into_iter().flatten() {
+        let Some(provider) = call.get("provider").and_then(Value::as_str) else {
+            continue;
+        };
+        providers
+            .entry(provider.to_owned())
+            .or_default()
+            .push(CallDetail {
+                endpoint: format!("{} {}", text(call, "method"), text(call, "path")),
+                severity: Severity::parse(&text(call, "severity")).unwrap_or_default(),
+            });
+    }
+    providers
+        .into_iter()
+        .map(|(provider, details)| CallSummary {
+            provider,
+            count: i64::try_from(details.len()).unwrap_or(i64::MAX),
+            severity: details.iter().map(|d| d.severity).max().unwrap_or_default(),
+            details,
+        })
+        .collect()
 }
 
 /// Calls of the current version of a service to a provider name.
@@ -26,6 +85,20 @@ pub struct RawCall {
     pub provider: String,
     /// Number of calls.
     pub count: i64,
+    /// The endpoints called.
+    pub details: Vec<CallDetail>,
+}
+
+impl RawCall {
+    /// The row of one caller and one summary.
+    pub fn new(caller: impl Into<String>, summary: CallSummary) -> Self {
+        Self {
+            caller: caller.into(),
+            provider: summary.provider,
+            count: summary.count,
+            details: summary.details,
+        }
+    }
 }
 
 /// A service marked as faulty.
@@ -105,18 +178,92 @@ pub struct Map {
     pub notifications: Vec<Notification>,
 }
 
-/// Connects each provider name to a service (by name or alias), leaves out self-calls and names
-/// that match nothing, and notifies the direct neighbours of every fault.
-pub fn build(data: MapData) -> Map {
-    // Aliases first, so that a service name wins over an alias.
-    let mut names: HashMap<&str, &str> = data
-        .services
+/// Every name and alias with the service it means; a service name wins over an alias.
+fn names(services: &[Node]) -> HashMap<&str, &str> {
+    let mut names: HashMap<&str, &str> = services
         .iter()
         .filter_map(|node| Some((node.alias.as_deref()?, node.name.as_str())))
         .collect();
-    for node in &data.services {
+    for node in services {
         names.insert(&node.name, &node.name);
     }
+    names
+}
+
+/// Which side of the down service an affected component is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    /// The component calls the down service.
+    Consumer,
+    /// The down service calls the component.
+    Producer,
+}
+
+/// A call that is lost.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Functionality {
+    /// Side of the component.
+    #[serde(rename = "type")]
+    pub side: Side,
+    /// Method and path.
+    pub endpoint: String,
+}
+
+/// A direct neighbour of a service that is down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AffectedComponent {
+    /// Service name.
+    pub name: String,
+    /// The worst effect.
+    pub severity: Severity,
+    /// The calls concerned, sorted.
+    pub affected_functionality: Vec<Functionality>,
+}
+
+/// The direct neighbours of the service `down`, by name. A caller has the highest severity of
+/// its calls to it; a service that `down` calls has `WARNING`.
+pub fn affected(down: &str, data: &MapData) -> Vec<AffectedComponent> {
+    let names = names(&data.services);
+    let mut found: BTreeMap<&str, (Severity, BTreeSet<Functionality>)> = BTreeMap::new();
+    for call in &data.calls {
+        let Some(callee) = names.get(call.provider.as_str()).copied() else {
+            continue;
+        };
+        let caller = call.caller.as_str();
+        let (other, side) = match (caller == down, callee == down) {
+            (false, true) => (caller, Side::Consumer),
+            (true, false) => (callee, Side::Producer),
+            _ => continue,
+        };
+        let entry = found
+            .entry(other)
+            .or_insert((Severity::Warning, BTreeSet::new()));
+        for detail in &call.details {
+            if side == Side::Consumer {
+                entry.0 = entry.0.max(detail.severity);
+            }
+            entry.1.insert(Functionality {
+                side,
+                endpoint: detail.endpoint.clone(),
+            });
+        }
+    }
+    found
+        .into_iter()
+        .map(|(name, (severity, functionality))| AffectedComponent {
+            name: name.to_owned(),
+            severity,
+            affected_functionality: functionality.into_iter().collect(),
+        })
+        .collect()
+}
+
+/// Connects each provider name to a service (by name or alias), leaves out self-calls and names
+/// that match nothing, and notifies the direct neighbours of every fault.
+pub fn build(data: MapData) -> Map {
+    let names = names(&data.services);
     let mut edges: BTreeMap<(&str, &str), i64> = BTreeMap::new();
     for call in &data.calls {
         if let Some(callee) = names.get(call.provider.as_str())
@@ -184,6 +331,7 @@ mod tests {
             caller: caller.into(),
             provider: provider.into(),
             count,
+            details: Vec::new(),
         };
         MapData {
             services: vec![
@@ -255,5 +403,76 @@ mod tests {
         );
         assert!(map.services[0].faulty.is_some());
         assert!(build(data(&[])).notifications.is_empty());
+    }
+
+    fn calls(caller: &str, provider: &str, severities: &[&str]) -> Vec<RawCall> {
+        let definitions: Vec<Value> = severities
+            .iter()
+            .enumerate()
+            .map(|(n, severity)| {
+                let mut call = serde_json::json!(
+                    {"provider": provider, "method": "GET", "path": format!("/{n}")});
+                if !severity.is_empty() {
+                    call["severity"] = (*severity).into();
+                }
+                call
+            })
+            .collect();
+        summarize(&serde_json::json!({ "calls": definitions }))
+            .into_iter()
+            .map(|summary| RawCall::new(caller, summary))
+            .collect()
+    }
+
+    // covers: REQ-065, REQ-066, REQ-067
+    #[test]
+    fn an_outage_affects_the_direct_neighbours_with_their_severity() {
+        let node = |name: &str, alias: Option<&str>| Node {
+            name: name.into(),
+            alias: alias.map(Into::into),
+        };
+        let data = MapData {
+            services: ["warns", "mixed", "default", "pay", "both", "far"]
+                .iter()
+                .map(|name| node(name, None))
+                .chain([node("down", Some("Engine"))])
+                .collect(),
+            calls: [
+                calls("warns", "down", &["WARNING", "WARNING"]),
+                calls("mixed", "Engine", &["WARNING", "CRITICAL", ""]),
+                calls("default", "down", &["WARNING", ""]),
+                calls("down", "pay", &["CRITICAL"]),
+                calls("down", "both", &["CRITICAL"]),
+                calls("both", "down", &["HIGH"]),
+                calls("down", "Engine", &["CRITICAL"]),
+                calls("far", "mixed", &["CRITICAL"]),
+                calls("down", "unknown", &["HIGH"]),
+            ]
+            .concat(),
+            faults: Vec::new(),
+        };
+        let found = affected("down", &data);
+        let seen: Vec<_> = found
+            .iter()
+            .map(|c| (c.name.as_str(), c.severity))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("both", Severity::High),
+                ("default", Severity::High),
+                ("mixed", Severity::Critical),
+                ("pay", Severity::Warning),
+                ("warns", Severity::Warning),
+            ]
+        );
+        assert_eq!(
+            serde_json::to_value(&found[0]).unwrap(),
+            serde_json::json!({"name": "both", "severity": "HIGH", "affectedFunctionality": [
+                {"type": "consumer", "endpoint": "GET /0"},
+                {"type": "producer", "endpoint": "GET /0"}]})
+        );
+        assert!(affected("far", &data).iter().all(|c| c.name == "mixed"));
+        assert!(affected("nobody", &data).is_empty());
     }
 }

@@ -1,7 +1,7 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.2.0-blue)
-![coverage](https://img.shields.io/badge/coverage-96.7%25-brightgreen)
+![version](https://img.shields.io/badge/version-0.3.0-blue)
+![coverage](https://img.shields.io/badge/coverage-96.6%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
@@ -18,7 +18,7 @@ contract_broker keeps the API contracts of Spring Boot services in one place. It
 
 It has two parts:
 
-- **Broker** (Rust): stores the endpoint definitions (OpenAPI/Swagger) and client definitions of each service, per version, and the version deployed in each environment, in PostgreSQL. It offers a REST API and a web page showing who calls whom.
+- **Broker** (Rust): stores the endpoint definitions (OpenAPI/Swagger) and client definitions of each service, per version, and the version deployed in each environment, in the database the operator chooses (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB or Redis; memory only when the broker listens on loopback). It offers a REST API and a web page showing who calls whom, the services declared down with the callers they affect, and an audit history of outages and broken contracts.
 - **Maven plugin** (Java): added to a Spring Boot 3.x or later project, it publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
 
 Teams get a single view of their callers and providers, and the build fails before a breaking change is merged.
@@ -35,13 +35,13 @@ Prebuilt executables and the Maven artefacts will be attached to the GitHub Rele
 
 ## Usage
 
-**Starting with a double click.** Double-clicking the executable starts the broker on `127.0.0.1:8080` over HTTPS, with a certificate generated on your machine, and opens the user interface in your browser. The browser shows a certificate warning because that certificate is not issued by a known authority: accept it for this local address only. On Windows a console window shows the broker output; on macOS a Terminal window does. macOS may ask you to allow the unsigned executable before it opens (not verified). With no database configured, the interface opens on a set-up screen for the host, port, database name, user and password; the connection is tested before the settings are saved. Every page shows whether a database is connected: without one the broker still starts, and its API and MCP calls return an error. Every administration action of the interface is also available on the command line.
+**Starting with a double click.** Double-clicking the executable starts the broker on `127.0.0.1:8080` over HTTPS, with a certificate generated on your machine, and opens the user interface in your browser. The browser shows a certificate warning because that certificate is not issued by a known authority: accept it for this local address only. On Windows a console window shows the broker output; on macOS a Terminal window does. macOS may ask you to allow the unsigned executable before it opens (not verified). With no database configured, the interface opens on a set-up screen: choose the database engine, then its settings (for a server database, the host, port, database name, user and password); the connection is tested before the settings are saved. Every page shows whether a database is connected: without one the broker still starts, and its API and MCP calls return an error. Every administration action of the interface is also available on the command line.
 
 **Service aliases.** A service can declare an alias with `@ContractServiceName("name")` on its Spring Boot application class. `@ContractProvider` accepts either a service name or an alias, and an alias is unique in the broker.
 
-**Interaction map.** The broker page draws one node per service and a line between two services when the first one calls the second. A writer or an administrator can mark a service as faulty on the map. While it is faulty, the services that call it show a red notification, and the services it calls show a yellow one, until the fault is cleared. The REST API and the MCP endpoint offer the same map, faults and notifications.
+**Interaction map.** The broker page draws one node per service and a line between two services when the first one calls the second. A writer or an administrator can mark a service as faulty on the map. While it is faulty, the services that call it show a red notification, and the services it calls show a yellow one, until the fault is cleared. The REST API and the MCP endpoint offer the same map, faults and notifications. A service that goes down declares it with its team token (`POST /api/v1/services/{service}/outage`): the broker answers with the services that call it and the severity of their calls, and the outage enters an audit history of outages and broken contracts.
 
-**Running the broker over HTTPS.** Set the database, the address, and the certificate and key in PEM format (the certificate chain, leaf first). The tables are created or updated at start-up:
+**Running the broker over HTTPS.** Set the database, the address, and the certificate and key in PEM format (the certificate chain, leaf first). The tables are created or updated at start-up. A database on another machine must be reached over TLS; to use one without TLS, add `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true` (details in the usage details):
 
 ```sh
 export CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database
@@ -65,7 +65,7 @@ contract_broker admin token issue payments-team
 
 The token is never written in a POM: the plugin reads it from `CONTRACTBROKER_TOKEN` or `-Dcontractbroker.token`.
 
-**Container.** The image serves HTTPS on port 8443 and needs the certificate and key in a mounted directory:
+**Container.** The image serves HTTPS on port 8443 and needs the certificate and key in a mounted directory; a database on another machine needs TLS too (see above):
 
 ```sh
 docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
@@ -78,13 +78,13 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
 <dependency>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-annotations</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 
 <plugin>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-maven-plugin</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <configuration>
     <brokerUrl>https://broker.example.com:8443</brokerUrl>
     <environment>test</environment>

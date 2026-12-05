@@ -1,6 +1,6 @@
 # Business: broker
 
-The broker is the shared store of contracts. It is a Rust web service in the repository root, backed by PostgreSQL.
+The broker is the shared store of contracts. It is a Rust web service in the repository root, backed by the database the operator chooses (REQ-062).
 
 ## What it keeps
 
@@ -22,7 +22,7 @@ The broker is the shared store of contracts. It is a Rust web service in the rep
 - REQ-002 (implemented): The broker stores the client definition of each service, per version, with the call details listed in the plugin sub-document (REQ-013).
 - REQ-003 (implemented): The broker records which version of each service is deployed to each environment. One version can be deployed to several environments; a new deployment replaces the previous one in the same environment.
 - REQ-004 (implemented): Every write (publish a definition, record a deployment, attach an external Swagger file, store a verification result) requires a bearer token of a team (REQ-030) that covers the service written to (REQ-031). A missing, wrong or out-of-scope token is refused. Reads need no token.
-- REQ-005 (implemented): All data is stored in PostgreSQL and survives a restart of the broker.
+- REQ-005 (implemented): All data is stored in the database the operator chooses (REQ-062) and survives a restart of the broker, except in the in-memory store (REQ-064). Versions 0.0.1 to 0.2.0 used PostgreSQL only.
 - REQ-006 (implemented): The REST API lists services, versions, endpoint definitions, client definitions, deployments per environment and verification results.
 - REQ-007 (implemented): A read-only web page shows the services, their versions, who calls whom, the deployments per environment and the verification results. From 0.1.0 the page is shown only after sign-in with an account of role reader, writer or admin; the REST API stays open (REQ-006).
 - REQ-008 (implemented): Publishing again the same service and version replaces the definitions of that version (the last publish wins). The broker keeps the time of each publish.

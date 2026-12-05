@@ -97,7 +97,8 @@ pub async fn run(
         listen: address.to_string(),
         ..RuntimeSettings::new(&effective)
     };
-    let control = Control::new(context, backend.clone(), effective.pool(), Some(&token));
+    let control = Control::new(context, backend.clone(), effective.pool(), Some(&token))
+        .listening_on(address);
     let state = AppState {
         settings: Arc::new(settings),
         control: Some(Arc::new(control)),

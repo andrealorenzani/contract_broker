@@ -79,7 +79,18 @@
 | Supply chain: new crates `rmcp`, `open`, `toml`, `directories`, and `rcgen` as a runtime crate | Apache-2.0 or MIT, MSRV checked; `cargo tree` reviewed when added; Maven Central publication signed with a key only the tag job can read |
 | User trust: unsigned executables | macOS and Windows may warn on the first run; the release notes give the one-time allow step; no signing in 0.2.0 (ADR-084) |
 
+## Additions in 0.3.0
+
+- Database names: one rule for every engine (letters, digits, underscore, at most 48 characters, starting with a letter), checked before any statement; quoted per dialect; values are always bound or prepared; no `KEYS` or user patterns in Redis.
+- Database connections: TLS by default for hosts that are not on loopback, certificates always verified, for every way the database is given (set-up form, settings file, flag or environment: PostgreSQL and MySQL TLS forced, `redis://` refused off loopback, DynamoDB refuses plain HTTP to a named endpoint); a plain connection to another host needs an explicit opt-out: the saved checkbox `allowUnencrypted` on the form or the file, or `--database-allow-unencrypted` / `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true` for an address (ADR-090).
+- Secrets: database passwords stay in the settings file (0600); the broker stores no cloud secret (DynamoDB uses the AWS default credential chain, ADR-092); driver error texts are cleaned before display.
+- Outage declaration: team token and grant (the same scope as the mark); the body is not used; history is append-only, with no route that changes or removes an entry.
+- Memory engine: the initial administrator returns after each start; the engine is refused on any non-loopback address (ADR-091).
+- New dependency trees (`aws-sdk-dynamodb`, `scylla`, `redis`) are checked for licences at coding time; no RUSTSEC check in the suite yet (roadmap).
+
 ## Residual risks
+
+- A database address to another machine can still be plain when the operator uses the opt-out (`--database-allow-unencrypted`, `allowUnencrypted`); the operator's choice, recorded in the settings or the environment (ADR-090).
 
 - A leaked team token writes for that team until revoked (accepted, business known limitation).
 - Reads are open to anyone who reaches the broker: a network control is required.

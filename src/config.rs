@@ -9,7 +9,7 @@ use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
 
 use crate::{
-    model::{Role, ServiceName, TeamName, Username},
+    model::{Engine, Role, ServiceName, TeamName, Username},
     settings::Effective,
 };
 
@@ -47,10 +47,14 @@ pub fn listen_address(value: &str) -> Result<SocketAddr, String> {
 #[derive(Debug, Parser)]
 #[command(name = "contract_broker", version, about)]
 pub struct Cli {
-    /// PostgreSQL URL; prefer the variable CONTRACTBROKER_DATABASE_URL, which other users cannot
+    /// Database URL (postgres://, mysql://, sqlite: or redis://); prefer the variable CONTRACTBROKER_DATABASE_URL, which other users cannot
     /// see.
     #[arg(long, global = true)]
     pub database_url: Option<DatabaseUrl>,
+    /// Allow the database URL to reach another machine without TLS
+    /// (CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true).
+    #[arg(long, global = true)]
+    pub database_allow_unencrypted: bool,
     /// Settings file (default: CONTRACTBROKER_SETTINGS, else the per-user configuration folder).
     #[arg(long, global = true)]
     pub settings_file: Option<PathBuf>,
@@ -121,23 +125,52 @@ pub enum ConfigCommand {
 /// Database settings commands.
 #[derive(Debug, Subcommand)]
 pub enum DatabaseCommand {
-    /// Save the database; the password is read from the first line of standard input.
-    Set {
-        /// Host name or address.
-        #[arg(long)]
-        host: String,
-        /// Port.
-        #[arg(long, default_value_t = 5432)]
-        port: u16,
-        /// Database name.
-        #[arg(long)]
-        name: String,
-        /// User.
-        #[arg(long)]
-        user: String,
-    },
+    /// Save the database; the password, when the engine has one, is read from the first line of
+    /// standard input.
+    Set(Box<DatabaseArgs>),
     /// Check that the configured database answers.
     Test,
+}
+
+/// The fields of `config database set`. No flag takes a password.
+#[derive(Debug, Args)]
+pub struct DatabaseArgs {
+    /// postgres, mysql, sqlite, cassandra, dynamodb, redis or memory.
+    #[arg(long, default_value = "postgres")]
+    pub engine: Engine,
+    /// Host name or address (postgres, mysql, redis).
+    #[arg(long, default_value = "")]
+    pub host: String,
+    /// Port (default: the engine's own).
+    #[arg(long)]
+    pub port: Option<u16>,
+    /// Database, keyspace, table prefix or key namespace.
+    #[arg(long, default_value = "")]
+    pub name: String,
+    /// User.
+    #[arg(long, default_value = "")]
+    pub user: String,
+    /// SQLite file.
+    #[arg(long, default_value = "")]
+    pub file: String,
+    /// Cassandra nodes, 'host:port', separated by commas.
+    #[arg(long, default_value = "")]
+    pub contact_points: String,
+    /// Replicas of a Cassandra keyspace the broker creates.
+    #[arg(long)]
+    pub replication_factor: Option<u32>,
+    /// Cassandra data centre of the replicas.
+    #[arg(long, default_value = "")]
+    pub data_center: String,
+    /// AWS region (dynamodb); credentials come from the AWS default chain only.
+    #[arg(long, default_value = "")]
+    pub region: String,
+    /// DynamoDB endpoint, for DynamoDB Local.
+    #[arg(long, default_value = "")]
+    pub endpoint: String,
+    /// Allow a connection without TLS to another machine.
+    #[arg(long)]
+    pub allow_unencrypted: bool,
 }
 
 /// Start-up settings as the configuration page shows them: no secret and no database user.
@@ -155,6 +188,8 @@ pub struct RuntimeSettings {
     pub pool_size: u32,
     /// Longest request, in seconds.
     pub request_timeout_seconds: u64,
+    /// Engine of the database.
+    pub database_engine: String,
     /// Host of the database.
     pub database_host: String,
     /// Name of the database.
@@ -181,6 +216,10 @@ impl RuntimeSettings {
             body_limit: effective.body_limit.value,
             pool_size: effective.pool_size.value,
             request_timeout_seconds: effective.request_timeout.value,
+            database_engine: database
+                .as_ref()
+                .map(|info| info.engine.to_string())
+                .unwrap_or_default(),
             database_host: database
                 .as_ref()
                 .map(|info| info.host.clone())
@@ -391,6 +430,7 @@ mod tests {
     fn the_settings_shown_hold_no_secret() {
         // covers: REQ-039
         let mut context = Context {
+            database_allow_unencrypted: false,
             flags: serve(&["--tls-cert", "/tls/tls.crt", "--tls-key", "/tls/secret.key"]).unwrap(),
             database_url: Some(DatabaseUrl(
                 "postgres://dbuser:s3cret@db.internal:5432/contracts".into(),

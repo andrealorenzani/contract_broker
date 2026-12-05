@@ -10,13 +10,13 @@ use crate::{
     account::{self, HashError, PASSWORD_MAX_BYTES, Passwords, PolicyError},
     auth,
     config::{
-        AdminCommand, ConfigCommand, DatabaseCommand, FaultCommand, TeamCommand, TokenCommand,
-        UserCommand,
+        AdminCommand, ConfigCommand, DatabaseArgs, DatabaseCommand, FaultCommand, TeamCommand,
+        TokenCommand, UserCommand,
     },
     control, map,
-    model::Username,
+    model::{Engine, Username},
     settings::{Context, DatabaseSettings, SettingsError},
-    store::{AccountStore, AdminStore, MapStore, StoreError, TokenInfo, User},
+    store::{AccountStore, Actor, AdminStore, MapStore, StoreError, TokenInfo, User},
 };
 
 /// A failed administration command.
@@ -50,9 +50,6 @@ pub enum AdminError {
     #[error("cannot write the output: {0}")]
     Output(#[from] std::io::Error),
 }
-
-/// Who the command line is, in the record of a fault.
-const OPERATOR: &str = "operator";
 
 /// Runs one command and writes its report to `out`. Only `user set-password` reads `input`.
 pub async fn execute<S: AdminStore + AccountStore + MapStore>(
@@ -188,11 +185,11 @@ async fn fault<S: MapStore>(store: &S, command: FaultCommand) -> Result<String, 
             lines.join("\n")
         }
         FaultCommand::Set { service } => {
-            store.set_fault(&service, OPERATOR).await?;
+            store.set_fault(&service, &Actor::Operator).await?;
             format!("{service} is marked as faulty")
         }
         FaultCommand::Clear { service } => {
-            if store.clear_fault(&service).await? {
+            if store.clear_fault(&service, &Actor::Operator).await? {
                 format!("{service} is no longer faulty")
             } else {
                 format!("{service} was not faulty")
@@ -221,25 +218,50 @@ pub async fn configure(
             )
         }
         ConfigCommand::Database {
-            command:
-                DatabaseCommand::Set {
-                    host,
-                    port,
-                    name,
-                    user,
-                },
+            command: DatabaseCommand::Set(args),
         } => {
-            let fields = DatabaseSettings {
+            let DatabaseArgs {
+                engine,
                 host,
                 port,
                 name,
                 user,
-                password: first_line(input)?,
+                file,
+                contact_points,
+                replication_factor,
+                data_center,
+                region,
+                endpoint,
+                allow_unencrypted,
+            } = *args;
+            let has_password = matches!(
+                engine,
+                Engine::Postgres | Engine::Mysql | Engine::Redis | Engine::Cassandra
+            );
+            let password = if has_password {
+                first_line(input)?
+            } else {
+                String::new()
+            };
+            let fields = DatabaseSettings {
+                engine,
+                host,
+                port,
+                name,
+                user,
+                password,
+                file,
+                contact_points,
+                replication_factor,
+                data_center,
+                region,
+                endpoint,
+                allow_unencrypted,
             };
             fields.validate()?;
-            let mut file = context.file()?;
-            file.database = Some(fields);
-            context.save(&file)?;
+            let mut settings = context.file()?;
+            settings.database = Some(fields);
+            context.save(&settings)?;
             match context.check_database_editable() {
                 Ok(()) => "database saved".to_owned(),
                 Err(shadowed) => format!("database saved, but {shadowed}"),

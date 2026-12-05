@@ -6,6 +6,7 @@ How the code is organised, built, tested and run.
 
 - [Broker](code-broker.md): Rust modules, configuration, HTTPS, accounts, administration, patterns.
 - [Start, settings, map and MCP](code-start.md): the launcher, the settings file, running without a database, aliases, faults, MCP, the example and Maven Central.
+- [Database engines, outages and history](code-storage.md): store modules per engine, settings, key-value rules, routes.
 - [Maven plugin](code-plugin.md): Java modules, plugin settings, how the analysis works.
 
 ## Layout
@@ -14,6 +15,7 @@ How the code is organised, built, tested and run.
 |---|---|
 | `src/`, `templates/`, `static/`, `migrations/`, `build.rs` | the broker (Rust library and a thin `src/main.rs`); templates, the page script and style, and the migrations are compiled into the binary |
 | `tests/broker/` | broker integration tests against PostgreSQL |
+| `tests/store_conformance/` | the same behaviour checked on every database engine |
 | `java/` | the Maven build of the plugin (five modules) |
 | `example/` | a producer and a consumer Spring Boot project that use the plugin |
 | `scripts/` | version, coverage and consistency scripts |
@@ -24,7 +26,7 @@ How the code is organised, built, tested and run.
 
 - Latest stable Rust (`rust-version` 1.100).
 - JDK 17 or later and Maven 3.9 or later (CI uses JDK 17 and the Maven of the GitHub runner). The Java code is compiled for Java 17.
-- Docker, for the broker tests: they start a `postgres:17-alpine` container and remove it when they end.
+- Docker, for the broker tests: they start containers (`postgres:17-alpine`, `mysql:9.7`, `redis:8-alpine`, `cassandra:5.0`, `amazon/dynamodb-local`) and remove them when they end. A C compiler, for the bundled SQLite and the TLS libraries.
 - The development profile optimises `argon2` and `blake2`: password hashing without optimisation would make the tests slow.
 
 ## Commands

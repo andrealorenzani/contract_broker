@@ -11,6 +11,8 @@ Sub-documents:
 - [Start and administration](business-start.md): double-click start, database set-up, running with no database, command-line parity (0.2.0).
 - [Interaction map and faulty services](business-map.md): service aliases, the map of calls, faulty services with notifications, API and MCP (0.2.0).
 - [Example and Maven Central](business-distribution.md): the example producer and consumer, publication of the Java artefacts at release (0.2.0).
+- [Database engines](business-storage.md): six database engines and an in-memory store, database created when missing, TLS for a remote database (0.3.0).
+- [Audit history](business-history.md): declared outages and broken contracts kept in histories (0.3.0).
 
 ## Purpose and problems solved
 
@@ -20,7 +22,7 @@ Sub-documents:
 
 ## Parts
 
-1. **Broker** (Rust, repository root): stores endpoint definitions (OpenAPI/Swagger), client definitions, versions deployed per environment, and verification results in PostgreSQL. Exposes a REST API, a read-only web page and, from 0.1.0, a configuration page. It is also packaged as a container image (0.1.0).
+1. **Broker** (Rust, repository root): stores endpoint definitions (OpenAPI/Swagger), client definitions, versions deployed per environment, and verification results in the database the operator chooses (REQ-062). Exposes a REST API, a read-only web page and, from 0.1.0, a configuration page. It is also packaged as a container image (0.1.0).
 2. **Maven plugin** (Java, `java/`): after the build, analyses the built project and publishes its outgoing calls and its exposed endpoints to the broker. At test time it checks both directions against the broker.
 
 ## Users
@@ -60,6 +62,20 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Interaction map on the broker page, faulty services with red and yellow notifications, through the page, the REST API and MCP (REQ-055 to REQ-059).
 - Example producer and consumer in `example/` (REQ-061); Java artefacts published to Maven Central only at a release (REQ-060).
 
+## Scope of 0.3.0
+
+- Six database engines (MySQL, PostgreSQL, Cassandra, DynamoDB, Redis, SQLite) and an in-memory store; the database is used if it exists and created if it does not (REQ-062 to REQ-064).
+- TLS for a database address on another machine, with an explicit opt-out (REQ-071).
+- An endpoint for a service that goes down: it answers with the affected services, their severity and the affected endpoints; `@ContractProvider` gets a severity (REQ-065 to REQ-068).
+- An audit history of declared outages and of broken contracts (REQ-069, REQ-070).
+
+## Out of scope (0.3.0)
+
+- Moving existing data from one database engine to another.
+- Outage detection by the broker itself; the outage endpoint is REST only, not in MCP (assumption).
+- Impact beyond the direct neighbours of a down service.
+- Database engines other than the six listed.
+
 ## Key decisions
 
 - **Static verification**: the plugin compares published definitions. No running application and no replay of traffic.
@@ -71,7 +87,7 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - **Strict by default**: a broken contract, an unannotated call, an unresolved call, an undeclared provider and an unreachable broker each fail the build. Each is configurable (fail, warn, ignore).
 - **Compatibility depth**: path, method, parameters, headers, request body, and the response fields and types the client deserialises.
 - **Security**: a bearer token limited to one team's services is required for writes; REST reads are open. Tokens are created and revoked by a writer or administrator on the configuration page, one per team (from 0.1.0). From 0.1.0 the broker serves HTTPS itself and credentials are never sent in clear; plain HTTP is only for loopback without a certificate (REQ-043 to REQ-045); the Maven plugin alone may opt in to plain HTTP (REQ-015). From 0.2.0 the double-click launcher serves HTTPS on loopback with a locally generated certificate, the browser warning accepted by the operator (REQ-046): the one exception to the no-self-signed rule.
-- **Storage**: PostgreSQL.
+- **Storage**: PostgreSQL in 0.0.1 to 0.2.0. From 0.3.0 the operator chooses among six engines or an in-memory store (see [database engines](business-storage.md)).
 - **Quality**: the Java side has the same gates as the Rust side.
 - **Assumption**: every analysed project is Spring Boot 3.x or later.
 

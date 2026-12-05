@@ -2,6 +2,20 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.3.0 — 2026-12-05 19:20 +0000
+### Added
+- Business requirements for the fourth version (REQ-062 to REQ-071, implemented): six database engines (MySQL, PostgreSQL, Cassandra, DynamoDB, Redis, SQLite) and an in-memory store, with the database created when missing (`docs/business-storage.md`); an endpoint for a service that goes down, with the affected services and their severity, and a `severity` on `@ContractProvider` (`docs/business-map.md`, `docs/business-plugin.md`); an audit history of declared outages and broken contracts (`docs/business-history.md`).
+- Architecture of the fourth version (`docs/architecture-storage.md`, `docs/architecture-outage.md`, `docs/architecture-history.md`): the engines behind the store traits, database creation, the key-value layout, the outage endpoint with the affected components and the severity of calls, and the audit history with paging; built, decisions ADR-086 to ADR-098 (deviations as built in ADR-099).
+
+- Code for the fourth version (REQ-062 to REQ-071): six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and an in-memory store, usable on loopback only, with the database created when missing; the outage endpoint `POST /api/v1/services/{service}/outage`, which answers with the affected components and their severity, and `severity` on `@ContractProvider`; the audit history of outages and broken contracts, with its REST routes and the `/history` page; delivers the roadmap item fault history.
+
+### Security
+- A database address that reaches another machine must use TLS. The operator opts out explicitly with `--database-allow-unencrypted` or `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true`, or with the matching option of the set-up screen or of `config database set`.
+
+### Changed
+- Upgrade from 0.2.0: an existing database URL to a remote PostgreSQL without TLS, and a settings file that points to one, need the opt-out (`allow_unencrypted` in the settings file); Cassandra nodes must advertise an address the broker can reach (`broadcast_rpc_address`).
+- Quality: feature coverage 71/71, line coverage 96.6% (Rust) and 92.9% (Java).
+
 ## 0.2.0 — 2026-12-05 11:07 +0000
 ### Added
 - Code for the third version (REQ-046 to REQ-061): the double-click start with the browser interface over local HTTPS, the database set-up and the settings file, the broker without a database, service aliases with `@ContractServiceName`, the interaction map with faulty services and notifications on the page, the REST API and MCP, the command-line equivalents of the administration actions, the `example/` folder, and the Maven Central publishing at release tags.

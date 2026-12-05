@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! The key-value engines: one implementation of the store traits over the few operations of
+//! [`KvBackend`].
+//!
+//! Layout (collection / key):
+//! - `meta/teams`, `meta/accounts`, `meta/names`, `meta/run_seq`: aggregates that are changed
+//!   by one compare-and-set, so their rules (one active token per team, the last
+//!   administrator, unique names and aliases) hold without transactions;
+//! - `services/<name>`: versions, deployments and external files of one service. Documents are
+//!   written first under a new identifier; the compare-and-set of this record makes them
+//!   visible;
+//! - `blobs/<id>#<n>`: documents, and records too large for one item, in chunks;
+//! - `faults/<service>`, `events/<service>`, `runs/<service>`, `publications/<service>`.
+
+pub mod cassandra;
+pub mod dynamodb;
+pub mod memory;
+pub mod redis;
+mod store;
+
+use std::{future::Future, time::Duration};
+
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+use super::{DatabaseInfo, Result, StoreError};
+pub use cassandra::{CassandraBackend, CassandraOptions};
+pub use dynamodb::DynamoBackend;
+pub use memory::MemoryBackend;
+pub use redis::RedisBackend;
+
+/// Largest value of one item (DynamoDB refuses items over 400 KB).
+const CHUNK: usize = 300_000;
+/// Attempts of a compare-and-set before giving up.
+const ATTEMPTS: u32 = 500;
+/// Collection of the chunks.
+const BLOBS: &str = "blobs";
+
+/// A stored record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    /// Content.
+    pub value: Vec<u8>,
+    /// Changes with every replacement.
+    pub version: u64,
+}
+
+/// What an engine must offer. Every operation concerns one item.
+pub trait KvBackend: Send + Sync + 'static {
+    /// The item, read consistently.
+    fn get(&self, collection: &str, key: &str)
+    -> impl Future<Output = Result<Option<Item>>> + Send;
+
+    /// Writes an item that nobody changes concurrently.
+    fn put(
+        &self,
+        collection: &str,
+        key: &str,
+        value: Vec<u8>,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Writes an item only if there is none; false otherwise.
+    fn create(
+        &self,
+        collection: &str,
+        key: &str,
+        value: Vec<u8>,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Replaces an item only if it still has the version `expected`; false otherwise.
+    fn replace(
+        &self,
+        collection: &str,
+        key: &str,
+        expected: u64,
+        value: Vec<u8>,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Removes an item, if there.
+    fn delete(&self, collection: &str, key: &str) -> impl Future<Output = Result<()>> + Send;
+
+    /// Every item of a collection.
+    fn list(&self, collection: &str)
+    -> impl Future<Output = Result<Vec<(String, Vec<u8>)>>> + Send;
+}
+
+/// The backend of one of the key-value engines.
+#[derive(Debug)]
+pub enum AnyKv {
+    /// In memory.
+    Memory(MemoryBackend),
+    /// Redis.
+    Redis(RedisBackend),
+    /// DynamoDB.
+    Dynamo(Box<DynamoBackend>),
+    /// Cassandra.
+    Cassandra(Box<CassandraBackend>),
+}
+
+macro_rules! each {
+    ($self:ident, $backend:ident => $call:expr) => {
+        match $self {
+            AnyKv::Memory($backend) => $call,
+            AnyKv::Redis($backend) => $call,
+            AnyKv::Dynamo($backend) => $call,
+            AnyKv::Cassandra($backend) => $call,
+        }
+    };
+}
+
+impl KvBackend for AnyKv {
+    async fn get(&self, collection: &str, key: &str) -> Result<Option<Item>> {
+        each!(self, backend => backend.get(collection, key).await)
+    }
+
+    async fn put(&self, collection: &str, key: &str, value: Vec<u8>) -> Result<()> {
+        each!(self, backend => backend.put(collection, key, value).await)
+    }
+
+    async fn create(&self, collection: &str, key: &str, value: Vec<u8>) -> Result<bool> {
+        each!(self, backend => backend.create(collection, key, value).await)
+    }
+
+    async fn replace(
+        &self,
+        collection: &str,
+        key: &str,
+        expected: u64,
+        value: Vec<u8>,
+    ) -> Result<bool> {
+        each!(self, backend => backend.replace(collection, key, expected, value).await)
+    }
+
+    async fn delete(&self, collection: &str, key: &str) -> Result<()> {
+        each!(self, backend => backend.delete(collection, key).await)
+    }
+
+    async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
+        each!(self, backend => backend.list(collection).await)
+    }
+}
+
+/// Chunks of one value.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Blob {
+    id: String,
+    chunks: usize,
+}
+
+fn corrupt(error: serde_json::Error) -> StoreError {
+    StoreError::Backend(format!("unreadable record: {error}"))
+}
+
+fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
+    serde_json::to_vec(value).map_err(corrupt)
+}
+
+fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    serde_json::from_slice(bytes).map_err(corrupt)
+}
+
+/// The store of a key-value engine.
+#[derive(Debug)]
+pub struct KvStore<B> {
+    backend: B,
+    info: DatabaseInfo,
+}
+
+impl<B: KvBackend> KvStore<B> {
+    /// A store over a connected backend. Writes the schema marker of a new database.
+    pub async fn new(backend: B, info: DatabaseInfo) -> Result<Self> {
+        backend.create("meta", "schema", b"1".to_vec()).await?;
+        Ok(Self { backend, info })
+    }
+
+    async fn write_blob(&self, bytes: &[u8]) -> Result<Blob> {
+        let id = uuid::Uuid::now_v7().to_string();
+        let mut chunks = 0;
+        for chunk in bytes.chunks(CHUNK) {
+            self.backend
+                .put(BLOBS, &format!("{id}#{chunks}"), chunk.to_vec())
+                .await?;
+            chunks += 1;
+        }
+        Ok(Blob { id, chunks })
+    }
+
+    /// `None` when a chunk is gone: the value was replaced meanwhile.
+    async fn read_blob(&self, blob: &Blob) -> Result<Option<Vec<u8>>> {
+        let mut bytes = Vec::new();
+        for n in 0..blob.chunks {
+            let Some(item) = self.backend.get(BLOBS, &format!("{}#{n}", blob.id)).await? else {
+                return Ok(None);
+            };
+            bytes.extend_from_slice(&item.value);
+        }
+        Ok(Some(bytes))
+    }
+
+    async fn delete_blob(&self, blob: &Blob) -> Result<()> {
+        for n in 0..blob.chunks {
+            self.backend
+                .delete(BLOBS, &format!("{}#{n}", blob.id))
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// A record is `i` and its JSON, or `b` and the chunks that hold it.
+    async fn pack<T: Serialize>(&self, value: &T) -> Result<(Vec<u8>, Option<Blob>)> {
+        let bytes = encode(value)?;
+        if bytes.len() < CHUNK {
+            let mut record = vec![b'i'];
+            record.extend(bytes);
+            return Ok((record, None));
+        }
+        let blob = self.write_blob(&bytes).await?;
+        let mut record = vec![b'b'];
+        record.extend(encode(&blob)?);
+        Ok((record, Some(blob)))
+    }
+
+    fn blob_of(record: &[u8]) -> Result<Option<Blob>> {
+        match record.split_first() {
+            Some((b'b', rest)) => Ok(Some(decode(rest)?)),
+            _ => Ok(None),
+        }
+    }
+
+    async fn unpack<T: DeserializeOwned>(&self, record: &[u8]) -> Result<Option<T>> {
+        if let Some(blob) = Self::blob_of(record)? {
+            return match self.read_blob(&blob).await? {
+                Some(bytes) => Ok(Some(decode(&bytes)?)),
+                None => Ok(None),
+            };
+        }
+        Ok(Some(decode(record.get(1..).unwrap_or_default())?))
+    }
+
+    /// A record and its version.
+    async fn load<T: DeserializeOwned>(
+        &self,
+        collection: &str,
+        key: &str,
+    ) -> Result<Option<(T, u64, Option<Blob>)>> {
+        for _ in 0..ATTEMPTS {
+            let Some(item) = self.backend.get(collection, key).await? else {
+                return Ok(None);
+            };
+            if let Some(value) = self.unpack(&item.value).await? {
+                return Ok(Some((value, item.version, Self::blob_of(&item.value)?)));
+            }
+        }
+        Err(StoreError::Backend(format!(
+            "the record {collection}/{key} is incomplete"
+        )))
+    }
+
+    async fn read<T: DeserializeOwned + Default>(&self, collection: &str, key: &str) -> Result<T> {
+        Ok(self
+            .load(collection, key)
+            .await?
+            .map(|(value, ..)| value)
+            .unwrap_or_default())
+    }
+
+    async fn find<T: DeserializeOwned>(&self, collection: &str, key: &str) -> Result<Option<T>> {
+        Ok(self.load(collection, key).await?.map(|(value, ..)| value))
+    }
+
+    /// Writes a record that nobody changes concurrently.
+    async fn write<T: Serialize>(&self, collection: &str, key: &str, value: &T) -> Result<()> {
+        let (record, _) = self.pack(value).await?;
+        self.backend.put(collection, key, record).await
+    }
+
+    /// Changes a record by compare-and-set, retrying while others change it too. `change`
+    /// returns whether it changed the record; its error writes nothing.
+    async fn update<T, R>(
+        &self,
+        collection: &str,
+        key: &str,
+        mut change: impl FnMut(&mut T) -> Result<(bool, R)> + Send,
+    ) -> Result<R>
+    where
+        T: Serialize + DeserializeOwned + Default + Send,
+        R: Send,
+    {
+        for attempt in 0..ATTEMPTS {
+            let (mut value, version, old) = match self.load::<T>(collection, key).await? {
+                Some((value, version, blob)) => (value, Some(version), blob),
+                None => (T::default(), None, None),
+            };
+            let (changed, result) = change(&mut value)?;
+            if !changed {
+                return Ok(result);
+            }
+            let (record, new) = self.pack(&value).await?;
+            let written = match version {
+                Some(version) => {
+                    self.backend
+                        .replace(collection, key, version, record)
+                        .await?
+                }
+                None => self.backend.create(collection, key, record).await?,
+            };
+            let unused = if written { old } else { new };
+            if let Some(blob) = unused {
+                self.delete_blob(&blob).await?;
+            }
+            if written {
+                return Ok(result);
+            }
+            // Random, so that the writers that collided do not collide again.
+            let spread = u64::from(rand::random::<u8>()) % (u64::from(attempt.min(20)) + 1);
+            tokio::time::sleep(Duration::from_millis(spread)).await;
+        }
+        Err(StoreError::Backend(
+            "the record is changed too often: try again".into(),
+        ))
+    }
+
+    /// Every record of a collection.
+    async fn all<T: DeserializeOwned>(&self, collection: &str) -> Result<Vec<(String, T)>> {
+        let mut found = Vec::new();
+        for (key, record) in self.backend.list(collection).await? {
+            if let Some(value) = self.unpack(&record).await? {
+                found.push((key, value));
+            }
+        }
+        Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod tests;

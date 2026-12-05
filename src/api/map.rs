@@ -9,12 +9,12 @@ use axum::{
     body::Body,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, Uri},
-    routing::{get, put},
+    routing::{get, post, put},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ApiResult, AppState, read_json};
+use super::{ApiResult, AppState, read_body, read_json};
 use crate::{
     auth,
     error::ApiError,
@@ -22,7 +22,7 @@ use crate::{
     model::ServiceName,
     rights::Right,
     session,
-    store::{Broker, StoreError},
+    store::{Actor, Broker, StoreError},
 };
 
 pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
@@ -30,6 +30,7 @@ pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
         .route("/map", get(read_map::<S>))
         .route("/faults", get(read_faults::<S>))
         .route("/services/{service}/alias", put(put_alias::<S>))
+        .route("/services/{service}/outage", post(outage::<S>))
         .route(
             "/services/{service}/fault",
             put(token_set::<S>).delete(token_clear::<S>),
@@ -66,6 +67,20 @@ fn missing(error: StoreError) -> ApiError {
     }
 }
 
+/// The team of a token that covers the service, with the service it may write for.
+async fn team_writer<S: Broker>(
+    store: &S,
+    headers: &HeaderMap,
+    service: &str,
+) -> ApiResult<(auth::Writer, Actor)> {
+    let writer = auth::authorize(store, headers, service).await?;
+    let team = store
+        .team_of_token(writer.token_id)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    Ok((writer, Actor::Team(team)))
+}
+
 /// Sets or clears a fault with a team token that covers the service.
 pub(crate) async fn change_fault<S: Broker>(
     store: &S,
@@ -73,22 +88,55 @@ pub(crate) async fn change_fault<S: Broker>(
     service: &str,
     faulty: bool,
 ) -> ApiResult<()> {
-    let writer = auth::authorize(store, headers, service).await?;
+    let (writer, actor) = team_writer(store, headers, service).await?;
     if faulty {
-        let team = store
-            .team_of_token(writer.token_id)
-            .await?
-            .ok_or(ApiError::Unauthorized)?;
-        let by = format!("team {team}");
         store
-            .set_fault(&writer.service, &by)
+            .set_fault(&writer.service, &actor)
             .await
             .map_err(missing)?;
     } else {
-        store.clear_fault(&writer.service).await.map_err(missing)?;
+        store
+            .clear_fault(&writer.service, &actor)
+            .await
+            .map_err(missing)?;
     }
     tracing::info!(service = %writer.service, faulty, token_id = writer.token_id, "fault changed");
     Ok(())
+}
+
+/// Largest body of an outage declaration, which carries nothing.
+const OUTAGE_LIMIT: usize = 4 * 1024;
+
+/// A service declares that it is down: it is marked as faulty and its neighbours are named.
+async fn outage<S: Broker>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<Json<Value>> {
+    let store = state.store.as_ref();
+    let (writer, actor) = team_writer(store, &headers, &service).await?;
+    let body = read_body(body, OUTAGE_LIMIT).await?;
+    let text = body.trim_ascii();
+    if !text.is_empty() && text != b"{}" {
+        return Err(ApiError::Invalid("the body must be empty or {}".into()));
+    }
+    // Computed before the mark is written, then both are written.
+    let data = store.map_data().await?;
+    if !data
+        .services
+        .iter()
+        .any(|node| node.name == writer.service.as_str())
+    {
+        return Err(missing(StoreError::Unknown("service")));
+    }
+    let affected = map::affected(writer.service.as_str(), &data);
+    store
+        .declare_outage(&writer.service, &actor, &affected)
+        .await
+        .map_err(missing)?;
+    tracing::info!(service = %writer.service, token_id = writer.token_id, "outage declared");
+    Ok(Json(json!({ "affectedComponents": affected })))
 }
 
 async fn read_map<S: Broker>(State(state): State<AppState<S>>) -> ApiResult<Json<Value>> {
@@ -154,15 +202,19 @@ async fn session_change<S: Broker>(
     session.check_csrf(&headers, &uri)?;
     session.require(Right::MarkFaults)?;
     let service = ServiceName::new(service)?;
+    let actor = Actor::Account(session.username().to_owned());
     if faulty {
-        let by = format!("account {}", session.username());
         state
             .store
-            .set_fault(&service, &by)
+            .set_fault(&service, &actor)
             .await
             .map_err(missing)?;
     } else {
-        state.store.clear_fault(&service).await.map_err(missing)?;
+        state
+            .store
+            .clear_fault(&service, &actor)
+            .await
+            .map_err(missing)?;
     }
     tracing::info!(actor = session.username(), %service, faulty, "fault changed");
     Ok(StatusCode::NO_CONTENT)

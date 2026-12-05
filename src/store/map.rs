@@ -5,9 +5,9 @@
 
 use std::future::Future;
 
-use super::Result;
+use super::{Actor, Result};
 use crate::{
-    map::{Fault, MapData},
+    map::{AffectedComponent, Fault, MapData},
     model::ServiceName,
 };
 
@@ -33,13 +33,26 @@ pub trait MapStore: Send + Sync {
     /// The faulty services, by name.
     fn faults(&self) -> impl Future<Output = Result<Vec<Fault>>> + Send;
 
-    /// Marks a service as faulty; the service must exist.
+    /// Marks a service as faulty and records it; the service must exist.
     fn set_fault(
         &self,
         service: &ServiceName,
-        set_by: &str,
+        actor: &Actor,
     ) -> impl Future<Output = Result<()>> + Send;
 
-    /// Removes the mark; false when there was none. The service must exist.
-    fn clear_fault(&self, service: &ServiceName) -> impl Future<Output = Result<bool>> + Send;
+    /// Marks a service as faulty and records an outage declaration with its effects; the
+    /// service must exist.
+    fn declare_outage(
+        &self,
+        service: &ServiceName,
+        actor: &Actor,
+        affected: &[AffectedComponent],
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Removes the mark and records it; false when there was none. The service must exist.
+    fn clear_fault(
+        &self,
+        service: &ServiceName,
+        actor: &Actor,
+    ) -> impl Future<Output = Result<bool>> + Send;
 }

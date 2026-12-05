@@ -19,12 +19,12 @@ use serde_json::Value;
 use crate::{
     api::AppState,
     error::ApiError,
-    model::ServiceName,
+    model::{ServiceName, Severity},
     rights::Right,
     session,
     store::{
-        ActiveClients, Broker, DatabaseStatus, DatabaseView, Deployment, Run, ServiceInfo, Store,
-        StoreError, VersionInfo,
+        ActiveClients, Broker, DatabaseStatus, DatabaseView, Deployment, EventKind, FailedRun,
+        FaultEvent, HISTORY_DEFAULT, Run, ServiceInfo, Store, StoreError, VersionInfo,
     },
     ui,
 };
@@ -114,11 +114,72 @@ fn call_rows(active: &[ActiveClients], providers: Option<&[&str]>) -> Vec<CallRo
     rows
 }
 
+/// One line of the outage history.
+struct OutageRow {
+    at: String,
+    service: String,
+    event: &'static str,
+    by: String,
+    severity: &'static str,
+    affected: Vec<String>,
+}
+
+impl From<FaultEvent> for OutageRow {
+    fn from(event: FaultEvent) -> Self {
+        let affected = event
+            .affected
+            .iter()
+            .flatten()
+            .map(|component| format!("{} ({})", component.name, component.severity.as_str()));
+        Self {
+            at: event.at.to_rfc3339(),
+            event: match event.kind {
+                EventKind::Set => "marked faulty",
+                EventKind::Clear => "mark cleared",
+                EventKind::Outage => "outage declared",
+            },
+            by: format!("{} {}", event.actor_type, event.actor),
+            severity: event.severity.map_or("-", Severity::as_str),
+            affected: affected.collect(),
+            service: event.service,
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "history.html")]
+struct HistoryPage {
+    database: DatabaseView,
+    outages: Vec<OutageRow>,
+    runs: Vec<FailedRun>,
+}
+
+async fn history_page<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    if let Some(refused) = refusal(&state, &headers).await {
+        return private(refused);
+    }
+    let store = state.store.as_ref();
+    let loaded = async {
+        let outages = store.fault_events(None, None, HISTORY_DEFAULT).await?;
+        let runs = store.failed_runs(None, None, HISTORY_DEFAULT).await?;
+        Ok::<_, StoreError>(HistoryPage {
+            database: signed_in(store),
+            outages: outages.into_iter().map(OutageRow::from).collect(),
+            runs,
+        })
+    };
+    private(match loaded.await {
+        Ok(found) => page(StatusCode::OK, &found),
+        Err(error) => failure(store, &error),
+    })
+}
+
 /// Routes of the web pages.
 pub fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
         .route("/", get(index::<S>))
         .route("/services/{service}", get(service_page::<S>))
+        .route("/history", get(history_page::<S>))
         .merge(ui::routes())
         .layer(middleware::map_response(security_headers))
 }
@@ -287,6 +348,7 @@ mod tests {
         let page = IndexPage {
             database: DatabaseView::of(
                 DatabaseStatus::Connected(DatabaseInfo {
+                    engine: crate::model::Engine::Postgres,
                     host: "<script>".into(),
                     port: 5432,
                     name: None,

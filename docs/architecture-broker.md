@@ -9,7 +9,7 @@ The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the H
 | `config` | settings from environment variables and command-line flags: database URL, listen address, TLS certificate and key paths (0.1.0), body limit, pool size, request timeout |
 | `transport` | listener mode: HTTPS with a certificate and key, or plain HTTP on a loopback address only; certificate loading; TLS accept loop; HSTS (0.1.0; the launcher's local certificate 0.2.0, [transport](architecture-transport.md)) |
 | `model` | validated types: `ServiceName`, `Version`, `Environment`, `TeamName`, `ProviderName`, `Username`, `Role` (0.1.0); invalid input never reaches the store |
-| `store` | `Store`, `AdminStore` and `AccountStore` traits (async) with a PostgreSQL implementation (`sqlx`, parameterised queries, embedded migrations) |
+| `store` | `Store`, `AdminStore` and `AccountStore` traits (async) with a PostgreSQL implementation (`sqlx`, parameterised queries, embedded migrations); 0.3.0 adds MySQL, SQLite, the key-value engines and the memory store ([database engines](architecture-storage.md)) |
 | `auth` | write tokens: reads the bearer token, hashes it, finds the token and its team, checks the revocation time and the team's grants |
 | `account` | password policy and hashing (0.1.0) |
 | `session` | sign-in cookie, sessions, CSRF checks (0.1.0) |
@@ -43,6 +43,7 @@ Detail: [accounts and sign-in](architecture-accounts.md), [configuration page an
 - `deployments(service, environment, version, deployed_at, token_id)`: primary key (service, environment); a new deployment replaces the row (REQ-003); `token_id` is the token that deployed (ADR-039). The version must already exist for the service.
 - `verification_runs(id, service, version, environment, outcome, created_at, token_id)` and `verification_findings(id, run_id, check, status, consumer, provider, call, counterpart_version, message)`: `status` in `fail`, `warn`, `pass`; findings in mode `ignore` are not sent (REQ-026).
 - 0.1.0, `users`, `sessions` (migration `0002_accounts.sql`): see [accounts](architecture-accounts.md).
+- 0.3.0 (planned): migration `0004` per SQL engine adds `service_calls.severity` and `details` and the table `fault_events`; key-value engines keep the same records as collections ([database engines](architecture-storage.md), [history](architecture-history.md)).
 
 Indexes: the primary keys above, `api_tokens(token_hash)` unique, `api_tokens_active` (one active token per team), `deployments(service)`, `verification_runs(service, created_at)`, `sessions(user_id)`.
 

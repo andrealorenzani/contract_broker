@@ -9,6 +9,7 @@ mod api;
 mod config_page;
 mod delivery;
 mod map;
+mod outage;
 mod setup;
 mod store;
 mod support;

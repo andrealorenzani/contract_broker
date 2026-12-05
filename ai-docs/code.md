@@ -11,22 +11,15 @@
 - docs/code-broker.md § Administration — L68-87 (20 lines)
 - docs/code-broker.md § REST API — L88-100 (13 lines)
 - docs/code-broker.md § Main patterns — L101-109 (9 lines)
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-10 (6 lines)
-- docs/code.md § Layout — L11-22 (12 lines)
-- docs/code.md § Requirements to build and test — L23-29 (7 lines)
-- docs/code.md § Commands — L30-44 (15 lines)
-- docs/code.md § Maven downloads in CI — L45-52 (8 lines)
-- docs/code.md § Conventions — L53-60 (8 lines)
-- docs/code.md § Testing approach — L61-66 (6 lines)
 - docs/code-plugin.md § Code: Maven plugin — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-14 (10 lines)
 - docs/code-plugin.md § Using the plugin — L15-62 (48 lines)
-- docs/code-plugin.md § Aliases — L63-66 (4 lines)
-- docs/code-plugin.md § What verify checks — L67-76 (10 lines)
-- docs/code-plugin.md § How the analysis works — L77-85 (9 lines)
-- docs/code-plugin.md § Limits of the analysis — L86-92 (7 lines)
-- docs/code-plugin.md § Comparison rules — L93-95 (3 lines)
+- docs/code-plugin.md § Severity — L63-66 (4 lines)
+- docs/code-plugin.md § Aliases — L67-70 (4 lines)
+- docs/code-plugin.md § What verify checks — L71-80 (10 lines)
+- docs/code-plugin.md § How the analysis works — L81-89 (9 lines)
+- docs/code-plugin.md § Limits of the analysis — L90-96 (7 lines)
+- docs/code-plugin.md § Comparison rules — L97-99 (3 lines)
 - docs/code-start.md § Code: start, settings, map and MCP — L1-4 (4 lines)
 - docs/code-start.md § Starting the broker — L5-10 (6 lines)
 - docs/code-start.md § Settings — L11-17 (7 lines)
@@ -34,6 +27,20 @@
 - docs/code-start.md § Aliases, map and faults — L24-30 (7 lines)
 - docs/code-start.md § MCP — L31-34 (4 lines)
 - docs/code-start.md § Example and publishing — L35-38 (4 lines)
+- docs/code-storage.md § Code: database engines, outages and history — L1-4 (4 lines)
+- docs/code-storage.md § Engines — L5-19 (15 lines)
+- docs/code-storage.md § Key-value rules — L20-25 (6 lines)
+- docs/code-storage.md § Settings and addresses — L26-53 (28 lines)
+- docs/code-storage.md § Outages and history — L54-60 (7 lines)
+- docs/code-storage.md § Tests — L61-63 (3 lines)
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-11 (7 lines)
+- docs/code.md § Layout — L12-24 (13 lines)
+- docs/code.md § Requirements to build and test — L25-31 (7 lines)
+- docs/code.md § Commands — L32-46 (15 lines)
+- docs/code.md § Maven downloads in CI — L47-54 (8 lines)
+- docs/code.md § Conventions — L55-62 (8 lines)
+- docs/code.md § Testing approach — L63-68 (6 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
@@ -143,3 +150,24 @@ Database visibility (REQ-048): never hand `DatabaseStatus` to a template or JSON
 Tests: broker/{setup,map}.rs, settings/tests.rs, delivery.rs (060, 061), ServiceNameAnalysisTest.
 REQ -> tests: 046 setup.rs, local_cert; 047,048 setup.rs, ui.rs (048: anonymous vs signed-in); 049 setup.rs; 050 setup.rs, config.rs; 051,052 settings, setup.rs; 053 map.rs, ServiceNameAnalysisTest, PublishMojoTest; 054 map.rs, VerifyMojoTest; 055-058 map.rs, broker/map.rs; 059 broker/map.rs; 060,061 delivery.rs.
 Debt: set-up page no longer shows why the saved database failed (log only); map p95 unmeasured; launch URL visible in the process list; plain-mode Host check may refuse a reverse proxy keeping the public Host.
+
+## 0.3.0 (REQ-062..070: engines, outages, history)
+
+Modules: model (Engine, DatabaseName, Severity) | settings/database (DatabaseSettings, DatabaseConfig{Url, Fields(Box)}) | store/{engine (AnyStore), provision, history, mysql, sqlite, sql_common.rs (included by both), kv/{mod,store,memory,redis,dynamodb,cassandra}} | map (affected) | api/history | templates/history.html. Migrations per dialect in migrations/{postgres,mysql,sqlite}. ContractProvider.severity -> analysis `clients/Provider` -> `Call.severity` (omitted when null).
+
+Rules and gotchas:
+- SQL engines: never use the pool while a transaction is held (SQLite has one connection).
+- MySQL/SQLite: times are BIGINT microseconds; the bootstrap/namespace lock is a row of `locks`; session expiry uses the broker clock.
+- KV: `meta/{teams,accounts,names,run_seq}` aggregates changed by CAS; chunks from 300 000 bytes.
+- Cassandra behind NAT/containers must advertise an address the client can reach (tests set CASSANDRA_BROADCAST_RPC_ADDRESS).
+- The CLI test helper must copy `ServeArgs` into `Context.flags` (run_with does not read them from the command).
+- Two rustls providers are compiled (ring, aws-lc-rs): always pass the provider or install it.
+
+TLS for addresses (ADR-090): `DatabaseConfig::{Url, UnencryptedUrl}`; opt-out `--database-allow-unencrypted` / `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED`. All rules in store/provision.rs (`postgres_url`, `mysql_url`, `check_redis_url`, DynamoDB interceptor `EncryptedOnly`). Gotchas: PostgreSQL connects to `hostaddr` (URL or PGHOSTADDR; no getter, read from the URL with `url`); do not use `to_url_lossy` (can panic). `PgStore::connect(url)` is test-only and applies no TLS rule: production goes through `provision::open`.
+
+Tests: tests/store_conformance/{main,behaviour,engines,containers} (all engines, containers via GenericImage, removed on drop; a timeout kill of cargo leaves them behind); broker/outage.rs (outage, history API and page, CLI, set-up).
+REQ -> tests: 062 store_conformance, settings/tests, model, kv/tests, provision.rs; 063 store_conformance, broker/outage; 064 conformance, broker/outage, ui.rs; 065,066 map.rs, broker/outage; 067 map.rs, model.rs, SeverityAnalysisTest; 068 definitions.rs, broker/outage, ClientDefinitionJsonTest, SeverityAnalysisTest, PublishMojoTest; 069,070 store_conformance, broker/outage; 071 provision.rs, settings/tests, ui.rs (set-up checkbox).
+
+Debt: no start-up sweep of orphan KV chunks; KV lists are read whole, SQL KV-style list reads unpaged; the settings page always lists memory (the server refuses it on non-loopback); set-up "test" prepares the Cassandra keyspace and DynamoDB table; DynamoDB with real AWS and TLS to MySQL/Redis/Cassandra untested.
+
+Suite at 0.3.0: green, Rust 128 tests (60 unit, 61 integration, 7 conformance), line coverage 96.6; Java 92.9; features 71/71. Docker image builds (checked locally, then removed).

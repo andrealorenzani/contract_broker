@@ -4,13 +4,14 @@
 //! PostgreSQL implementation. Every query is parameterised.
 
 mod accounts;
+mod history;
 mod map;
 
 use std::{collections::HashMap, str::FromStr, time::Duration};
 
 use serde_json::Value;
 use sqlx::{
-    PgPool, Postgres, Row, Transaction,
+    ConnectOptions, Connection, PgPool, Postgres, Row, Transaction,
     postgres::{PgConnectOptions, PgPoolOptions, PgRow},
 };
 
@@ -19,9 +20,9 @@ use super::{
     Deployment, DocumentKind, Finding, NewRun, Publication, Result, Run, ServiceInfo, Status,
     Store, StoreError, TeamOverview, TokenInfo, VersionInfo,
 };
-use crate::model::{Environment, ProviderName, ServiceName, TeamName, Version};
+use crate::model::{DatabaseName, Environment, ProviderName, ServiceName, TeamName, Version};
 
-static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations/postgres");
 
 /// The latest version with a client definition, and every deployed one, optionally filtered.
 const ACTIVE_CLIENTS: &str = "
@@ -39,6 +40,43 @@ SELECT v.service, v.version, v.clients,
         OR EXISTS (SELECT 1 FROM jsonb_array_elements(v.clients -> 'calls') c
                     WHERE c.value ->> 'provider' = ANY($2)))
  ORDER BY v.service, v.created_at DESC, v.seq DESC";
+
+/// Said when the database is missing and the account may not create it.
+pub(crate) const NO_CREATE_RIGHT: &str =
+    "the account may not create the database: it needs the CREATEDB right";
+
+fn code(error: &sqlx::Error) -> Option<String> {
+    error
+        .as_database_error()
+        .and_then(|error| error.code())
+        .map(|code| code.into_owned())
+}
+
+pub(crate) fn is_missing_database(error: &sqlx::Error) -> bool {
+    code(error).as_deref() == Some("3D000")
+}
+
+/// Creates the database of the options through the maintenance database `postgres`.
+async fn create_database(options: &PgConnectOptions) -> Result<()> {
+    let name = options.get_database().unwrap_or(options.get_username());
+    let name = DatabaseName::new(name).map_err(|error| StoreError::Backend(error.to_string()))?;
+    let mut server = options.clone().database("postgres").connect().await?;
+    // `DatabaseName` allows only characters that need no escaping inside the quotes.
+    let create = format!("CREATE DATABASE \"{}\"", name.as_str());
+    let created = sqlx::query(sqlx::AssertSqlSafe(create))
+        .execute(&mut server)
+        .await;
+    server.close().await?;
+    match created {
+        Ok(_) => Ok(()),
+        // Another instance created it meanwhile.
+        Err(error) if matches!(code(&error).as_deref(), Some("42P04" | "23505")) => Ok(()),
+        Err(error) if code(&error).as_deref() == Some("42501") => {
+            Err(StoreError::Backend(NO_CREATE_RIGHT.into()))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
 
 /// Connection settings of the pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,20 +116,31 @@ impl PgStore {
         Self::connect_with(options, settings).await
     }
 
-    /// Connects with these options and applies the embedded migrations.
+    /// Connects with these options, creating the database if it is missing, and applies the
+    /// embedded migrations.
     pub async fn connect_with(options: PgConnectOptions, settings: PoolSettings) -> Result<Self> {
         let info = DatabaseInfo::of(&options);
-        let options = options.options([(
+        let timed = options.clone().options([(
             "statement_timeout",
             settings.statement_timeout.as_millis().to_string(),
         )]);
-        let pool = PgPoolOptions::new()
-            .max_connections(settings.max_connections)
-            .acquire_timeout(settings.acquire_timeout)
-            .connect_with(options)
-            .await?;
+        let connect = || {
+            PgPoolOptions::new()
+                .max_connections(settings.max_connections)
+                .acquire_timeout(settings.acquire_timeout)
+                .connect_with(timed.clone())
+        };
+        let pool = match connect().await {
+            Err(error) if is_missing_database(&error) => {
+                create_database(&options).await?;
+                connect().await?
+            }
+            connected => connected?,
+        };
         MIGRATOR.run(&pool).await?;
-        Ok(Self { pool, info })
+        let store = Self { pool, info };
+        store.rebuild_calls().await?;
+        Ok(store)
     }
 
     /// The connection pool.
@@ -182,19 +231,9 @@ async fn revoke_active(tx: &mut Transaction<'_, Postgres>, team_id: i64) -> Resu
     Ok(done.rows_affected() > 0)
 }
 
-fn check_from_db(value: &str) -> Check {
-    match value {
-        "unannotated_call" => Check::UnannotatedCall,
-        "unresolved_call" => Check::UnresolvedCall,
-        "undeclared_provider" => Check::UndeclaredProvider,
-        "unreachable_broker" => Check::UnreachableBroker,
-        _ => Check::BrokenContract,
-    }
-}
-
 fn finding_from_row(row: &PgRow) -> Result<Finding> {
     Ok(Finding {
-        check: check_from_db(row.try_get("check_name")?),
+        check: Check::from_db(row.try_get("check_name")?),
         status: Status::from_db(row.try_get("status")?),
         consumer: row.try_get("consumer")?,
         provider: row.try_get("provider")?,
@@ -278,7 +317,7 @@ impl Store for PgStore {
         }
         write.execute(&mut *tx).await?;
         if *publication == Publication::Clients {
-            map::record_calls(&mut tx, service.as_str(), version.as_str()).await?;
+            map::record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
         }
         sqlx::query(
             "INSERT INTO publications (service, version, kind, provider, token_id)

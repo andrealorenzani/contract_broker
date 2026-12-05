@@ -258,7 +258,7 @@ async fn calls_published_before_the_map_are_filled_in_by_the_migration() {
     admin.close().await.unwrap();
     let folder = TempDir::new("migrations");
     for file in ["0001_init.sql", "0002_accounts.sql"] {
-        let source = format!("{}/migrations/{file}", env!("CARGO_MANIFEST_DIR"));
+        let source = format!("{}/migrations/postgres/{file}", env!("CARGO_MANIFEST_DIR"));
         std::fs::copy(source, folder.path().join(file)).unwrap();
     }
     let mut old = PgConnection::connect(&url).await.unwrap();

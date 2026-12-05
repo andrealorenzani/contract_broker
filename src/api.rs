@@ -6,6 +6,7 @@
 
 mod account;
 mod admin;
+mod history;
 mod map;
 mod setup;
 
@@ -120,6 +121,7 @@ pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Route
             get(resolve_endpoints::<S>),
         )
         .merge(map::routes::<S>())
+        .merge(history::routes::<S>())
         .merge(setup::routes::<S>())
         .merge(
             account::routes::<S>()

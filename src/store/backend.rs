@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! The store of a running broker: a PostgreSQL store that may be absent, and that can be
+//! The store of a running broker: the store of an engine, which may be absent, and which can be
 //! replaced while the broker runs. Without a database every call is [`StoreError::NoDatabase`].
 
 use std::{
@@ -12,19 +12,19 @@ use std::{
 use serde_json::Value;
 
 use super::{
-    Access, AccountStore, ActiveClients, AdminStore, Consumer, Credentials, DatabaseStatus,
-    Deployment, DocumentKind, MapStore, NewRun, NewSession, Publication, Result, Run, ServiceInfo,
-    SessionRecord, Store, StoreError, TeamOverview, TokenInfo, User, VersionInfo,
-    postgres::PgStore,
+    Access, AccountStore, ActiveClients, Actor, AdminStore, AnyStore, Consumer, Credentials,
+    DatabaseStatus, Deployment, DocumentKind, FailedRun, FaultEvent, HistoryStore, MapStore,
+    NewRun, NewSession, Publication, Result, Run, ServiceInfo, SessionRecord, Store, StoreError,
+    TeamOverview, TokenInfo, User, VersionInfo,
 };
 use crate::{
-    map::{Fault, MapData},
+    map::{AffectedComponent, Fault, MapData},
     model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
 };
 
 #[derive(Debug)]
 enum State {
-    Connected(Arc<PgStore>),
+    Connected(Arc<AnyStore>),
     Disconnected(String),
 }
 
@@ -47,18 +47,18 @@ impl Backend {
     }
 
     /// A broker over this store.
-    pub fn connected(store: PgStore) -> Self {
-        Self::with(State::Connected(Arc::new(store)))
+    pub fn connected(store: impl Into<AnyStore>) -> Self {
+        Self::with(State::Connected(Arc::new(store.into())))
     }
 
     /// Replaces the store. Requests already running keep the old one until they end.
-    pub fn install(&self, store: PgStore) {
+    pub fn install(&self, store: impl Into<AnyStore>) {
         // The lock is never held across code that can panic, so poisoning changes nothing.
         *self.state.write().unwrap_or_else(PoisonError::into_inner) =
-            State::Connected(Arc::new(store));
+            State::Connected(Arc::new(store.into()));
     }
 
-    fn store(&self) -> Result<Arc<PgStore>> {
+    fn store(&self) -> Result<Arc<AnyStore>> {
         match &*self.state.read().unwrap_or_else(PoisonError::into_inner) {
             State::Connected(store) => Ok(Arc::clone(store)),
             State::Disconnected(_) => Err(StoreError::NoDatabase),
@@ -159,12 +159,30 @@ impl AccountStore for Backend {
 }
 
 impl MapStore for Backend {
+    async fn declare_outage(
+        &self,
+        service: &ServiceName,
+        actor: &Actor,
+        affected: &[AffectedComponent],
+    ) -> Result<()> {
+        self.store()?.declare_outage(service, actor, affected).await
+    }
+
     forward!(MapStore {
         fn set_alias(service: &ServiceName, alias: Option<&ServiceName>) -> ();
         fn resolve_name(name: &ServiceName) -> Option<ServiceName>;
         fn map_data() -> MapData;
         fn faults() -> Vec<Fault>;
-        fn set_fault(service: &ServiceName, set_by: &str) -> ();
-        fn clear_fault(service: &ServiceName) -> bool;
+        fn set_fault(service: &ServiceName, actor: &Actor) -> ();
+        fn clear_fault(service: &ServiceName, actor: &Actor) -> bool;
+    });
+}
+
+impl HistoryStore for Backend {
+    forward!(HistoryStore {
+        fn fault_events(service: Option<&ServiceName>, before: Option<&str>, limit: i64)
+            -> Vec<FaultEvent>;
+        fn failed_runs(service: Option<&ServiceName>, before: Option<i64>, limit: i64)
+            -> Vec<FailedRun>;
     });
 }

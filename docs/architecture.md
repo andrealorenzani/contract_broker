@@ -2,7 +2,7 @@
 
 The contract broker has two parts that talk only through the broker's REST API:
 
-1. **Broker** (Rust, repository root): a web service backed by PostgreSQL. It stores endpoint definitions (OpenAPI), client definitions (outgoing calls), external Swagger files, deployments per environment and verification results. It answers reads without a token and checks a team token on every write. From 0.1.0 it also has user accounts with four roles, a configuration page, HTTPS served by itself (plain HTTP only on a loopback address without a certificate) and a container image.
+1. **Broker** (Rust, repository root): a web service backed by a database (PostgreSQL in 0.1.0 and 0.2.0; six engines and a memory store from 0.3.0). It stores endpoint definitions (OpenAPI), client definitions (outgoing calls), external Swagger files, deployments per environment and verification results. It answers reads without a token and checks a team token on every write. From 0.1.0 it also has user accounts with four roles, a configuration page, HTTPS served by itself (plain HTTP only on a loopback address without a certificate) and a container image.
 2. **Maven plugin** (Java 17 bytecode, `java/`): added to a Spring Boot 3.x project. After the build it reads the compiled classes and publishes the project's endpoints and calls. At test time it compares the project with the definitions of its counterparts and fails the build on a broken contract.
 
 Nothing runs the application: both sides work on definitions and bytecode (static analysis).
@@ -24,7 +24,8 @@ flowchart LR
   Operator[Operator, shell] -- "admin and config commands" --> DB
   Desktop[Double click: launcher, loopback HTTPS with a local certificate] --> B
   Assistant[MCP client] -- "/mcp (team token in header)" --> B
-  B[Broker: HTTPS or loopback HTTP, axum API, pages, sessions, MCP] --> DB[(PostgreSQL, optional from 0.2.0)]
+  Down[Service that goes down] -- "POST outage (team token)" --> B
+  B[Broker: HTTPS or loopback HTTP, axum API, pages, sessions, MCP] --> DB[(PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis or memory; optional from 0.2.0)]
 ```
 
 ## Sub-documents
@@ -38,6 +39,9 @@ flowchart LR
 - [Start, database set-up and settings](architecture-start.md) (0.2.0): double click starts the interface in the browser, the database set-up, the settings file, the no-database state.
 - [Aliases, interaction map and faulty services](architecture-map.md) (0.2.0): `@ContractServiceName`, the map, faults, notifications, the MCP endpoint.
 - [Example and Maven Central](architecture-distribution.md) (0.2.0): the example folder, the Central Portal publication and the owner's set-up.
+- [Database engines](architecture-storage.md) (0.3.0): six database engines and the memory store, creation of a missing database, TLS and secrets, the key-value layout, the memory rule and the decided questions (AWS credentials, memory on a shared server).
+- [Outages and severity](architecture-outage.md) (0.3.0, planned): the outage endpoint, the affected-components answer, the severity of calls, the client field.
+- [Audit history](architecture-history.md) (0.3.0, planned): declared outages and broken contracts, paging, limits.
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
 
@@ -57,5 +61,6 @@ flowchart LR
 - 0.2.0: one executable; without a command it is a launcher that serves the interface on loopback over HTTPS (local certificate) and opens the browser; the database may be absent (the broker then answers 503 on API and MCP); the start-up settings live in a TOML settings file that environment variables override (ADR-064 to ADR-073, ADR-082 to ADR-085); anonymous visitors see only whether a database is connected (ADR-085).
 - 0.2.0: a service alias from `@ContractServiceName` lets `@ContractProvider` name it; the map and the faulty-service notifications are computed from the published client definitions; MCP is stateless over `rmcp` (ADR-074 to ADR-079).
 - 0.2.0: Maven artefacts go to Maven Central through the Sonatype Central Portal, only from a release tag (ADR-080, ADR-081).
+- 0.3.0: six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and the memory store behind the same store traits; a missing database is created; SQL engines keep their constraints, key-value engines use reservations and one pointer write per visible change (ADR-086 to ADR-094). Client calls carry a severity; the outage endpoint answers the affected components; the history keeps declarations and broken contracts (ADR-095 to ADR-097).
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

@@ -2,6 +2,9 @@
 // Copyright (C) 2026 Andrea Lorenzani
 
 use super::*;
+use crate::model::Engine;
+use crate::{config::Cli, settings::DATABASE_ALLOW_UNENCRYPTED_ENV};
+use clap::Parser as _;
 
 /// A folder of its own, removed at the end.
 struct Folder(PathBuf);
@@ -15,6 +18,7 @@ impl Folder {
 
     fn context(&self) -> Context {
         Context {
+            database_allow_unencrypted: false,
             path: Some(self.0.join("settings.toml")),
             ..Context::default()
         }
@@ -30,10 +34,11 @@ impl Drop for Folder {
 fn database() -> DatabaseSettings {
     DatabaseSettings {
         host: "db.internal".into(),
-        port: 5433,
+        port: Some(5433),
         name: "contracts".into(),
         user: "broker".into(),
         password: "s3cr@t/?#".into(),
+        ..DatabaseSettings::default()
     }
 }
 
@@ -90,6 +95,51 @@ fn flag_wins_over_environment_over_file_over_default() {
     context.env = env(&[("CONTRACTBROKER_REQUEST_TIMEOUT", "soon")]);
     let error = resolve(&context, &file).unwrap_err().to_string();
     assert!(error.contains("CONTRACTBROKER_REQUEST_TIMEOUT") && !error.contains("soon"));
+}
+
+// covers: REQ-062, REQ-071
+#[test]
+fn the_unencrypted_opt_out_of_an_address_is_explicit() {
+    let url = "postgres://u:p@db.example/b";
+    let mut context = Folder::new("opt-out").context();
+    let database = |context: &Context| {
+        resolve(context, &Settings::default()).map(|effective| effective.database.unwrap().value)
+    };
+    for off in [None, Some("false"), Some("")] {
+        let mut variables = vec![(DATABASE_URL_ENV, url)];
+        variables.extend(off.map(|value| (DATABASE_ALLOW_UNENCRYPTED_ENV, value)));
+        context.env = env(&variables);
+        assert!(matches!(
+            database(&context).unwrap(),
+            DatabaseConfig::Url(_)
+        ));
+    }
+    context.env = env(&[
+        (DATABASE_URL_ENV, url),
+        (DATABASE_ALLOW_UNENCRYPTED_ENV, "true"),
+    ]);
+    assert!(matches!(
+        database(&context).unwrap(),
+        DatabaseConfig::UnencryptedUrl(_)
+    ));
+    context.env = env(&[(DATABASE_ALLOW_UNENCRYPTED_ENV, "yes")]);
+    let error = database(&context).unwrap_err().to_string();
+    assert!(error.contains(DATABASE_ALLOW_UNENCRYPTED_ENV), "{error}");
+
+    // The flag of the command line reaches the settings.
+    let cli = Cli::try_parse_from([
+        "contract_broker",
+        "serve",
+        "--database-url",
+        url,
+        "--database-allow-unencrypted",
+    ])
+    .unwrap();
+    let context = crate::app::context(&cli, env(&[]));
+    assert!(matches!(
+        database(&context).unwrap(),
+        DatabaseConfig::UnencryptedUrl(_)
+    ));
 }
 
 // covers: REQ-052
@@ -197,7 +247,7 @@ fn database_fields_are_validated_and_keep_every_character() {
             ..database()
         },
         DatabaseSettings {
-            port: 0,
+            port: Some(0),
             ..database()
         },
         DatabaseSettings {
@@ -207,11 +257,144 @@ fn database_fields_are_validated_and_keep_every_character() {
     ] {
         assert!(broken.validate().is_err(), "{broken:?}");
     }
-    let info = DatabaseConfig::Fields(database()).info().unwrap();
+    let info = DatabaseConfig::Fields(Box::new(database())).info().unwrap();
     assert_eq!((info.host.as_str(), info.port), ("db.internal", 5433));
     assert_eq!(info.name.as_deref(), Some("contracts"));
     let flag = Path::new("/x/y.toml");
     assert_eq!(settings_path(Some(flag), &Env::new()).unwrap(), flag);
     let set = env(&[(SETTINGS_ENV, "/e.toml")]);
     assert_eq!(settings_path(None, &set).unwrap(), Path::new("/e.toml"));
+}
+
+// covers: REQ-047, REQ-051, REQ-062
+#[test]
+fn the_file_keeps_one_table_per_engine_and_reads_the_old_form() {
+    let folder = Folder::new("engines");
+    let path = folder.0.join("settings.toml");
+    // The form of 0.2.0.
+    std::fs::write(
+        &path,
+        "[database]\nhost = \"db\"\nport = 5433\nname = \"contracts\"\nuser = \"u\"\npassword = \"p\"\n",
+    )
+    .unwrap();
+    let old = load(&path).unwrap().database.unwrap();
+    assert_eq!((old.engine, old.port()), (Engine::Postgres, 5433));
+    save_atomic(&path, &load(&path).unwrap()).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("engine = \"postgres\""), "{text}");
+    assert!(text.contains("[database.postgres]"), "{text}");
+    assert_eq!(load(&path).unwrap().database.unwrap(), old);
+
+    for engine in Engine::ALL {
+        let settings = Settings {
+            database: Some(DatabaseSettings {
+                engine,
+                name: "contracts".into(),
+                file: "/data/b.db".into(),
+                region: "eu-west-1".into(),
+                contact_points: "localhost:9042".into(),
+                allow_unencrypted: true,
+                ..DatabaseSettings::default()
+            }),
+            ..Settings::default()
+        };
+        save_atomic(&path, &settings).unwrap();
+        assert_eq!(load(&path).unwrap(), settings, "{engine}");
+    }
+    let memory = Settings {
+        database: Some(DatabaseSettings {
+            engine: Engine::Memory,
+            ..DatabaseSettings::default()
+        }),
+        ..Settings::default()
+    };
+    save_atomic(&path, &memory).unwrap();
+    assert_eq!(load(&path).unwrap(), memory);
+    for broken in [
+        "[database]\nengine = \"oracle\"\n",
+        "[database]\nengine = \"redis\"\n[database.mysql]\nhost = \"h\"\n",
+        "[database]\nengine = \"dynamodb\"\n[database.dynamodb]\nsecret_access_key = \"k\"\n",
+    ] {
+        std::fs::write(&path, broken).unwrap();
+        assert!(load(&path).is_err(), "{broken}");
+    }
+}
+
+// covers: REQ-062, REQ-063, REQ-064, REQ-071
+#[test]
+fn each_engine_asks_for_its_own_fields_and_refuses_a_plain_remote_connection() {
+    let of = |json: serde_json::Value| serde_json::from_value::<DatabaseSettings>(json).unwrap();
+    for good in [
+        serde_json::json!({"host": "db", "name": "b", "user": "u"}),
+        serde_json::json!({"engine": "mysql", "host": "db", "name": "b", "user": "u"}),
+        serde_json::json!({"engine": "sqlite", "file": "/data/broker.db"}),
+        serde_json::json!({"engine": "redis", "host": "db", "name": "b"}),
+        serde_json::json!({"engine": "cassandra", "contact_points": "a:9042, b:9042",
+                           "name": "b", "user": "u", "replication_factor": 3,
+                           "data_center": "dc-1"}),
+        serde_json::json!({"engine": "dynamodb", "region": "eu-west-1", "name": "b",
+                           "endpoint": "http://127.0.0.1:8000"}),
+        serde_json::json!({"engine": "memory"}),
+    ] {
+        let settings = of(good.clone());
+        settings
+            .validate()
+            .unwrap_or_else(|e| panic!("{good}: {e}"));
+        assert_eq!(settings.info().engine, settings.engine);
+    }
+    for bad in [
+        serde_json::json!({"host": "db", "name": "not a name", "user": "u"}),
+        serde_json::json!({"engine": "mysql", "host": "db", "name": "b"}),
+        serde_json::json!({"engine": "sqlite"}),
+        serde_json::json!({"engine": "redis", "name": "b"}),
+        serde_json::json!({"engine": "cassandra", "contact_points": "a", "name": "b"}),
+        serde_json::json!({"engine": "cassandra", "name": "b"}),
+        serde_json::json!({"engine": "cassandra", "contact_points": "a:1", "name": "b",
+                           "data_center": "x'}"}),
+        serde_json::json!({"engine": "cassandra", "contact_points": "a:1", "name": "b",
+                           "replication_factor": 0}),
+        serde_json::json!({"engine": "dynamodb", "name": "b"}),
+        serde_json::json!({"engine": "dynamodb", "region": "eu-west-1", "name": "b",
+                           "endpoint": "http://db.example:8000"}),
+    ] {
+        assert!(of(bad.clone()).validate().is_err(), "{bad}");
+    }
+    // The broker takes no cloud secret.
+    for field in ["access_key_id", "secret_access_key"] {
+        let sent = serde_json::json!({"engine": "dynamodb", field: "x"});
+        assert!(serde_json::from_value::<DatabaseSettings>(sent).is_err());
+    }
+    for (host, tls) in [
+        ("db.internal", true),
+        ("127.0.0.1", false),
+        ("::1", false),
+        ("localhost", false),
+        ("10.0.0.1", true),
+    ] {
+        let mut settings = of(serde_json::json!({"host": host}));
+        assert_eq!(settings.requires_tls(), tls, "{host}");
+        settings.allow_unencrypted = true;
+        assert!(!settings.requires_tls());
+    }
+    for (url, engine, host, port) in [
+        ("mysql://u:p@my:3307/b", Engine::Mysql, "my", 3307),
+        ("sqlite:///data/b.db", Engine::Sqlite, "", 0),
+        ("redis://u:p@cache/0", Engine::Redis, "cache", 6379),
+        ("rediss://cache:6380", Engine::Redis, "cache", 6380),
+    ] {
+        let config = DatabaseConfig::Url(DatabaseUrl(url.into()));
+        let info = config.info().unwrap();
+        assert_eq!(
+            (info.engine, info.host.as_str(), info.port),
+            (engine, host, port)
+        );
+        assert!(!format!("{info:?}{config:?}").contains(":p@"));
+    }
+    for url in ["cassandra://x", "nonsense", "sqlite::memory:", "redis://:x"] {
+        assert_eq!(
+            DatabaseConfig::Url(DatabaseUrl(url.into())).info(),
+            None,
+            "{url}"
+        );
+    }
 }

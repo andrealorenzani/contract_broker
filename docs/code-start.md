@@ -12,8 +12,8 @@ Design: [architecture](architecture.md). Broker modules: [code-broker.md](code-b
 
 - `src/settings.rs`: precedence is flag, environment variable, settings file, default. The file is chosen by `--settings-file`, `CONTRACTBROKER_SETTINGS` or the per-user configuration folder.
 - The file is written atomically, readable by its owner only (Unix). It holds the database password in clear; no answer, page or log shows it.
-- `src/control.rs` changes the database (test, connect, migrate, save, replace the store) and saves start-up settings.
-- Command line: `config show`, `config database set|test` (password read from standard input), `admin fault list|set|clear`.
+- `src/control.rs` changes the database (test, create if missing, migrate, save, replace the store) and saves start-up settings.
+- Command line: `config show`, `config database set|test` (`--engine`; password read from standard input), `admin fault list|set|clear`.
 
 ## Running without a database
 
@@ -23,7 +23,7 @@ What a caller sees of the database is a `DatabaseView` (`src/store/mod.rs`), use
 
 ## Aliases, map and faults
 
-- Migration `0003_map.sql` adds the alias, the calls of each version and the faults.
+- Migration `0003_map.sql` (PostgreSQL) adds the alias, the calls of each version and the faults.
 - `src/map.rs` builds the map and the notifications without I/O: red for a direct caller of a faulty service, yellow for a service it calls.
 - Routes: `GET /map`, `GET /faults`, `PUT /services/{s}/alias` (team token), `PUT|DELETE /services/{s}/fault` (team token), `PUT|DELETE /admin/services/{s}/fault` (writer or administrator).
 - Page `/map`, drawn by `static/app.js` as SVG.

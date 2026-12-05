@@ -3,6 +3,7 @@
 
 package name.andrealorenzani.contractbroker.core.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.List;
  * @param providerSource "annotation", "pom" or "external", or null without a name
  * @param path the path template, such as {@code /orders/{id}}
  * @param pathParams the parameters of the template, in the order they appear in the path
+ * @param severity "WARNING", "HIGH" or "CRITICAL", or null when not said (the broker reads HIGH)
  */
 public record Call(
     String id,
@@ -28,7 +30,27 @@ public record Call(
     List<Param> headers,
     JsonNode requestBody,
     JsonNode response,
-    Location location) {
+    Location location,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String severity) {
+  /** A call whose severity is not said. */
+  public Call(
+      String id,
+      String library,
+      String provider,
+      String providerSource,
+      String method,
+      String path,
+      List<Param> pathParams,
+      List<Param> queryParams,
+      List<Param> headers,
+      JsonNode requestBody,
+      JsonNode response,
+      Location location) {
+    this(
+        id, library, provider, providerSource, method, path, pathParams, queryParams, headers,
+        requestBody, response, location, null);
+  }
+
   public Call {
     pathParams = pathParams == null ? List.of() : List.copyOf(pathParams);
     queryParams = queryParams == null ? List.of() : List.copyOf(queryParams);
@@ -48,8 +70,13 @@ public record Call(
 
   /** The same call towards a provider named in another way. */
   public Call withProvider(String name, String source) {
+    return withProvider(name, source, severity);
+  }
+
+  /** The same call towards a provider, with the severity of its loss. */
+  public Call withProvider(String name, String source, String loss) {
     return new Call(
         id, library, name, source, method, path, pathParams, queryParams, headers, requestBody,
-        response, location);
+        response, location, loss);
   }
 }

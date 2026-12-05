@@ -1,0 +1,1376 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+// The store of the SQL engines that use `?` placeholders. This file is included by
+// `mysql.rs` and `sqlite.rs`, which define `Db`, `SqlStore` and the constants of their dialect.
+// Times are microseconds since 1970 (UTC), documents are JSON text. A method never uses the
+// pool while it holds a transaction: SQLite has one connection.
+
+use std::{collections::HashMap, time::Duration};
+
+use chrono::{DateTime, Utc};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use sqlx::{AssertSqlSafe, QueryBuilder, Row, Transaction};
+
+use super::{
+    Access, AccountStore, ActiveClients, ActiveToken, Actor, AdminStore, Check, Consumer,
+    Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun, FaultEvent,
+    Finding, HistoryStore, MapStore, NewRun, NewSession, Publication, Run, ServiceInfo,
+    SessionRecord, Status, Store, TeamOverview, TokenInfo, User, VersionInfo,
+};
+use crate::{
+    map::{self, AffectedComponent, Fault, MapData, Node, RawCall},
+    model::{
+        Environment, NAME_MAX, ProviderName, Role, ServiceName, Severity, TeamName, Username,
+        Version,
+    },
+};
+
+type Tx = Transaction<'static, Db>;
+type DbRow = <Db as sqlx::Database>::Row;
+
+fn now() -> i64 {
+    Utc::now().timestamp_micros()
+}
+
+fn micros(span: Duration) -> i64 {
+    i64::try_from(span.as_micros()).unwrap_or(i64::MAX)
+}
+
+fn instant(value: i64) -> DateTime<Utc> {
+    DateTime::from_timestamp_micros(value).unwrap_or_default()
+}
+
+fn at(row: &DbRow, column: &str) -> Result<DateTime<Utc>> {
+    Ok(instant(row.try_get(column)?))
+}
+
+fn maybe_at(row: &DbRow, column: &str) -> Result<Option<DateTime<Utc>>> {
+    Ok(row.try_get::<Option<i64>, _>(column)?.map(instant))
+}
+
+fn encode<T: Serialize + ?Sized>(value: &T) -> Result<String> {
+    serde_json::to_string(value).map_err(|error| StoreError::Backend(error.to_string()))
+}
+
+fn decode<T: DeserializeOwned>(text: &str) -> Result<T> {
+    serde_json::from_str(text).map_err(|error| StoreError::Backend(error.to_string()))
+}
+
+fn role(row: &DbRow) -> Result<Role> {
+    // Anything unexpected gets the role without rights.
+    Ok(row
+        .try_get::<String, _>("role")?
+        .parse()
+        .unwrap_or(Role::Untrusted))
+}
+
+fn finding(row: &DbRow) -> Result<Finding> {
+    Ok(Finding {
+        check: Check::from_db(&row.try_get::<String, _>("check_name")?),
+        status: Status::from_db(&row.try_get::<String, _>("status")?),
+        consumer: row.try_get("consumer")?,
+        provider: row.try_get("provider")?,
+        call: row.try_get("call_text")?,
+        counterpart_version: row.try_get("counterpart_version")?,
+        message: row.try_get("message")?,
+    })
+}
+
+/// A statement made of constant parts of this crate only.
+fn sql(parts: &[&str]) -> AssertSqlSafe<String> {
+    AssertSqlSafe(parts.concat())
+}
+
+async fn count(tx: &mut Tx, statement: &'static str, value: &str) -> Result<i64> {
+    Ok(sqlx::query_scalar(statement)
+        .bind(value)
+        .fetch_one(&mut **tx)
+        .await?)
+}
+
+/// Takes the lock of this name until the transaction ends.
+async fn lock(tx: &mut Tx, name: &'static str) -> Result<()> {
+    sqlx::query(sql(&["SELECT name FROM locks WHERE name = ?", FOR_UPDATE]))
+        .bind(name)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Creates the service if it is new, unless its name is already the alias of another one.
+async fn ensure_service(tx: &mut Tx, name: &str) -> Result<()> {
+    const EXISTS: &str = "SELECT COUNT(*) FROM services WHERE name = ?";
+    if count(tx, EXISTS, name).await? > 0 {
+        return Ok(());
+    }
+    lock(tx, "namespace").await?;
+    if count(tx, EXISTS, name).await? > 0 {
+        return Ok(());
+    }
+    if count(tx, "SELECT COUNT(*) FROM services WHERE alias = ?", name).await? > 0 {
+        return Err(StoreError::NameTaken(name.to_owned()));
+    }
+    sqlx::query("INSERT INTO services (name, created_at) VALUES (?, ?)")
+        .bind(name)
+        .bind(now())
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+async fn record_calls(tx: &mut Tx, service: &str, version: &str, clients: &Value) -> Result<()> {
+    sqlx::query("DELETE FROM service_calls WHERE service = ? AND version = ?")
+        .bind(service)
+        .bind(version)
+        .execute(&mut **tx)
+        .await?;
+    // A longer provider name can match no service.
+    for summary in map::summarize(clients)
+        .into_iter()
+        .filter(|summary| summary.provider.len() <= NAME_MAX)
+    {
+        sqlx::query(
+            "INSERT INTO service_calls (service, version, provider, calls, severity, details)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(service)
+        .bind(version)
+        .bind(&summary.provider)
+        .bind(summary.count)
+        .bind(summary.severity.as_str())
+        .bind(encode(&summary.details)?)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+async fn add_event(tx: &mut Tx, event: &FaultEvent) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO fault_events
+             (id, service, kind, actor_type, actor, at, severity, affected)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&event.id)
+    .bind(&event.service)
+    .bind(event.kind.as_str())
+    .bind(&event.actor_type)
+    .bind(&event.actor)
+    .bind(event.at.timestamp_micros())
+    .bind(event.severity.map(Severity::as_str))
+    .bind(event.affected.as_ref().map(encode).transpose()?)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn revoke_active(tx: &mut Tx, team_id: i64) -> Result<bool> {
+    let done =
+        sqlx::query("UPDATE api_tokens SET revoked_at = ? WHERE team_id = ? AND revoked_at IS NULL")
+            .bind(now())
+            .bind(team_id)
+            .execute(&mut **tx)
+            .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// Stores a token of a team that has no active one. The team row is locked by the caller.
+async fn insert_token(tx: &mut Tx, team_id: i64, token_hash: &[u8]) -> Result<i64> {
+    let active: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM api_tokens WHERE team_id = ? AND revoked_at IS NULL",
+    )
+    .bind(team_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if active > 0 {
+        return Err(StoreError::Exists("active token for this team"));
+    }
+    let done =
+        sqlx::query("INSERT INTO api_tokens (team_id, token_hash, created_at) VALUES (?, ?, ?)")
+            .bind(team_id)
+            .bind(token_hash)
+            .bind(now())
+            .execute(&mut **tx)
+            .await?;
+    Ok(inserted_id(&done))
+}
+
+async fn lock_user(tx: &mut Tx, username: &Username) -> Result<i64> {
+    sqlx::query_scalar(sql(&["SELECT id FROM users WHERE username = ?", FOR_UPDATE]))
+        .bind(username.as_str())
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(StoreError::Unknown("user"))
+}
+
+async fn end_sessions(tx: &mut Tx, user_id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Change {
+    Role(Role),
+    Disabled(bool),
+}
+
+impl SqlStore {
+    async fn begin(&self) -> Result<Tx> {
+        Ok(self.pool.begin_with(BEGIN).await?)
+    }
+
+    /// Closes every connection.
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+
+    /// Starts a transaction that holds the row of a team which is not removed.
+    async fn lock_team(&self, team: &TeamName) -> Result<(Tx, i64)> {
+        let mut tx = self.begin().await?;
+        let id = sqlx::query_scalar(sql(&[
+            "SELECT id FROM teams WHERE name = ? AND removed_at IS NULL",
+            FOR_UPDATE,
+        ]))
+        .bind(team.as_str())
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::Unknown("team"))?;
+        Ok((tx, id))
+    }
+
+    async fn service_known(&self, name: &str) -> Result<bool> {
+        let found: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM services WHERE name = ?")
+            .bind(name)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(found > 0)
+    }
+
+    /// The name of the service with this name or alias (a name wins) and its alias.
+    async fn names_of(&self, name: &ServiceName) -> Result<(String, String)> {
+        let row = sqlx::query(
+            "SELECT name, alias FROM services WHERE name = ? OR alias = ?
+              ORDER BY (name = ?) DESC LIMIT 1",
+        )
+        .bind(name.as_str())
+        .bind(name.as_str())
+        .bind(name.as_str())
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok((name.to_string(), name.to_string()));
+        };
+        let found: String = row.try_get("name")?;
+        let alias: Option<String> = row.try_get("alias")?;
+        let alias = alias.unwrap_or_else(|| found.clone());
+        Ok((found, alias))
+    }
+
+    async fn change_account(&self, username: &Username, change: Change) -> Result<()> {
+        let mut tx = self.begin().await?;
+        let admins: Vec<i64> = sqlx::query_scalar(sql(&[
+            "SELECT id FROM users WHERE role = 'admin' AND disabled = FALSE ORDER BY id",
+            FOR_UPDATE,
+        ]))
+        .fetch_all(&mut *tx)
+        .await?;
+        let id = lock_user(&mut tx, username).await?;
+        let removes_admin = match change {
+            Change::Role(role) => role != Role::Admin,
+            Change::Disabled(disabled) => disabled,
+        };
+        if removes_admin && admins == [id] {
+            return Err(StoreError::LastAdmin);
+        }
+        let query = match change {
+            Change::Role(role) => {
+                sqlx::query("UPDATE users SET role = ? WHERE id = ?").bind(role.as_str())
+            }
+            Change::Disabled(disabled) => {
+                sqlx::query("UPDATE users SET disabled = ? WHERE id = ?").bind(disabled)
+            }
+        };
+        query.bind(id).execute(&mut *tx).await?;
+        if matches!(change, Change::Disabled(true)) {
+            end_sessions(&mut tx, id).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn active_clients(
+        &self,
+        service: Option<&str>,
+        provider: Option<&(String, String)>,
+    ) -> Result<Vec<ActiveClients>> {
+        let (first, second) = provider.map(|(a, b)| (a.as_str(), b.as_str())).unzip();
+        let rows = sqlx::query(
+            "SELECT v.service, v.version, v.clients,
+                    (SELECT COUNT(*) FROM service_versions l
+                      WHERE l.service = v.service AND l.clients IS NOT NULL
+                        AND (l.created_at > v.created_at
+                             OR (l.created_at = v.created_at AND l.seq > v.seq))) AS newer
+               FROM service_versions v
+              WHERE v.clients IS NOT NULL
+                AND (? IS NULL OR v.service = ?)
+                AND (? IS NULL OR EXISTS (SELECT 1 FROM service_calls c
+                      WHERE c.service = v.service AND c.version = v.version
+                        AND (c.provider = ? OR c.provider = ?)))
+              ORDER BY v.service, v.created_at DESC, v.seq DESC",
+        )
+        .bind(service)
+        .bind(service)
+        .bind(first)
+        .bind(first)
+        .bind(second)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut environments: HashMap<(String, String), Vec<String>> = HashMap::new();
+        for row in sqlx::query(
+            "SELECT service, version, environment FROM deployments ORDER BY environment",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        {
+            environments
+                .entry((row.try_get("service")?, row.try_get("version")?))
+                .or_default()
+                .push(row.try_get("environment")?);
+        }
+        let mut active = Vec::new();
+        for row in rows {
+            let key: (String, String) = (row.try_get("service")?, row.try_get("version")?);
+            let environments = environments.remove(&key).unwrap_or_default();
+            let latest = row.try_get::<i64, _>("newer")? == 0;
+            if latest || !environments.is_empty() {
+                active.push(ActiveClients {
+                    service: key.0,
+                    version: key.1,
+                    latest,
+                    environments,
+                    definition: decode(&row.try_get::<String, _>("clients")?)?,
+                });
+            }
+        }
+        Ok(active)
+    }
+
+    async fn findings(
+        &self,
+        ids: &[i64],
+        failed_only: bool,
+    ) -> Result<HashMap<i64, Vec<Finding>>> {
+        let mut found: HashMap<i64, Vec<Finding>> = HashMap::new();
+        if ids.is_empty() {
+            return Ok(found);
+        }
+        let mut query = QueryBuilder::<Db>::new(
+            "SELECT run_id, check_name, status, consumer, provider, call_text,
+                    counterpart_version, message
+               FROM verification_findings WHERE run_id IN (",
+        );
+        let mut list = query.separated(", ");
+        for id in ids {
+            list.push_bind(*id);
+        }
+        query.push(if failed_only {
+            ") AND status = 'fail' ORDER BY id"
+        } else {
+            ") ORDER BY id"
+        });
+        for row in query.build().fetch_all(&self.pool).await? {
+            found
+                .entry(row.try_get("run_id")?)
+                .or_default()
+                .push(finding(&row)?);
+        }
+        Ok(found)
+    }
+
+    async fn mark(&self, service: &ServiceName, event: FaultEvent, actor: &Actor) -> Result<()> {
+        let mut tx = self.begin().await?;
+        let found = count(
+            &mut tx,
+            "SELECT COUNT(*) FROM services WHERE name = ?",
+            service.as_str(),
+        )
+        .await?;
+        if found == 0 {
+            return Err(StoreError::Unknown("service"));
+        }
+        sqlx::query(UPSERT_FAULT)
+            .bind(service.as_str())
+            .bind(actor.to_string())
+            .bind(event.at.timestamp_micros())
+            .execute(&mut *tx)
+            .await?;
+        add_event(&mut tx, &event).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+impl Store for SqlStore {
+    fn database_status(&self) -> DatabaseStatus {
+        DatabaseStatus::Connected(self.info.clone())
+    }
+
+    async fn access(&self, token_hash: &[u8], service: &str) -> Result<Option<Access>> {
+        let row = sqlx::query(
+            "SELECT t.id, t.revoked_at, (SELECT COUNT(*) FROM team_services s
+                      WHERE s.team_id = t.team_id AND s.service = ?) AS granted
+               FROM api_tokens t WHERE t.token_hash = ?",
+        )
+        .bind(service)
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| {
+            Ok(Access {
+                token_id: row.try_get("id")?,
+                revoked: row.try_get::<Option<i64>, _>("revoked_at")?.is_some(),
+                granted: row.try_get::<i64, _>("granted")? > 0,
+            })
+        })
+        .transpose()
+    }
+
+    async fn publish(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        publication: &Publication,
+        document: &Value,
+        token_id: i64,
+    ) -> Result<()> {
+        let text = encode(document)?;
+        let mut tx = self.begin().await?;
+        ensure_service(&mut tx, service.as_str()).await?;
+        sqlx::query(sql(&[
+            INSERT_IGNORE,
+            " service_versions (service, version, created_at) VALUES (?, ?, ?)",
+        ]))
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+        let (kind, provider) = match publication {
+            Publication::Endpoints => ("endpoints", None),
+            Publication::Clients => ("clients", None),
+            Publication::External(provider) => ("external_swagger", Some(provider.as_str())),
+        };
+        let column = match publication {
+            Publication::Endpoints => Some(
+                "UPDATE service_versions SET endpoints = ?, endpoints_at = ?
+                  WHERE service = ? AND version = ?",
+            ),
+            Publication::Clients => Some(
+                "UPDATE service_versions SET clients = ?, clients_at = ?
+                  WHERE service = ? AND version = ?",
+            ),
+            Publication::External(_) => None,
+        };
+        if let Some(update) = column {
+            sqlx::query(update)
+                .bind(&text)
+                .bind(now())
+                .bind(service.as_str())
+                .bind(version.as_str())
+                .execute(&mut *tx)
+                .await?;
+        } else {
+            sqlx::query(UPSERT_EXTERNAL)
+                .bind(service.as_str())
+                .bind(version.as_str())
+                .bind(provider)
+                .bind(&text)
+                .bind(now())
+                .execute(&mut *tx)
+                .await?;
+        }
+        if *publication == Publication::Clients {
+            record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
+        }
+        sqlx::query(
+            "INSERT INTO publications (service, version, kind, provider, token_id, published_at)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .bind(kind)
+        .bind(provider)
+        .bind(token_id)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn deploy(
+        &self,
+        service: &ServiceName,
+        environment: &Environment,
+        version: &Version,
+        token_id: i64,
+    ) -> Result<()> {
+        let mut tx = self.begin().await?;
+        let published: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM service_versions WHERE service = ? AND version = ?",
+        )
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .fetch_one(&mut *tx)
+        .await?;
+        if published == 0 {
+            return Err(StoreError::Unknown("version"));
+        }
+        sqlx::query(UPSERT_DEPLOYMENT)
+            .bind(service.as_str())
+            .bind(environment.as_str())
+            .bind(version.as_str())
+            .bind(token_id)
+            .bind(now())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn services(&self) -> Result<Vec<ServiceInfo>> {
+        sqlx::query("SELECT name, created_at FROM services ORDER BY name")
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|row| {
+                Ok(ServiceInfo {
+                    name: row.try_get("name")?,
+                    created_at: at(row, "created_at")?,
+                })
+            })
+            .collect()
+    }
+
+    async fn service_exists(&self, service: &ServiceName) -> Result<bool> {
+        self.service_known(service.as_str()).await
+    }
+
+    async fn versions(&self, service: &ServiceName) -> Result<Vec<VersionInfo>> {
+        sqlx::query(
+            "SELECT version, created_at, endpoints_at, clients_at FROM service_versions
+              WHERE service = ? ORDER BY created_at DESC, seq DESC",
+        )
+        .bind(service.as_str())
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(VersionInfo {
+                version: row.try_get("version")?,
+                created_at: at(row, "created_at")?,
+                endpoints_published_at: maybe_at(row, "endpoints_at")?,
+                clients_published_at: maybe_at(row, "clients_at")?,
+            })
+        })
+        .collect()
+    }
+
+    async fn document(
+        &self,
+        service: &ServiceName,
+        version: &str,
+        kind: DocumentKind,
+    ) -> Result<Option<Value>> {
+        let statement = match kind {
+            DocumentKind::Endpoints => {
+                "SELECT endpoints FROM service_versions WHERE service = ? AND version = ?"
+            }
+            DocumentKind::Clients => {
+                "SELECT clients FROM service_versions WHERE service = ? AND version = ?"
+            }
+        };
+        let found: Option<Option<String>> = sqlx::query_scalar(statement)
+            .bind(service.as_str())
+            .bind(version)
+            .fetch_optional(&self.pool)
+            .await?;
+        found.flatten().map(|text| decode(&text)).transpose()
+    }
+
+    async fn external(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        provider: &ProviderName,
+    ) -> Result<Option<Value>> {
+        let found: Option<String> = sqlx::query_scalar(
+            "SELECT document FROM external_swaggers
+              WHERE service = ? AND version = ? AND provider = ?",
+        )
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .bind(provider.as_str())
+        .fetch_optional(&self.pool)
+        .await?;
+        found.map(|text| decode(&text)).transpose()
+    }
+
+    async fn deployments(&self, service: &ServiceName) -> Result<Vec<Deployment>> {
+        sqlx::query(
+            "SELECT environment, version, deployed_at FROM deployments
+              WHERE service = ? ORDER BY environment",
+        )
+        .bind(service.as_str())
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(Deployment {
+                environment: row.try_get("environment")?,
+                version: row.try_get("version")?,
+                deployed_at: at(row, "deployed_at")?,
+            })
+        })
+        .collect()
+    }
+
+    async fn deployed_version(
+        &self,
+        service: &ServiceName,
+        environment: &Environment,
+    ) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT version FROM deployments WHERE service = ? AND environment = ?",
+        )
+        .bind(service.as_str())
+        .bind(environment.as_str())
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    async fn latest_endpoints_version(&self, service: &ServiceName) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT version FROM service_versions
+              WHERE service = ? AND endpoints IS NOT NULL
+              ORDER BY created_at DESC, seq DESC LIMIT 1",
+        )
+        .bind(service.as_str())
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    async fn consumers(
+        &self,
+        provider: &ServiceName,
+        environment: &Environment,
+    ) -> Result<Vec<Consumer>> {
+        let names = self.names_of(provider).await?;
+        sqlx::query(
+            "SELECT s.name AS service, v.version, d.version IS NOT NULL AS deployed, v.clients
+               FROM services s
+               LEFT JOIN deployments d ON d.service = s.name AND d.environment = ?
+               JOIN service_versions v ON v.service = s.name AND v.version = COALESCE(d.version,
+                    (SELECT l.version FROM service_versions l
+                      WHERE l.service = s.name AND l.clients IS NOT NULL
+                      ORDER BY l.created_at DESC, l.seq DESC LIMIT 1))
+              WHERE EXISTS (SELECT 1 FROM service_calls c
+                             WHERE c.service = v.service AND c.version = v.version
+                               AND (c.provider = ? OR c.provider = ?))
+              ORDER BY s.name",
+        )
+        .bind(environment.as_str())
+        .bind(&names.0)
+        .bind(&names.1)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(Consumer {
+                service: row.try_get("service")?,
+                version: row.try_get("version")?,
+                deployed: row.try_get::<i64, _>("deployed")? != 0,
+                definition: decode(&row.try_get::<String, _>("clients")?)?,
+            })
+        })
+        .collect()
+    }
+
+    async fn clients_of(&self, service: &ServiceName) -> Result<Vec<ActiveClients>> {
+        self.active_clients(Some(service.as_str()), None).await
+    }
+
+    async fn callers_of(&self, provider: &ServiceName) -> Result<Vec<ActiveClients>> {
+        let names = self.names_of(provider).await?;
+        self.active_clients(None, Some(&names)).await
+    }
+
+    async fn add_run(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        run: &NewRun,
+        token_id: i64,
+    ) -> Result<i64> {
+        let mut tx = self.begin().await?;
+        ensure_service(&mut tx, service.as_str()).await?;
+        let done = sqlx::query(
+            "INSERT INTO verification_runs
+                 (service, version, environment, outcome, token_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .bind(run.environment.as_str())
+        .bind(run.outcome.as_str())
+        .bind(token_id)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+        let id = inserted_id(&done);
+        for finding in &run.findings {
+            sqlx::query(
+                "INSERT INTO verification_findings
+                     (run_id, check_name, status, consumer, provider, call_text,
+                      counterpart_version, message)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(id)
+            .bind(finding.check.as_str())
+            .bind(finding.status.as_str())
+            .bind(&finding.consumer)
+            .bind(&finding.provider)
+            .bind(&finding.call)
+            .bind(&finding.counterpart_version)
+            .bind(&finding.message)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    async fn runs(&self, service: &ServiceName, limit: i64) -> Result<Vec<Run>> {
+        let mut runs: Vec<Run> = sqlx::query(
+            "SELECT id, version, environment, outcome, created_at FROM verification_runs
+              WHERE service = ? ORDER BY id DESC LIMIT ?",
+        )
+        .bind(service.as_str())
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(Run {
+                id: row.try_get("id")?,
+                version: row.try_get("version")?,
+                environment: row.try_get("environment")?,
+                outcome: Status::from_db(&row.try_get::<String, _>("outcome")?),
+                created_at: at(row, "created_at")?,
+                findings: Vec::new(),
+            })
+        })
+        .collect::<Result<_>>()?;
+        let ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
+        let mut findings = self.findings(&ids, false).await?;
+        for run in &mut runs {
+            run.findings = findings.remove(&run.id).unwrap_or_default();
+        }
+        Ok(runs)
+    }
+}
+
+impl AdminStore for SqlStore {
+    async fn add_team(&self, team: &TeamName) -> Result<()> {
+        let done = sqlx::query(sql(&[INSERT_IGNORE, " teams (name) VALUES (?)"]))
+            .bind(team.as_str())
+            .execute(&self.pool)
+            .await?;
+        if done.rows_affected() == 0 {
+            return Err(StoreError::Exists("team"));
+        }
+        Ok(())
+    }
+
+    async fn grant(&self, team: &TeamName, service: &ServiceName) -> Result<()> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        sqlx::query(sql(&[
+            INSERT_IGNORE,
+            " team_services (team_id, service) VALUES (?, ?)",
+        ]))
+        .bind(id)
+        .bind(service.as_str())
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn remove_grant(&self, team: &TeamName, service: &ServiceName) -> Result<bool> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        let done = sqlx::query("DELETE FROM team_services WHERE team_id = ? AND service = ?")
+            .bind(id)
+            .bind(service.as_str())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn add_token(&self, team: &TeamName, token_hash: &[u8]) -> Result<i64> {
+        let (mut tx, team_id) = self.lock_team(team).await?;
+        let id = insert_token(&mut tx, team_id, token_hash).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    async fn revoke_token(&self, id: i64) -> Result<bool> {
+        let done =
+            sqlx::query("UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+                .bind(now())
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn tokens(&self) -> Result<Vec<TokenInfo>> {
+        sqlx::query(
+            "SELECT a.id, t.name, a.created_at, a.revoked_at
+               FROM api_tokens a JOIN teams t ON t.id = a.team_id ORDER BY a.id",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(TokenInfo {
+                id: row.try_get("id")?,
+                team: row.try_get("name")?,
+                created_at: at(row, "created_at")?,
+                revoked_at: maybe_at(row, "revoked_at")?,
+            })
+        })
+        .collect()
+    }
+
+    async fn teams(&self) -> Result<Vec<TeamOverview>> {
+        let mut services: HashMap<i64, Vec<String>> = HashMap::new();
+        for row in sqlx::query("SELECT team_id, service FROM team_services ORDER BY service")
+            .fetch_all(&self.pool)
+            .await?
+        {
+            services
+                .entry(row.try_get("team_id")?)
+                .or_default()
+                .push(row.try_get("service")?);
+        }
+        sqlx::query(
+            "SELECT t.id, t.name, t.removed_at, a.id AS token_id,
+                    a.created_at AS token_created_at
+               FROM teams t
+               LEFT JOIN api_tokens a ON a.team_id = t.id AND a.revoked_at IS NULL
+              ORDER BY t.name",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            let id: Option<i64> = row.try_get("token_id")?;
+            let created_at = maybe_at(row, "token_created_at")?;
+            Ok(TeamOverview {
+                name: row.try_get("name")?,
+                removed: row.try_get::<Option<i64>, _>("removed_at")?.is_some(),
+                services: services.remove(&row.try_get("id")?).unwrap_or_default(),
+                token: id
+                    .zip(created_at)
+                    .map(|(id, created_at)| ActiveToken { id, created_at }),
+            })
+        })
+        .collect()
+    }
+
+    async fn remove_team(&self, team: &TeamName) -> Result<()> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        revoke_active(&mut tx, id).await?;
+        sqlx::query("DELETE FROM team_services WHERE team_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE teams SET removed_at = ? WHERE id = ?")
+            .bind(now())
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn replace_token(&self, team: &TeamName, token_hash: &[u8]) -> Result<i64> {
+        let (mut tx, team_id) = self.lock_team(team).await?;
+        revoke_active(&mut tx, team_id).await?;
+        let id = insert_token(&mut tx, team_id, token_hash).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    async fn team_of_token(&self, token_id: i64) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT t.name FROM api_tokens a JOIN teams t ON t.id = a.team_id WHERE a.id = ?",
+        )
+        .bind(token_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    async fn revoke_team_token(&self, team: &TeamName) -> Result<bool> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        let revoked = revoke_active(&mut tx, id).await?;
+        tx.commit().await?;
+        Ok(revoked)
+    }
+}
+
+impl AccountStore for SqlStore {
+    async fn create_user(
+        &self,
+        username: &Username,
+        password_hash: &str,
+        role: Role,
+    ) -> Result<()> {
+        let done = sqlx::query(sql(&[
+            INSERT_IGNORE,
+            " users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+        ]))
+        .bind(username.as_str())
+        .bind(password_hash)
+        .bind(role.as_str())
+        .bind(now())
+        .execute(&self.pool)
+        .await?;
+        if done.rows_affected() == 0 {
+            return Err(StoreError::Exists("account"));
+        }
+        Ok(())
+    }
+
+    async fn credentials(&self, username: &Username) -> Result<Option<Credentials>> {
+        sqlx::query(
+            "SELECT id, password_hash, role, disabled, must_change_password
+               FROM users WHERE username = ?",
+        )
+        .bind(username.as_str())
+        .fetch_optional(&self.pool)
+        .await?
+        .map(|row| {
+            Ok(Credentials {
+                user_id: row.try_get("id")?,
+                password_hash: row.try_get("password_hash")?,
+                role: role(&row)?,
+                disabled: row.try_get("disabled")?,
+                must_change_password: row.try_get("must_change_password")?,
+            })
+        })
+        .transpose()
+    }
+
+    async fn users(&self) -> Result<Vec<User>> {
+        sqlx::query(
+            "SELECT username, role, disabled, must_change_password, created_at
+               FROM users ORDER BY username",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(User {
+                username: row.try_get("username")?,
+                role: role(row)?,
+                disabled: row.try_get("disabled")?,
+                must_change_password: row.try_get("must_change_password")?,
+                created_at: at(row, "created_at")?,
+            })
+        })
+        .collect()
+    }
+
+    async fn set_role(&self, username: &Username, role: Role) -> Result<()> {
+        self.change_account(username, Change::Role(role)).await
+    }
+
+    async fn set_disabled(&self, username: &Username, disabled: bool) -> Result<()> {
+        self.change_account(username, Change::Disabled(disabled))
+            .await
+    }
+
+    async fn set_temporary_password(&self, username: &Username, password_hash: &str) -> Result<()> {
+        let mut tx = self.begin().await?;
+        let id = lock_user(&mut tx, username).await?;
+        sqlx::query(
+            "UPDATE users SET password_hash = ?, must_change_password = TRUE WHERE id = ?",
+        )
+        .bind(password_hash)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        end_sessions(&mut tx, id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn change_password(
+        &self,
+        user_id: i64,
+        session_id: i64,
+        old_hash: &str,
+        new_hash: &str,
+    ) -> Result<bool> {
+        let mut tx = self.begin().await?;
+        let done = sqlx::query(
+            "UPDATE users SET password_hash = ?, must_change_password = FALSE
+              WHERE id = ? AND password_hash = ? AND disabled = FALSE",
+        )
+        .bind(new_hash)
+        .bind(user_id)
+        .bind(old_hash)
+        .execute(&mut *tx)
+        .await?;
+        if done.rows_affected() == 0 {
+            return Ok(false);
+        }
+        sqlx::query("DELETE FROM sessions WHERE user_id = ? AND id <> ?")
+            .bind(user_id)
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    async fn create_session(&self, session: NewSession<'_>) -> Result<bool> {
+        let mut tx = self.begin().await?;
+        // The row lock makes a concurrent reset or disabling wait, so that it also ends this
+        // session.
+        let current: Option<i64> = sqlx::query_scalar(sql(&[
+            "SELECT id FROM users WHERE id = ? AND password_hash = ? AND disabled = FALSE",
+            FOR_UPDATE,
+        ]))
+        .bind(session.user_id)
+        .bind(session.password_hash)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if current.is_none() {
+            return Ok(false);
+        }
+        if let Some(replaced) = session.replaces {
+            sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
+                .bind(replaced)
+                .execute(&mut *tx)
+                .await?;
+        }
+        let created = now();
+        sqlx::query(
+            "INSERT INTO sessions (user_id, token_hash, csrf_hash, last_seen_at, expires_at)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(session.user_id)
+        .bind(session.token_hash)
+        .bind(session.csrf_hash)
+        .bind(created)
+        .bind(created.saturating_add(micros(session.lifetime)))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    async fn session(&self, token_hash: &[u8]) -> Result<Option<SessionRecord>> {
+        sqlx::query(
+            "SELECT s.id, s.user_id, s.csrf_hash, s.last_seen_at, s.expires_at,
+                    u.username, u.role, u.disabled, u.must_change_password
+               FROM sessions s JOIN users u ON u.id = s.user_id
+              WHERE s.token_hash = ?",
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(|row| {
+            Ok(SessionRecord {
+                id: row.try_get("id")?,
+                user_id: row.try_get("user_id")?,
+                username: row.try_get("username")?,
+                role: role(&row)?,
+                disabled: row.try_get("disabled")?,
+                must_change_password: row.try_get("must_change_password")?,
+                csrf_hash: row.try_get("csrf_hash")?,
+                last_seen_at: at(&row, "last_seen_at")?,
+                expires_at: at(&row, "expires_at")?,
+                now: Utc::now(),
+            })
+        })
+        .transpose()
+    }
+
+    async fn touch_session(&self, id: i64) -> Result<()> {
+        sqlx::query("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
+            .bind(now())
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn delete_session(&self, id: i64) -> Result<()> {
+        sqlx::query("DELETE FROM sessions WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn purge_sessions(&self, idle: Duration) -> Result<()> {
+        let now = now();
+        sqlx::query("DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?")
+            .bind(now)
+            .bind(now.saturating_sub(micros(idle)))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn bootstrap_admin(&self, username: &Username, password_hash: &str) -> Result<bool> {
+        let mut tx = self.begin().await?;
+        lock(&mut tx, "bootstrap").await?;
+        let admins: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+            .fetch_one(&mut *tx)
+            .await?;
+        if admins > 0 {
+            return Ok(false);
+        }
+        let done = sqlx::query(sql(&[
+            INSERT_IGNORE,
+            " users (username, password_hash, role, must_change_password, created_at)
+              VALUES (?, ?, 'admin', TRUE, ?)",
+        ]))
+        .bind(username.as_str())
+        .bind(password_hash)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(done.rows_affected() > 0)
+    }
+}
+
+impl MapStore for SqlStore {
+    async fn set_alias(&self, service: &ServiceName, alias: Option<&ServiceName>) -> Result<()> {
+        let mut tx = self.begin().await?;
+        lock(&mut tx, "namespace").await?;
+        if let Some(alias) = alias {
+            let taken: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM services WHERE (name = ? OR alias = ?) AND name <> ?",
+            )
+            .bind(alias.as_str())
+            .bind(alias.as_str())
+            .bind(service.as_str())
+            .fetch_one(&mut *tx)
+            .await?;
+            if taken > 0 {
+                return Err(StoreError::NameTaken(alias.to_string()));
+            }
+            ensure_service(&mut tx, service.as_str()).await?;
+        }
+        sqlx::query("UPDATE services SET alias = ? WHERE name = ?")
+            .bind(alias.map(ServiceName::as_str))
+            .bind(service.as_str())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn resolve_name(&self, name: &ServiceName) -> Result<Option<ServiceName>> {
+        let (found, _) = self.names_of(name).await?;
+        let known = self.service_known(&found).await?;
+        Ok(ServiceName::new(found).ok().filter(|_| known))
+    }
+
+    async fn map_data(&self) -> Result<MapData> {
+        let services = sqlx::query("SELECT name, alias FROM services ORDER BY name")
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|row| {
+                Ok(Node {
+                    name: row.try_get("name")?,
+                    alias: row.try_get("alias")?,
+                })
+            })
+            .collect::<Result<_>>()?;
+        let calls = sqlx::query(
+            "SELECT c.service, c.provider, c.calls, c.details
+               FROM service_calls c
+               JOIN service_versions v ON v.service = c.service AND v.version = c.version
+              WHERE NOT EXISTS (SELECT 1 FROM service_versions l
+                     WHERE l.service = v.service AND l.clients IS NOT NULL
+                       AND (l.created_at > v.created_at
+                            OR (l.created_at = v.created_at AND l.seq > v.seq)))
+              ORDER BY c.service, c.provider",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(RawCall {
+                caller: row.try_get("service")?,
+                provider: row.try_get("provider")?,
+                count: row.try_get("calls")?,
+                details: decode(&row.try_get::<String, _>("details")?)?,
+            })
+        })
+        .collect::<Result<_>>()?;
+        Ok(MapData {
+            services,
+            calls,
+            faults: self.faults().await?,
+        })
+    }
+
+    async fn faults(&self) -> Result<Vec<Fault>> {
+        sqlx::query("SELECT service, set_by, set_at FROM faults ORDER BY service")
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|row| {
+                Ok(Fault {
+                    service: row.try_get("service")?,
+                    set_by: row.try_get("set_by")?,
+                    set_at: at(row, "set_at")?,
+                })
+            })
+            .collect()
+    }
+
+    async fn set_fault(&self, service: &ServiceName, actor: &Actor) -> Result<()> {
+        let event = FaultEvent::new(service.as_str(), EventKind::Set, actor, None);
+        self.mark(service, event, actor).await
+    }
+
+    async fn declare_outage(
+        &self,
+        service: &ServiceName,
+        actor: &Actor,
+        affected: &[AffectedComponent],
+    ) -> Result<()> {
+        let affected = Some(affected.to_vec());
+        let event = FaultEvent::new(service.as_str(), EventKind::Outage, actor, affected);
+        self.mark(service, event, actor).await
+    }
+
+    async fn clear_fault(&self, service: &ServiceName, actor: &Actor) -> Result<bool> {
+        let mut tx = self.begin().await?;
+        let done = sqlx::query("DELETE FROM faults WHERE service = ?")
+            .bind(service.as_str())
+            .execute(&mut *tx)
+            .await?;
+        if done.rows_affected() > 0 {
+            let event = FaultEvent::new(service.as_str(), EventKind::Clear, actor, None);
+            add_event(&mut tx, &event).await?;
+            tx.commit().await?;
+            return Ok(true);
+        }
+        drop(tx);
+        if self.service_known(service.as_str()).await? {
+            Ok(false)
+        } else {
+            Err(StoreError::Unknown("service"))
+        }
+    }
+}
+
+impl HistoryStore for SqlStore {
+    async fn fault_events(
+        &self,
+        service: Option<&ServiceName>,
+        before: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<FaultEvent>> {
+        let service = service.map(ServiceName::as_str);
+        sqlx::query(
+            "SELECT id, service, kind, actor_type, actor, at, severity, affected
+               FROM fault_events
+              WHERE (? IS NULL OR service = ?) AND (? IS NULL OR id < ?)
+              ORDER BY id DESC LIMIT ?",
+        )
+        .bind(service)
+        .bind(service)
+        .bind(before)
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(FaultEvent {
+                id: row.try_get("id")?,
+                service: row.try_get("service")?,
+                kind: EventKind::from_db(&row.try_get::<String, _>("kind")?),
+                actor_type: row.try_get("actor_type")?,
+                actor: row.try_get("actor")?,
+                at: at(row, "at")?,
+                severity: row
+                    .try_get::<Option<String>, _>("severity")?
+                    .as_deref()
+                    .and_then(Severity::parse),
+                affected: row
+                    .try_get::<Option<String>, _>("affected")?
+                    .map(|text| decode(&text))
+                    .transpose()?,
+            })
+        })
+        .collect()
+    }
+
+    async fn failed_runs(
+        &self,
+        service: Option<&ServiceName>,
+        before: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<FailedRun>> {
+        let service = service.map(ServiceName::as_str);
+        let mut runs: Vec<FailedRun> = sqlx::query(
+            "SELECT id, service, version, environment, created_at FROM verification_runs
+              WHERE outcome = 'fail' AND (? IS NULL OR service = ?) AND (? IS NULL OR id < ?)
+              ORDER BY id DESC LIMIT ?",
+        )
+        .bind(service)
+        .bind(service)
+        .bind(before)
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(FailedRun {
+                id: row.try_get("id")?,
+                service: row.try_get("service")?,
+                version: row.try_get("version")?,
+                environment: row.try_get("environment")?,
+                created_at: at(row, "created_at")?,
+                findings: Vec::new(),
+            })
+        })
+        .collect::<Result<_>>()?;
+        let ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
+        let mut findings = self.findings(&ids, true).await?;
+        for run in &mut runs {
+            run.findings = findings.remove(&run.id).unwrap_or_default();
+        }
+        Ok(runs)
+    }
+}

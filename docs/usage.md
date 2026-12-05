@@ -17,6 +17,7 @@ The database tables are created or updated at start-up. The other options are li
 | Option | Environment variable | Default |
 |---|---|---|
 | `--database-url` | `CONTRACTBROKER_DATABASE_URL` | required; prefer the variable, which other users cannot see |
+| `--database-allow-unencrypted` | `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED` | `false`; `true` accepts a database address of another machine without TLS, see [database engines](#database-engines) |
 | `--listen` | `CONTRACTBROKER_LISTEN` | `127.0.0.1:8080`; an IP address and a port, host names are refused |
 | `--tls-cert` | `CONTRACTBROKER_TLS_CERT` | none; PEM certificate chain, leaf first |
 | `--tls-key` | `CONTRACTBROKER_TLS_KEY` | none; PEM private key, not readable by group or others (`chmod 0400`) |
@@ -143,7 +144,66 @@ A provider that is not a service of the broker can be given a Swagger file with 
 
 Path parameters are compared by position, not by name: `/users/{id}` and `/users/{userId}` describe the same path.
 
+## Database engines
+
+The operator chooses the database on the set-up screen, or with the database address (`CONTRACTBROKER_DATABASE_URL`) for the forms below. Data survives a restart on every engine except memory.
+
+| Engine | Address | Settings |
+|---|---|---|
+| PostgreSQL | `postgres://` or `postgresql://` | host, port (5432), database, user, password |
+| MySQL | `mysql://` | host, port (3306), database, user, password |
+| SQLite | `sqlite:` and the file path | file path; the folder must exist, the file is created if missing |
+| Redis | `redis://` or `rediss://` | host, port (6379), key namespace, optional user and password |
+| Cassandra | set-up screen or `config database set` | contact points (`host:port`), keyspace, replication factor (default one, for development), optional user and password |
+| DynamoDB | set-up screen or `config database set` | region, optional endpoint URL (for DynamoDB Local), table prefix; credentials only from the AWS default chain (environment, shared profile, or instance or task role) |
+| Memory | set-up screen or `config database set` | none; nothing survives a restart; accepted only when the broker listens on a loopback address |
+
+On the command line, `config database set` takes the same settings as options: `--engine`, `--host`, `--port`, `--name`, `--user`, `--file`, `--contact-points`, `--replication-factor`, `--data-center`, `--region`, `--endpoint` and `--allow-unencrypted`.
+
+A database is created when it does not exist (PostgreSQL, MySQL, Cassandra and Redis; SQLite creates the file; DynamoDB creates the missing tables). The account must have the right to create it: otherwise the broker refuses the settings, names the missing right (for example `CREATEDB` in PostgreSQL), and saves nothing. An existing database is used as it is. Database names use letters, digits and underscore, start with a letter, and have at most 48 characters. Changing the engine or the database does not move existing data. Redis cluster is not supported.
+
+### Database on another machine
+
+A database address that reaches another machine must use TLS: a PostgreSQL address such as `postgres://user:password@host/database` needs TLS on the server when the host is not a loopback address. To use a database on another machine without TLS, opt out explicitly: start the broker with `--database-allow-unencrypted` or `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true`, or, for settings entered field by field, use the matching option of the set-up screen or `--allow-unencrypted` with `config database set`. The data then crosses the network unencrypted, and the operator takes that risk.
+
+Upgrading from 0.2.0:
+
+- An existing `CONTRACTBROKER_DATABASE_URL` that points to a PostgreSQL server on another machine without TLS needs `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true`, or TLS on the server, to keep working.
+- A settings file written by 0.2.0 that points to a remote PostgreSQL without TLS needs `allow_unencrypted` set to `true`.
+
+Cassandra nodes must advertise an address that the broker can reach: set `broadcast_rpc_address` in the configuration of each node to that address.
+
+## Outages and history
+
+A service that goes down declares it with its team write token: `POST /api/v1/services/{service}/outage`, with an empty body or `{}`. The route is in the REST API only; the MCP endpoint does not declare outages in 0.3.0. The broker marks the service faulty on the map and answers with the affected components, each with a severity:
+
+- the services that call the down service get the severity of their calls to it: `WARNING`, `HIGH` or `CRITICAL`;
+- the services that the down service calls always get `WARNING`.
+
+A provider sets the severity of its calls in the plugin with `@ContractProvider("name", severity = CRITICAL)`; the default is `HIGH`. A caller with several calls to the same provider gets the highest severity. A client definition published before 0.3.0 counts as `HIGH`. The fault stays until someone clears it with `DELETE /api/v1/services/{service}/fault`. A team declares the outage of its own services only, so a consumer cannot report a provider down with its own token.
+
+The audit history keeps every outage declaration, every fault set or cleared (on the map, by the API, by MCP or from the command line) and every failed verification run. It survives a restart and entries are never changed or removed:
+
+- `GET /api/v1/history/outages?service=<name>` (open read) lists outages and fault changes;
+- `GET /api/v1/history/broken-contracts?service=<name>` (open read) lists the failed verification runs with their findings;
+- the `/history` page shows both lists to signed-in readers.
+
+Entries are newest first. `limit` defaults to 100 and is at most 500; `before` is the cursor of the last entry of the previous page.
+
 ## Known limitations
+
+Database and outages:
+
+- Redis cluster is not supported: one Redis server only.
+- The operator runs and backs up each database server. The broker does not encrypt stored data: the SQLite file, the Redis and Cassandra servers and the DynamoDB tables are not encrypted by the broker.
+- The memory store keeps nothing across a restart.
+- The unencrypted opt-out sends the data unencrypted across the network.
+- The DynamoDB engine has not been tested against AWS, and TLS to MySQL, Redis and Cassandra is not tested yet. DynamoDB uses on-demand billing, so the cost of each request falls on the owner account.
+- An outage marks only the direct neighbours of the service on the map and does not fail builds.
+- A failed publication leaves its documents and chunks in the database; nothing removes them yet.
+- The outage and broken-contract histories have no time limit and cannot be edited or deleted.
+- Cassandra and DynamoDB reads are bounded by the service scope of each collection, not paged inside the engine.
+
 
 Transport and accounts:
 
@@ -205,8 +265,8 @@ Distribution:
 
 ## Latest changes
 
+- **0.3.0** — six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and an in-memory store on loopback only; a database on another machine must use TLS, with an explicit opt-out; an outage endpoint that answers with the affected services and their severity, and a `severity` on `@ContractProvider`; an audit history of outages and broken contracts.
 - **0.2.0** — double-click start that opens the user interface in the browser, with a set-up screen for the database when none is configured and a broker that starts without a database; service aliases with `@ContractServiceName`; an interaction map on the broker page, with faulty services and notifications on the page, in the REST API and in the MCP endpoint; example projects in `example/`; publication of the Java library to Maven Central from releases (not yet run).
 - **0.1.0** — accounts with four roles and a sign-in, a configuration page for teams, tokens, users and settings, HTTPS served by the broker with a certificate and key, plain HTTP only on loopback, a container image, and new administration commands for users.
-- **0.0.1** — first version: the broker (REST API, read-only web page, PostgreSQL storage, team tokens) and the Maven plugin (`verify` and `publish` of Spring Boot 3.x or later contracts, checks in both directions).
 
 Older changes: [changelog](changelog.md) and the release notes in [releases](../releases/).

@@ -53,7 +53,8 @@ final class OkHttpModel {
       request =
           request
               .with("provider", client.field("provider"))
-              .with("external", client.field("external"));
+              .with("external", client.field("external"))
+              .with("severity", client.field("severity"));
     }
     if (sent == null || !sent.kind().equals("okRequest")) {
       engine.unresolved(call, request, "the request is built where it cannot be read");

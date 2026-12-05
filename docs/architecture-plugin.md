@@ -85,6 +85,14 @@ Properties in the plugin `<configuration>`: broker URL, service name, environmen
 - The publish goal sends the alias before the clients (`PUT .../alias`, `null` when the class has no annotation). The verify goal is unchanged: the broker resolves a provider given by name or by alias.
 - Detail and the broker rules: [aliases and map](architecture-map.md).
 
+## Severity (0.3.0, planned; REQ-068)
+
+- `@ContractProvider` takes `severity` (`WARNING`, `HIGH` default, `CRITICAL`) in `contract-annotations`; the enum `Severity` is in the same jar, with no dependency.
+- `contract-analysis` gives each call the severity of its nearest `@ContractProvider` (the nearest-wins rule of REQ-014); no annotation gives `HIGH`.
+- `contract-core` writes `severity` in each call of the client definition; the field is optional (`schemaVersion` stays 1); a call without it counts as `HIGH`.
+- Fixtures: one client with each severity, one without annotation; tests check the wire field.
+- Details of the outage answer: [outages and severity](architecture-outage.md).
+
 ## Risks and limits (for the roadmap)
 
 - Constant propagation is shallow: some real URL constructions will be reported as unresolved.

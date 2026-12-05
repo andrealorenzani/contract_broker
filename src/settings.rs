@@ -6,27 +6,26 @@
 
 use std::{
     collections::BTreeMap,
-    fmt,
     io::Write,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
     time::Duration,
 };
 
-use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, json};
-use sqlx::postgres::PgConnectOptions;
-
 use crate::{
     config::{DEFAULT_BODY_LIMIT, DatabaseUrl, ServeArgs, listen_address},
-    store::{DatabaseInfo, postgres::PoolSettings},
+    store::postgres::PoolSettings,
     transport::{self, TransportError},
 };
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 
 /// Environment variable that names another settings file.
 pub const SETTINGS_ENV: &str = "CONTRACTBROKER_SETTINGS";
 /// Environment variable of the database URL.
 pub const DATABASE_URL_ENV: &str = "CONTRACTBROKER_DATABASE_URL";
+/// `true` lets a database URL reach another machine without TLS.
+pub const DATABASE_ALLOW_UNENCRYPTED_ENV: &str = "CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED";
 /// Default listen address.
 pub const DEFAULT_LISTEN: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 8080);
 /// Default largest number of database connections.
@@ -95,59 +94,11 @@ fn invalid(name: &'static str, reason: &str) -> SettingsError {
     }
 }
 
-/// The database fields chosen by the operator.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DatabaseSettings {
-    /// Host name or address.
-    pub host: String,
-    /// Port.
-    #[serde(default = "default_port")]
-    pub port: u16,
-    /// Database name.
-    pub name: String,
-    /// User.
-    pub user: String,
-    /// Password; written to the file, never shown again.
-    #[serde(default)]
-    pub password: String,
-}
-
-fn default_port() -> u16 {
-    5432
-}
-
-impl fmt::Debug for DatabaseSettings {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DatabaseSettings")
-            .field("host", &self.host)
-            .field("port", &self.port)
-            .field("name", &self.name)
-            .field("user", &self.user)
-            .finish_non_exhaustive()
-    }
-}
-
-impl DatabaseSettings {
-    /// Refuses empty or oversized fields.
-    pub fn validate(&self) -> Result<(), SettingsError> {
-        for (name, value) in [
-            ("host", &self.host),
-            ("database name", &self.name),
-            ("user", &self.user),
-        ] {
-            if value.is_empty() || value.len() > 253 || value.chars().any(char::is_control) {
-                return Err(invalid(name, "give 1 to 253 printable characters"));
-            }
-        }
-        if self.port == 0 {
-            return Err(invalid("port", "use 1 to 65535"));
-        }
-        if self.password.len() > 1024 || self.password.contains('\0') {
-            return Err(invalid("password", "at most 1024 characters"));
-        }
-        Ok(())
-    }
+mod database;
+pub use database::{DatabaseConfig, DatabaseSettings, is_loopback};
+pub(crate) mod database_address {
+    //! The parts of the addresses that name no server.
+    pub(crate) use super::database::{URL_NAMESPACE, sqlite_file};
 }
 
 /// Settings of the listener and the service in the file.
@@ -184,8 +135,12 @@ pub struct TlsSettings {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// `[database]`.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// `[database]`: the engine and the table of that engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "database::file"
+    )]
     pub database: Option<DatabaseSettings>,
     /// `[server]`.
     #[serde(default)]
@@ -293,38 +248,6 @@ pub struct Sourced<T> {
     pub source: Source,
 }
 
-/// How to reach the database.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DatabaseConfig {
-    /// A URL from a flag or the environment.
-    Url(DatabaseUrl),
-    /// The fields of the settings file or of the set-up page.
-    Fields(DatabaseSettings),
-}
-
-impl DatabaseConfig {
-    /// Connection options, built field by field and never by joining a URL. `None` for a URL
-    /// that cannot be read.
-    pub fn options(&self) -> Option<PgConnectOptions> {
-        match self {
-            Self::Url(url) => url.0.parse().ok(),
-            Self::Fields(fields) => Some(
-                PgConnectOptions::new_without_pgpass()
-                    .host(&fields.host)
-                    .port(fields.port)
-                    .database(&fields.name)
-                    .username(&fields.user)
-                    .password(&fields.password),
-            ),
-        }
-    }
-
-    /// The facts that may be shown: never the password.
-    pub fn info(&self) -> Option<DatabaseInfo> {
-        self.options().map(|options| DatabaseInfo::of(&options))
-    }
-}
-
 /// Everything that decides the settings of a process.
 #[derive(Debug, Clone, Default)]
 pub struct Context {
@@ -334,6 +257,8 @@ pub struct Context {
     pub env: Env,
     /// `--database-url`.
     pub database_url: Option<DatabaseUrl>,
+    /// `--database-allow-unencrypted`.
+    pub database_allow_unencrypted: bool,
     /// Flags of `serve`.
     pub flags: ServeArgs,
 }
@@ -398,7 +323,9 @@ impl Effective {
         let database = self.database.as_ref().map_or(Value::Null, |database| {
             let password_set = match &database.value {
                 DatabaseConfig::Fields(fields) => !fields.password.is_empty(),
-                DatabaseConfig::Url(_) => true,
+                DatabaseConfig::Url(url) | DatabaseConfig::UnencryptedUrl(url) => {
+                    url.0.contains('@')
+                }
             };
             json!({
                 "value": database.value.info(),
@@ -463,17 +390,29 @@ pub fn resolve(context: &Context, file: &Settings) -> Result<Effective, Settings
         _ => None,
     };
     let path = |text: &str| Some(PathBuf::from(text));
+    let allowed_by_env = match variable(env, DATABASE_ALLOW_UNENCRYPTED_ENV) {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(_) => {
+            return Err(invalid(DATABASE_ALLOW_UNENCRYPTED_ENV, "use true or false"));
+        }
+    };
+    let address = if context.database_allow_unencrypted || allowed_by_env {
+        DatabaseConfig::UnencryptedUrl
+    } else {
+        DatabaseConfig::Url
+    };
     let database = match (&context.database_url, variable(env, DATABASE_URL_ENV)) {
         (Some(url), _) => Some(Sourced {
-            value: DatabaseConfig::Url(url.clone()),
+            value: address(url.clone()),
             source: Source::Flag,
         }),
         (None, Some(url)) => Some(Sourced {
-            value: DatabaseConfig::Url(DatabaseUrl(url.to_owned())),
+            value: address(DatabaseUrl(url.to_owned())),
             source: Source::Environment,
         }),
         (None, None) => file.database.clone().map(|fields| Sourced {
-            value: DatabaseConfig::Fields(fields),
+            value: DatabaseConfig::Fields(Box::new(fields)),
             source: Source::File,
         }),
     };

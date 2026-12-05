@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use crate::model::{ServiceName, Version};
+use crate::model::{ServiceName, Severity, Version};
 
 /// Why a document is refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -93,6 +93,13 @@ pub fn check_clients(
             None | Some(Value::Null | Value::String(_))
         ) {
             return refuse(format!("calls[{index}].provider must be a string or null"));
+        }
+        if let Some(severity) = call.get("severity")
+            && severity.as_str().and_then(Severity::parse).is_none()
+        {
+            return refuse(format!(
+                "calls[{index}].severity must be WARNING, HIGH or CRITICAL"
+            ));
         }
     }
     if document
@@ -186,5 +193,24 @@ mod tests {
         let service = ServiceName::new("billing").unwrap();
         let version = Version::new("1.0.0-SNAPSHOT").unwrap();
         assert_eq!(check_clients(&document, &service, &version), Ok(()));
+    }
+
+    // covers: REQ-068
+    #[test]
+    fn a_call_may_say_how_severe_its_loss_is() {
+        let (service, version) = names();
+        let with = |severity: serde_json::Value| {
+            let document = json!({
+                "schemaVersion": 1, "service": "billing", "version": "1.0.0-SNAPSHOT",
+                "calls": [{"id": "c", "method": "GET", "path": "/x", "severity": severity}]
+            });
+            check_clients(&document, &service, &version)
+        };
+        for good in ["WARNING", "HIGH", "CRITICAL"] {
+            assert_eq!(with(json!(good)), Ok(()));
+        }
+        for bad in [json!("high"), json!("FATAL"), json!(1), json!(null)] {
+            assert!(with(bad.clone()).is_err(), "{bad}");
+        }
     }
 }

@@ -46,6 +46,7 @@ const LAUNCH: &str = "cbl_test_launch_token";
 
 fn context(folder: &Path) -> Context {
     Context {
+        database_allow_unencrypted: false,
         path: Some(folder.join("settings.toml")),
         ..Context::default()
     }
@@ -156,7 +157,7 @@ async fn only_signed_in_callers_see_which_database_is_connected() {
         let status = get(Some(&browser), "/api/v1/status").await;
         assert_eq!(
             status.json()["database"],
-            json!({"connected": true, "host": host, "port": port, "name": name, "user": user})
+            json!({"connected": true, "engine": "postgres", "host": host, "port": port, "name": name, "user": user})
         );
         assert_eq!(status.json()["setupRequired"], false);
         assert!(!status.text.contains("password"), "{}", status.text);
@@ -317,6 +318,7 @@ async fn an_administrator_changes_the_settings_and_the_database() {
 async fn command(args: &[&str], settings: &Path, input: &str) -> Result<String, String> {
     let cli = Cli::try_parse_from([&["contract_broker"][..], args].concat()).unwrap();
     let context = Context {
+        database_allow_unencrypted: false,
         path: Some(settings.to_owned()),
         ..Context::default()
     };

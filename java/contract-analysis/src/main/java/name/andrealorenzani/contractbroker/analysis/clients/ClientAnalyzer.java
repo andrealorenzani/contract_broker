@@ -140,7 +140,7 @@ public final class ClientAnalyzer {
           new Call(
               number == 1 ? place : place + "#" + number, c.library(), c.provider(),
               c.providerSource(), c.method(), c.path(), c.pathParams(), c.queryParams(),
-              c.headers(), c.requestBody(), c.response(), c.location()));
+              c.headers(), c.requestBody(), c.response(), c.location(), c.severity()));
     }
     return result;
   }

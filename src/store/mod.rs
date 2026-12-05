@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! Storage traits and the records they exchange. [`postgres::PgStore`] implements them.
+//! Storage traits and the records they exchange. [`engine::AnyStore`] is one of the engines.
 
 mod accounts;
 pub mod backend;
+pub mod engine;
+mod history;
+pub mod kv;
 mod map;
+pub mod mysql;
 pub mod postgres;
+pub mod provision;
+pub mod sqlite;
 
 use std::future::Future;
 
 pub use accounts::{AccountStore, Credentials, NewSession, SessionRecord, User};
 use chrono::{DateTime, Utc};
+pub use engine::AnyStore;
+pub use history::{
+    Actor, EventKind, FailedRun, FaultEvent, HISTORY_DEFAULT, HISTORY_MAX, HistoryStore,
+};
 pub use map::MapStore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::PgConnectOptions;
 
-use crate::model::{Environment, ProviderName, ServiceName, TeamName, Version};
+use crate::model::{Engine, Environment, ProviderName, ServiceName, TeamName, Version};
 
 /// A failure of the store.
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +47,9 @@ pub enum StoreError {
     /// The name or alias belongs to another service.
     #[error("'{0}' is already the name or the alias of another service")]
     NameTaken(String),
+    /// An engine other than the SQL ones failed, or a database could not be prepared.
+    #[error("database error: {0}")]
+    Backend(String),
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -51,6 +64,8 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// The facts about a database that may be shown: never the password.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DatabaseInfo {
+    /// Engine.
+    pub engine: Engine,
     /// Host.
     pub host: String,
     /// Port.
@@ -65,10 +80,28 @@ impl DatabaseInfo {
     /// The facts of these connection options.
     pub fn of(options: &PgConnectOptions) -> Self {
         Self {
+            engine: Engine::Postgres,
             host: options.get_host().to_owned(),
             port: options.get_port(),
             name: options.get_database().map(str::to_owned),
             user: options.get_username().to_owned(),
+        }
+    }
+
+    /// The database in a few words, for a signed-in reader.
+    pub fn label(&self) -> String {
+        let name = self.name.as_deref().unwrap_or("-");
+        match self.engine {
+            Engine::Memory => "memory (no database server)".to_owned(),
+            Engine::Sqlite => format!("SQLite file {name}"),
+            Engine::Dynamodb => format!("DynamoDB {} {name}", self.host),
+            _ if self.user.is_empty() => {
+                format!("{} {}:{}/{name}", self.engine, self.host, self.port)
+            }
+            _ => format!(
+                "{} {}@{}:{}/{name}",
+                self.engine, self.user, self.host, self.port
+            ),
         }
     }
 }
@@ -232,7 +265,7 @@ impl Status {
         }
     }
 
-    fn from_db(value: &str) -> Self {
+    pub(crate) fn from_db(value: &str) -> Self {
         match value {
             "pass" => Self::Pass,
             "warn" => Self::Warn,
@@ -322,6 +355,18 @@ pub struct Run {
     pub created_at: DateTime<Utc>,
     /// Findings.
     pub findings: Vec<Finding>,
+}
+
+impl Check {
+    pub(crate) fn from_db(value: &str) -> Self {
+        match value {
+            "unannotated_call" => Self::UnannotatedCall,
+            "unresolved_call" => Self::UnresolvedCall,
+            "undeclared_provider" => Self::UndeclaredProvider,
+            "unreachable_broker" => Self::UnreachableBroker,
+            _ => Self::BrokenContract,
+        }
+    }
 }
 
 /// A token in the administrator's listing. It never carries the token or its hash.
@@ -476,9 +521,9 @@ pub struct ActiveToken {
 }
 
 /// Everything the broker service needs from its storage.
-pub trait Broker: Store + AdminStore + AccountStore + MapStore {}
+pub trait Broker: Store + AdminStore + AccountStore + MapStore + HistoryStore {}
 
-impl<S: Store + AdminStore + AccountStore + MapStore> Broker for S {}
+impl<S: Store + AdminStore + AccountStore + MapStore + HistoryStore> Broker for S {}
 
 /// Teams, grants and tokens, used by the administration commands and the configuration page.
 /// A removed team is unknown to every operation except the listings.

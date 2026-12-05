@@ -10,7 +10,7 @@ One binary, `contract_broker`, with two modes: the HTTP service and the administ
 | `config` | command line and environment settings (`clap`), `RuntimeSettings` shown on the page; the database URL is never printed |
 | `transport` | listener mode, certificate and key loading, TLS 1.3 accept loop, connection bounds, HSTS |
 | `model` | validated names (`ServiceName`, `Version`, `Environment`, `TeamName`, `ProviderName`, `Username`) and `Role` |
-| `store` | the `Store`, `AdminStore` and `AccountStore` traits (together: `Broker`) and their records; `store::postgres` holds all SQL (`accounts.rs`: users and sessions) |
+| `store` | the storage traits (together: `Broker`) and one implementation per database engine: [code-storage.md](code-storage.md) |
 | `auth` | write token generation (`cbt_` + 256 random bits), SHA-256 hash, `authorize` for every token write |
 | `account` | password policy, Argon2id hashing (at most 4 at a time), the initial account |
 | `session` | session cookie, CSRF token and origin checks, expiry, forced password change, right check |
@@ -26,7 +26,7 @@ One binary, `contract_broker`, with two modes: the HTTP service and the administ
 ## Running
 
 ```sh
-export CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database
+export CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database  # or mysql://, sqlite:, redis://
 contract_broker serve                                   # plain HTTP on 127.0.0.1:8080
 contract_broker serve --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key
 ```

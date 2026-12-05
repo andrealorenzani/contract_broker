@@ -3,9 +3,9 @@
 ## Index of human docs (managed)
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
-- docs/architecture.md § Component map — L10-29 (20 lines)
-- docs/architecture.md § Sub-documents — L30-43 (14 lines)
-- docs/architecture.md § Main technical decisions — L44-61 (18 lines)
+- docs/architecture.md § Component map — L10-30 (21 lines)
+- docs/architecture.md § Sub-documents — L31-47 (17 lines)
+- docs/architecture.md § Main technical decisions — L48-66 (19 lines)
 - docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
 - docs/architecture-start.md § Launch — L5-12 (8 lines)
 - docs/architecture-start.md § Platforms — L13-22 (10 lines)
@@ -52,12 +52,12 @@
 - docs/architecture-broker.md § Architecture: broker — L1-4 (4 lines)
 - docs/architecture-broker.md § Components — L5-26 (22 lines)
 - docs/architecture-broker.md § Data flow of a write — L27-34 (8 lines)
-- docs/architecture-broker.md § Data model (PostgreSQL, migrations embedded in the binary) — L35-48 (14 lines)
-- docs/architecture-broker.md § REST API (JSON, base path `/api/v1`) — L49-71 (23 lines)
-- docs/architecture-broker.md § Web pages (REQ-007) — L72-75 (4 lines)
-- docs/architecture-broker.md § Administration (command line, kept) — L76-83 (8 lines)
-- docs/architecture-broker.md § Non-functional points of the broker — L84-92 (9 lines)
-- docs/architecture-broker.md § Decisions — L93-105 (13 lines)
+- docs/architecture-broker.md § Data model (PostgreSQL, migrations embedded in the binary) — L35-49 (15 lines)
+- docs/architecture-broker.md § REST API (JSON, base path `/api/v1`) — L50-72 (23 lines)
+- docs/architecture-broker.md § Web pages (REQ-007) — L73-76 (4 lines)
+- docs/architecture-broker.md § Administration (command line, kept) — L77-84 (8 lines)
+- docs/architecture-broker.md § Non-functional points of the broker — L85-93 (9 lines)
+- docs/architecture-broker.md § Decisions — L94-106 (13 lines)
 - docs/architecture-config-page.md § Architecture: configuration page and admin API (0.1.0) — L1-4 (4 lines)
 - docs/architecture-config-page.md § Pages — L5-15 (11 lines)
 - docs/architecture-config-page.md § JSON API (base `/api/v1`, session cookie, no bearer token) — L16-41 (26 lines)
@@ -84,20 +84,22 @@
 - docs/architecture-plugin.md § Configuration in the POM (REQ-015) — L63-66 (4 lines)
 - docs/architecture-plugin.md § Decisions — L67-81 (15 lines)
 - docs/architecture-plugin.md § Service alias (0.2.0; REQ-053, REQ-054) — L82-87 (6 lines)
-- docs/architecture-plugin.md § Risks and limits (for the roadmap) — L88-93 (6 lines)
+- docs/architecture-plugin.md § Severity (0.3.0, planned; REQ-068) — L88-95 (8 lines)
+- docs/architecture-plugin.md § Risks and limits (for the roadmap) — L96-101 (6 lines)
 - docs/architecture-quality.md § Architecture: quality and dependencies — L1-2 (2 lines)
 - docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-19 (17 lines)
 - docs/architecture-quality.md § Testing approach — L20-26 (7 lines)
 - docs/architecture-quality.md § Continuous integration — L27-30 (4 lines)
-- docs/architecture-quality.md § Crate and library shortlist — L31-87 (57 lines)
-- docs/architecture-quality.md § MSRV and toolchain — L88-91 (4 lines)
+- docs/architecture-quality.md § Crate and library shortlist — L31-94 (64 lines)
+- docs/architecture-quality.md § MSRV and toolchain — L95-98 (4 lines)
 - docs/architecture-security.md § Architecture: security — L1-2 (2 lines)
 - docs/architecture-security.md § Assets — L3-13 (11 lines)
 - docs/architecture-security.md § Threat model (summary, STRIDE) — L14-42 (29 lines)
 - docs/architecture-security.md § Controls in detail — L43-57 (15 lines)
 - docs/architecture-security.md § Supply chain — L58-64 (7 lines)
 - docs/architecture-security.md § Additions in 0.2.0 — L65-81 (17 lines)
-- docs/architecture-security.md § Residual risks — L82-92 (11 lines)
+- docs/architecture-security.md § Additions in 0.3.0 — L82-90 (9 lines)
+- docs/architecture-security.md § Residual risks — L91-103 (13 lines)
 - docs/architecture-transport.md § Architecture: transport and TLS (0.1.0, launcher 0.2.0) — L1-4 (4 lines)
 - docs/architecture-transport.md § Two modes, one listener — L5-19 (15 lines)
 - docs/architecture-transport.md § Launcher mode (0.2.0) — L20-31 (12 lines)
@@ -111,11 +113,35 @@
 - docs/architecture-transport.md § Decisions — L86-97 (12 lines)
 - docs/architecture-transport.md § Tests — L98-106 (9 lines)
 - docs/architecture-transport.md § Known limitations — L107-113 (7 lines)
+- docs/architecture-storage.md § Architecture: database engines (0.3.0) — L1-4 (4 lines)
+- docs/architecture-storage.md § Engines and how they store data — L5-22 (18 lines)
+- docs/architecture-storage.md § Set-up and creation — L23-37 (15 lines)
+- docs/architecture-storage.md § Connections and secrets — L38-48 (11 lines)
+- docs/architecture-storage.md § Memory engine — L49-53 (5 lines)
+- docs/architecture-storage.md § Key-value layout (Redis, DynamoDB, Cassandra) — L54-61 (8 lines)
+- docs/architecture-storage.md § Limits to know — L62-68 (7 lines)
+- docs/architecture-storage.md § Deviations as built (0.3.0, ADR-099) — L69-80 (12 lines)
+- docs/architecture-storage.md § Decided questions — L81-85 (5 lines)
+- docs/architecture-storage.md § Decisions — L86-90 (5 lines)
+- docs/architecture-outage.md § Architecture: outages and severity (0.3.0, planned) — L1-4 (4 lines)
+- docs/architecture-outage.md § Declaring an outage — L5-13 (9 lines)
+- docs/architecture-outage.md § The answer — L14-34 (21 lines)
+- docs/architecture-outage.md § Severity — L35-42 (8 lines)
+- docs/architecture-outage.md § Which calls count — L43-47 (5 lines)
+- docs/architecture-outage.md § Limits — L48-53 (6 lines)
+- docs/architecture-outage.md § Decisions — L54-58 (5 lines)
+- docs/architecture-history.md § Architecture: audit history (0.3.0, planned) — L1-4 (4 lines)
+- docs/architecture-history.md § Outage history (REQ-069) — L5-12 (8 lines)
+- docs/architecture-history.md § Broken contracts (REQ-070) — L13-18 (6 lines)
+- docs/architecture-history.md § Paging — L19-23 (5 lines)
+- docs/architecture-history.md § Limits — L24-29 (6 lines)
+- docs/architecture-history.md § Decisions — L30-33 (4 lines)
 
 Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 ## Sub-documents (ai-docs)
 
+- ai-docs/architecture-plan-0.3.0.md — PLAN 0.3.0: components, settings per engine, data flows, SQL migration 0004 per dialect, KV layout and engine mapping, atomicity per operation, outage rules, test plan (conformance suite), ordered steps 1 to 14 for the Principal Engineer, NFR, security, risks. Human docs: docs/architecture-storage.md, docs/architecture-outage.md, docs/architecture-history.md.
 - ai-docs/architecture-plan-0.2.0.md — PLAN 0.2.0 (not built yet; REFINE 5 applied): answered product questions Q1 (macOS plain executable, ADR-084) and Q2 (launcher HTTPS with a local certificate, ADR-082), TECHNICAL items, migration sketch `0003_map.sql`, ordered steps 1 to 15 for the Principal Engineer, tests per REQ, NFR and security acceptance, risks.
 - docs/architecture-start.md, docs/architecture-map.md, docs/architecture-distribution.md (0.2.0, human) — indexed in docs/architecture.md.
 - ai-docs/architecture-plan-0.1.0.md — PLAN 0.1.0: components, data model DDL, store operations, ordered steps for the Principal Engineer, test plan, NFR targets, risks (0.1.0 built; REFINE 4 list at its top).
@@ -127,9 +153,13 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - 0.0.1: PLAN done, REFINE 1 done (ADR-030 to ADR-033), REFINE 2 done (ADR-034; deviations ADR-035 to ADR-040). Implemented and released (state in ai-docs/code.md).
 - 0.1.0: PLAN done (REQ-033 to REQ-045, REQ-007, REQ-015 and REQ-030 rewritten). REFINE 2 (user answer on HTTPS) and REFINE 3 (user decisions: initial `admin`/`password` kept, plain HTTP on loopback only without certificate, no self-signed, plugin opt-in kept) applied. Decisions ADR-041 to ADR-063. No question open. Implemented (state in ai-docs/code.md). REFINE 4 (user accepted the engineer's deviations): ADR-044, ADR-059, ADR-063 amended, human docs updated.
 - 0.2.0: PLAN done (REQ-046 to REQ-061; ADR-064 to ADR-084; REFINE 5 applied (Q1, Q2); human docs architecture-start, architecture-map, architecture-distribution; plan in ai-docs/architecture-plan-0.2.0.md). Implemented per the business REQ statuses (REQ-046 to REQ-061). REFINE 6: REQ-048 visibility decided (ADR-085); the code as last read still returns the full database status to every visitor (open for the Principal Engineer). No product question open.
+- 0.3.0: PLAN done, implemented (state in ai-docs/code.md) (REQ-062 to REQ-070; ADR-086 to ADR-098; plan in ai-docs/architecture-plan-0.3.0.md). Human docs architecture-storage, architecture-outage, architecture-history (new). REFINE 1 done: Q1 and Q2 answered by the user (ADR-092, ADR-091). REFINE 2 done: ADR-090 amended (TLS also for addresses from a flag or the environment, opt-out `--database-allow-unencrypted`); ADR-099 records the deviations of the build; human docs updated; no question open.
 
 ## Open questions
 
+- 0.3.0 Q1 closed (user answer: the AWS default credential chain only; the form asks region and optional endpoint URL): ADR-092.
+- 0.3.0 Q2 closed (user answer: the memory engine is refused on any listener address other than loopback; a shared server uses a stored engine): ADR-091.
+- 0.3.0 [TECHNICAL] Cassandra replication: set-up field, default SimpleStrategy with factor 1; ADR-089.
 - 0.2.0 Q1 closed (user answer "Plain executable (Recommended)", no extra cost; Terminal opens on macOS): ADR-084.
 - 0.2.0 Q2 closed (user answer "Local HTTPS", browser warning accepted; changes the 0.1.0 no-self-signed rule for the launcher only): ADR-082, ADR-083. Safari and the local certificate are to verify on a Mac before release.
 - 0.2.0 [TECHNICAL] database settings take effect at once (ADR-068); REQ-051 wording "next start" to align by the product manager.
@@ -147,6 +177,8 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - No login rate limit in 0.1.0 (ADR-058; residual risk, future work).
 - Container: distroless nonroot runtime, `linux/amd64`, port 8443 with a mounted certificate and key, GHCR tags version and latest (ADR-054, ADR-055, ADR-061).
 - Dependencies: new Rust crates `argon2` 0.6.0 (ADR-042), `tokio-rustls` 0.26.6, `rustls` 0.23.46 (ring, TLS 1.3 only), `rustls-pki-types` 1.16.0, `hyper-util` 0.1.21 (ADR-059), and `rcgen` 0.14.10 (tests; from 0.2.0 also the launcher's local certificate, ADR-083); no cookie crate, no `subtle` (ADR-044).
+
+- 0.3.0: six SQL and key-value engines plus memory, one set of store traits (ADR-086 to ADR-092); settings per engine, 0.2.0 files read as PostgreSQL (ADR-093); visibility by one conditional pointer write (ADR-094); severity on client calls and the outage answer computed from the map (ADR-095, ADR-096); history as append-only events and failed runs (ADR-097); one conformance suite for every engine (ADR-098).
 
 ## ADRs (id — context — choice — alternatives — reason)
 
@@ -236,11 +268,29 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - ADR-084 macOS and Windows executables (Q1 closed; user answer "Plain executable (Recommended)"; amends ADR-066) — one plain executable per platform, no app bundle, no code signing and no notarisation in 0.2.0 (no paid Apple Developer membership, no Windows signing certificate); on macOS a double click opens Terminal where the broker runs (assumption, to verify on a Mac at release); Gatekeeper may refuse an unsigned file downloaded through a browser on first run and SmartScreen may warn on Windows: the release notes give the one-time allow step (to verify on each platform); a signed and notarised `.app` later, when the owner has the membership, with the secrets in CI — alternatives: unsigned `.app` zip (Gatekeeper warning, right-click Open), signed and notarised `.app` (paid membership now) — reason: the user's choice, no extra cost.
 - ADR-085 Database visibility (REQ-048; REFINE 6, user decision "anonymous visitors see only whether a database is connected, signed-in users see the details"; amends ADR-067 reason and the 0.2.0 draft of the status route) — the banner on every page and `GET /api/v1/status` show an anonymous visitor only `{"database":{"connected":true|false}}`; host, port, database name, user and the reason of a missing connection only to a signed-in user (session); the password never; `setupRequired` is not in the anonymous view (the set-up page's state comes from the server, TECHNICAL, the Principal Engineer checks the page script) — alternatives: details to everyone (the first draft; exposes the database host to the public), no status for anonymous visitors (the banner would need a session) — reason: the user's decision; a public page must not reveal the database host or name, and yes or no is enough for a visitor.
 
+- ADR-086 Engine family and trait contract (0.3.0; REQ-062, REQ-063) — the three traits stay the contract; each engine implements them: SQL engines with their own SQL (`store::postgres`, `store::mysql`, `store::sqlite`), key-value engines through one generic `KvStore<B: KvBackend>` (`store::kv`) — one SQL text for all dialects (sqlx Any: placeholders, partial unique index, jsonb, advisory locks differ), an ORM (Diesel, SeaORM: no Cassandra, DynamoDB or Redis), KV for every engine including PostgreSQL (rewrites the 0.2.0 schema, needs a data migration, loses the database constraints REQ-004 and REQ-030 rely on) — reason: the business keeps existing PostgreSQL data working; each engine uses its strongest primitives; parity is checked by one conformance suite (ADR-098).
+- ADR-087 SQL engines (0.3.0; REQ-062) — PostgreSQL unchanged in behaviour (migrations moved to `migrations/postgres/`, content unchanged); MySQL via `sqlx` `mysql` (`migrations/mysql/`, `utf8mb4_bin` names for case-sensitive uniqueness, `DATETIME(6)` UTC (as built: BIGINT microseconds, ADR-099), generated column `active_team_id` with a unique index for one active token, since MySQL has no partial index); SQLite via `sqlx` `sqlite` (file, WAL, busy timeout, bundled SQLite, one writer). Migration 0004 per dialect adds `service_calls.severity` and `details` and table `fault_events`. Alternatives: MySQL or SQLite as "compatible PostgreSQL" (fails on partial index and jsonb), dropping MySQL (business asks for it) — reason: constraints stay in the database for every SQL engine.
+- ADR-088 Key-value engines (0.3.0; REQ-062) — Redis (`redis` 1.8.3: string keys, `SET NX`, Lua compare-and-set, set index, no `KEYS`), DynamoDB (`aws-sdk-dynamodb` 1.141.0 with `aws-config` 1.13.4: one table `<prefix>_kv`, partition `coll`, sort `key`, conditional writes, paged Query, on-demand billing), Cassandra (`scylla` 1.10.0, rustls feature, no OpenSSL: table `kv` with partition `coll`, `IF NOT EXISTS` and `IF version = ?`). Documents are JSON with a `version`; values over 300 KB are chunked (DynamoDB 400 KB item limit). Collections are scoped by service so scans are bounded. Alternatives: native schema per engine (three more schemas and three conformance paths), DynamoDB single-table design per entity (more key rules, same chunking) — reason: one generic store over three primitives keeps the logic tested once (on memory) and the adapters small. Consequence: scans are bounded by service scope, not indexed; the business volume is assumed (assumption).
+- ADR-089 Provisioning and identifiers (0.3.0; REQ-063, REQ-047) — `store::provision::ensure_database` per engine: PostgreSQL `CREATE DATABASE` through maintenance database `postgres`; MySQL `CREATE DATABASE IF NOT EXISTS`; SQLite creates the file (parent folder must exist); Cassandra `CREATE KEYSPACE IF NOT EXISTS` with replication from settings (default SimpleStrategy factor 1, TECHNICAL, development default); DynamoDB table prefix with a marker item; Redis namespace with a marker key (`SET NX`). One name rule for every engine, `^[A-Za-z][A-Za-z0-9_]{0,47}$` (`model::DatabaseName`), quoted per dialect, never joined unchecked. No creation right: refused with the missing right named, nothing saved, no-database state (REQ-049). Alternatives: a free name rule per engine (more checks, injection surface), creation by the operator only (refused by REQ-063) — reason: one check, safe for every engine.
+- ADR-090 Connection security (0.3.0; REQ-062, user answer 0.1.0 Q1 "100% secure"; amended at 0.3.0 REFINE 2: the rule covers addresses given by flag or environment too) — TLS by default for non-loopback hosts on every engine (PostgreSQL and MySQL TLS through rustls or the driver, Cassandra and Redis through rustls, DynamoDB as below); certificate verification always on, no "accept invalid" option. Addresses (`CONTRACTBROKER_DATABASE_URL`, the flag): PostgreSQL and MySQL force verified TLS with name check whatever `sslmode`/`ssl-mode` says; `redis://` and `rediss://...#insecure` are refused off loopback (use `rediss://`); DynamoDB refuses plain HTTP to another machine when the AWS environment or profile names the endpoint. Opt-out for addresses only: `--database-allow-unencrypted` / `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true|false` (only these values); the address is then used as written. Set-up form and settings file: checkbox `allowUnencrypted` (file key `allow_unencrypted`), default off, stored; a plain connection to a non-loopback host needs it. Loopback hosts and Unix sockets need no TLS. Passwords and keys only in the settings file (0600, ADR-069), never in logs, types holding them have no `Debug`; driver errors are filtered (password and connection string removed). Code: `DatabaseConfig::{Url, UnencryptedUrl}`, rules in `store/provision.rs`. Upgrade: an address of another machine whose server offers no TLS, or a certificate the system does not trust, no longer connects without the opt-out. Alternatives: no TLS option (simpler, a plain connection by default), TLS only when the operator types a URL with a TLS scheme (hidden default) — reason: the 0.1.0 security answer applies to the broker's own links too; the exception is explicit and recorded.
+- ADR-091 Memory engine (0.3.0; REQ-064; Q2 answered by the user) — `store::kv::memory` (`MemoryBackend`, a `HashMap` in a `RwLock`), nothing persisted, selectable on the set-up screen as "memory (no database server)" only when the listener is a loopback address; refused on any other listener address (user answer Q2; the set-up form does not offer it, and a settings file that selects it with a non-loopback listener stops the start with the reason in words; the loopback rule of ADR-060); the 0.1.0 bootstrap rule recreates the initial administrator at each start (consequence: the default password returns after a restart, on loopback only); start-up warning logged. Alternatives: allowed on any address with a warning (the first business wording, rejected by the user), SQLite in memory (`:memory:`, runs the SQL code but not the KV code; a second path to test), no memory engine (refused by the business) — reason: the memory backend runs the whole KV logic in unit tests without containers.
+- ADR-092 DynamoDB credentials (0.3.0; REQ-062; Q1 answered by the user) — the AWS default credential chain only (environment, profile, instance or container role), read by the AWS SDK at run time; the broker stores no AWS secret; the set-up form has region and optional endpoint URL only (endpoint for DynamoDB Local). Alternative refused by the user: access key and secret typed in the set-up form and stored in the settings file (0600). Consequence: a desktop operator sets the AWS environment or profile before the start; a missing credential is reported by its name, never a secret (TECHNICAL).
+- ADR-093 Settings format and compatibility (0.3.0; REQ-051, REQ-062) — `[database]` with `engine` and one table per engine (`[database.postgres]`, `[database.mysql]`, `[database.sqlite]`, `[database.cassandra]`, `[database.dynamodb]`, `[database.redis]`); a 0.2.0 file (flat PostgreSQL keys) is read as `engine = "postgres"` and rewritten in the new form at the next save; `CONTRACTBROKER_DATABASE_URL` is accepted for the schemes `postgres://`, `mysql://`, `sqlite:`, `redis://` only (parsed by the driver's option type, never joined by hand); the other engines by settings or the set-up form. Alternatives: one flat table with engine-specific keys (unclear), a URL for every engine (user name and password in a URL string, unclear validation) — reason: typed fields per engine, validated at the set-up test.
+- ADR-094 Atomicity and visibility (0.3.0; REQ-069, REQ-070, REQ-004) — SQL engines use transactions as in 0.2.0; KV engines use no multi-item transaction: a publication writes its documents under a new id first, then one conditional write on `head/<service>` makes them visible (readers follow only `head`); uniqueness is `create` on a reservation key; the first administrator is `create` on `meta/bootstrap` (as built: aggregates and the `locks` table, ADR-099); the publications log row is written after the commit (a crash between commit and log loses a log row, not data; accepted). Orphan documents are swept at start-up (TECHNICAL; not built, ADR-099). Alternatives: DynamoDB `TransactWriteItems` and Redis `MULTI` (the 4 MB and 100-item limits, cluster and Cassandra have no equivalent), Cassandra logged batches (atomic, not isolated, LWT not allowed across partitions) — reason: one rule for every KV engine, testable on memory.
+- ADR-095 Severity and client definitions (0.3.0; REQ-066, REQ-067, REQ-068) — `model::Severity` ordered `WARNING < HIGH < CRITICAL`, default `HIGH`; each client call carries `severity` (optional; absent means `HIGH`; schemaVersion stays 1, an additive field); the plugin takes the severity of the nearest `@ContractProvider` for each call (REQ-014 nearest-wins rule), `HIGH` when none; `service_calls` gets `severity` (the highest of the pair's calls) and `details` (`[{endpoint: "METHOD /path", severity}]`); rows without `details` (published before 0.3.0) are rebuilt once at start-up from the stored client definitions (idempotent; no SQL backfill, so every engine uses the same code) and count `HIGH`. Alternatives: a schemaVersion 2 (every client must change, older plugins refused), severity on the provider side (the business rule is caller side, Q1 answered), a SQL backfill from jsonb (differs per engine) — reason: additive, one code path.
+- ADR-096 Outage endpoint (0.3.0; REQ-065, REQ-066, REQ-067) — `POST /api/v1/services/{service}/outage`, team token covering the service (REQ-058 scope), body empty or `{}` (4 KiB limit, not used); the answer computed first from the latest version with clients of each service (ADR-075 order) by the pure function `map::affected`, then the fault is set (`set_by` team) and a `fault_events` row of kind `outage` is written; 200 with `{"affectedComponents": [...]}`; `name` is the canonical service name; `affectedFunctionality` entries `{type, endpoint}` with endpoint `METHOD /path`, sorted and unique; a component both ways once with the higher severity. MCP not extended (business decision). Alternatives: `PUT fault` returning the answer (mixes a 204 route with a body), a new fault route with a body (the same), a notification pushed to the down service's callers (no channel exists, REQ-057 has none) — reason: one explicit declaration route with the answer in its response.
+- ADR-097 History (0.3.0; REQ-069, REQ-070) — `fault_events(id UUIDv7, service, kind set|clear|outage, actor_type team|account|operator, actor, at, severity, affected)`, append only: every set or clear path writes it (REST, admin page, MCP, CLI); broken contracts are not copied: they are the existing failed `verification_runs` with their findings (ADR-024 keeps every run); reads `GET /api/v1/history/outages?service=` and `GET /api/v1/history/broken-contracts?service=`, open (REQ-006), newest first, `limit` default 100 and max 500, opaque `before` cursor; page `/history` for signed-in readers (REQ-069); no update or delete route, a test checks it. Alternatives: a second copy of failed runs (duplicated data, a sync risk), a generic event log for everything (more code, the business asks two lists), a time limit (business: none) — reason: no duplicate of verification data.
+- ADR-098 Conformance tests and the Docker rule (0.3.0; REQ-062 to REQ-064) — one test body (`tests/store_conformance/`) runs against memory, SQLite (file in a temporary folder), PostgreSQL, MySQL, Redis, Cassandra and DynamoDB Local (containers; `testcontainers-modules` where a module exists, else `GenericImage`); a container that cannot start fails the test, it is never skipped silently (a skipped engine would lower coverage without notice); the Rust coverage gate needs Docker on the machine that runs the suite; CI runs it on the Linux runner (Docker present). Alternatives: tests only on PostgreSQL and memory (the other engines unchecked), an opt-in environment variable to skip containers (silent gaps) — reason: parity is the business promise of "all the major databases".
+
+- ADR-099 Deviations of the 0.3.0 build from the plan (0.3.0 implementation, recorded at REFINE 2 from the implementation report; amends ADR-087, ADR-089, ADR-091, ADR-094) — (1) MySQL and SQLite store times as BIGINT microseconds, not `DATETIME(6)`; (2) locks are rows of a `locks` table (first administrator and the other exclusive steps), not the advisory lock, `GET_LOCK` or `BEGIN IMMEDIATE` of the plan; (3) session expiry uses the broker clock read from PostgreSQL; (4) key-value engines store aggregate records changed by compare-and-set (`meta/teams`, `meta/accounts`, `meta/names`, `services/<name>`), not one record per entity; a publication still writes its documents first and then one compare-and-set on the service record; (5) no start-up sweep of orphan documents or chunks (ADR-094 planned one): roadmap; (6) the set-up "test" creates the Cassandra keyspace and the DynamoDB table; (7) the settings page lists the memory engine also off loopback; the server refuses it, the start stops with the reason (ADR-091 planned that the form would not offer it). Alternatives and reasons: not recorded in the implementation report; (5) and (7) are open debt (roadmap).
+
 ## Component map
 
 See docs/architecture.md (diagram) and the sub-documents. Rust modules (0.1.0): config, transport (ADR-059 to ADR-062: listener mode, certificate loading, TLS accept loop, HSTS), model, store, auth, account, session, rights, api, definitions, resolve, web, ui, admin, app, error. Java modules: contract-annotations (ADR-035), contract-core (reads JSON/YAML OpenAPI and converts Swagger 2.0), contract-analysis, contract-broker-client, contract-maven-plugin.
 
 0.2.0 additions: Rust modules `launcher`, `settings`, `store::backend`, `map`, `mcp`; `transport::host_check`, `transport::local_cert`; `api` setup, status, map, faults, alias and settings routes; `web` map and set-up pages. Java: `@ContractServiceName` in contract-annotations, alias reading in contract-analysis, `putAlias` in contract-broker-client, alias publication in contract-maven-plugin. Example projects in `example/` (outside the reactor).
+
+0.3.0 additions: Rust `store::kv` (generic KV store, `KvBackend`), `store::kv::{memory,redis,dynamodb,cassandra}`, `store::mysql`, `store::sqlite`, `store::provision`, `model::{DatabaseName, Engine, Severity}`; `map::affected` (pure); API `outage` and `history` routes; pages `/history` and the engine fields of set-up. Java: `ContractProvider.severity`, `Severity` in contract-annotations, nearest severity in contract-analysis, the `severity` field of a call in contract-core and contract-maven-plugin. Human docs: architecture-storage, architecture-outage, architecture-history.
 
 ## NFR targets
 
@@ -257,6 +307,22 @@ See docs/architecture-quality.md § Crate and library shortlist (versions, licen
 - Map read p95 under 300 ms for 500 services and 5,000 calls; map page 500 nodes under 1 s; fault visible on next read.
 - Atomic settings save; no background task added. Details: docs/architecture-start.md, docs/architecture-map.md.
 
+## NFR targets 0.3.0 (assumptions, not measured; detail in ai-docs/architecture-plan-0.3.0.md)
+
+- Outage answer p95 under 300 ms on PostgreSQL for 500 services and 5,000 calls; other engines under 1 s (assumption). Set-up test (connect, create or check, migrate) within 10 s. History: at most 500 entries per request, default 100.
+- Start-up re-derivation of pre-0.3.0 call rows under 5 s for 500 services (assumption). Container image 60 MB target at risk: measure at release (ADR in the release notes if changed).
+- One active token per team and one administrator under concurrency in every engine (conformance tests).
+
+## Crates 0.3.0 (added to the shortlist of docs/architecture-quality.md)
+
+- `sqlx` 0.9.1 gets the features `mysql` and `sqlite` (MIT OR Apache-2.0, MSRV 1.94; `libsqlite3-sys` 0.40.0 bundled, SQLite is public domain, MSRV 1.88).
+- `scylla` 1.10.0 (MIT OR Apache-2.0, MSRV 1.94), rustls feature, no OpenSSL. Cassandra adapter (ADR-088).
+- `redis` 1.8.3 (BSD-3-Clause, MSRV 1.88), tokio and rustls features. Redis adapter. The 2.0.0-rc.4 pre-release is not used.
+- `aws-sdk-dynamodb` 1.141.0 and `aws-config` 1.13.4 (Apache-2.0, MSRV 1.94.1). DynamoDB adapter; large transitive tree (licence check at coding time with `cargo tree`).
+- `uuid` 1.29.3 (Apache-2.0 OR MIT, MSRV 1.89), feature `v7`: time-ordered history ids (ADR-097).
+- Test only: `testcontainers-modules` 0.15.0 modules for MySQL, Redis and Cassandra where available (else `GenericImage`), `amazon/dynamodb-local` image for DynamoDB.
+- Rejected: Diesel and SeaORM (no key-value engines, ADR-086), `cassandra-cpp` (C++ driver build), hand-written SigV4 for DynamoDB (security and maintenance), memory SQLite as the memory engine (ADR-091). All checked licences are compatible with GPL-3.0-only (permissive); MSRV below the project's 1.100.
+
 ## Crates 0.2.0 (added to the shortlist of docs/architecture-quality.md)
 
 - `rmcp` 3.12.1 (Apache-2.0, MSRV 1.88), `open` 5.4.5 (MIT), `toml` 1.2.3 (MIT or Apache-2.0), `directories` 6.0.0 (MIT or Apache-2.0). Maven: `central-publishing-maven-plugin` 0.12.0 (Apache-2.0); gpg, source and javadoc plugins at the latest 3.x (to fix at coding time). MSRV of toml, open and directories checked at coding time (`cargo check` on the local 1.100 toolchain is the floor used by the project).
@@ -264,6 +330,7 @@ See docs/architecture-quality.md § Crate and library shortlist (versions, licen
 
 ## Risks (for future work)
 
+- 0.3.0: scope size (six engines, three client libraries, outage, history): batches at release; the conformance suite is the gate. Docker needed for the coverage run. Cassandra and DynamoDB limits (partition by service scope, 300 KB chunks, on-demand cost is the owner's). Redis durability is the server's configuration; no cluster. Container image size (AWS SDK). Memory engine: the 0.1.0 administrator bootstrap returns after each restart (Q2). A component can declare only its own outage (token scope): consumers cannot report a provider down with their own token (tell users).
 - 0.2.0: Safari cookie on `serve`'s plain loopback and on the launcher's certificate (to verify on a Mac, ADR-082); macOS Gatekeeper and Windows SmartScreen for unsigned executables (ADR-084); Windows console (ADR-066); database password in clear in the settings file (business accepted); fault history absent; `rmcp` dependency count and build time; Maven Central first real publish only at the first tag and versions immutable; example end-to-end run manual; REQ-051 wording to align (ADR-068); Maven 4 not supported by the Central publishing plugin (keep Maven 3.9.x in the release job).
 
 - Shallow constant propagation: some URLs unresolved (ADR-017).
