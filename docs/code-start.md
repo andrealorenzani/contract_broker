@@ -5,8 +5,8 @@ Design: [architecture](architecture.md). Broker modules: [code-broker.md](code-b
 ## Starting the broker
 
 - Without a command (`src/launcher.rs`) the broker serves HTTPS on a loopback address (default `127.0.0.1:8080`) with its own certificate, kept in the `tls` folder next to the settings file, and opens the browser. It starts with or without a database. Without one the printed address carries a launch token (`#setup=...`) that the set-up page sends in the `X-Setup-Token` header.
-- `serve` behaves as before: it needs a database and never makes a certificate.
-- In plain HTTP and in the launcher the `Host` header must name the listener (`403 forbidden_host`).
+- `serve` needs a database and a certificate pair, and never makes a certificate; `certificate` makes one.
+- On the plain listener and in the launcher the `Host` header must name the listener (`403 forbidden_host`).
 
 ## Settings
 

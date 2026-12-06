@@ -297,7 +297,7 @@ async fn an_administrator_changes_the_settings_and_the_database() {
     assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.text);
     let fixed = put("settings/running", json!({"pool_size": 3})).await;
     assert_eq!(fixed.status, StatusCode::CONFLICT, "{}", fixed.text);
-    let startup = json!({"listen": "0.0.0.0:80", "http_listen": "0.0.0.0:8081"});
+    let startup = json!({"listen": "0.0.0.0:80", "http_listen": "127.0.0.1:8081"});
     let saved = put("settings/startup", startup).await;
     assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.text);
     // Each part has its own fields, and the start-up checks refuse what could not start.
@@ -307,6 +307,9 @@ async fn an_administrator_changes_the_settings_and_the_database() {
         ("settings/startup", json!({"body_limit": 1})),
         ("settings/startup", json!({"http_listen": "localhost:1"})),
         ("settings/startup", json!({"http_listen": "0.0.0.0:80"})),
+        ("settings/startup", json!({"http_listen": "0.0.0.0:8081"})),
+        ("settings/startup", json!({"http_listen": "[::1]:8081"})),
+        ("settings/startup", json!({"http_listen": "127.0.0.2:8081"})),
         ("settings/startup", json!({"tls_certificate": "/nowhere"})),
     ] {
         let bad = put(path, body.clone()).await;
@@ -321,7 +324,7 @@ async fn an_administrator_changes_the_settings_and_the_database() {
         .browse(&admin, Method::GET, "/api/v1/admin/settings", None)
         .await
         .json();
-    assert_eq!(shown["editable"]["http_listen"]["value"], "0.0.0.0:8081");
+    assert_eq!(shown["editable"]["http_listen"]["value"], "127.0.0.1:8081");
     assert_eq!(shown["editable"]["http_listen"]["source"], "file");
     let other = Db::new().await;
     let target = fields(&other);
@@ -335,7 +338,7 @@ async fn an_administrator_changes_the_settings_and_the_database() {
     assert_eq!(other.store.users().await.unwrap().len(), 1);
     let file = load(&folder.path().join("settings.toml")).unwrap();
     assert_eq!(file.server.body_limit, Some(4096));
-    assert_eq!(file.server.http_listen.as_deref(), Some("0.0.0.0:8081"));
+    assert_eq!(file.server.http_listen.as_deref(), Some("127.0.0.1:8081"));
     assert_eq!(
         file.database.unwrap().name,
         target["name"].as_str().unwrap()

@@ -35,7 +35,11 @@ run plugin-build "${maven[@]}" -f java/pom.xml install -DskipTests
 
 export CONTRACTBROKER_SETTINGS="$work/settings.toml"
 export CONTRACTBROKER_DATABASE_URL="sqlite://$work/broker.db"
-"$executable" serve --listen "127.0.0.1:$port" >"$work/broker.log" 2>&1 &
+# HTTPS is the main listener and needs a pair; the example POMs reach the broker over plain
+# HTTP on 127.0.0.1, which is accepted for that address only.
+"$executable" certificate >/dev/null
+"$executable" serve --listen "127.0.0.1:$((port + 1))" --http-listen "127.0.0.1:$port" \
+  >"$work/broker.log" 2>&1 &
 broker=$!
 for _ in $(seq 1 100); do
   curl -sf -o /dev/null "$url/health" && break

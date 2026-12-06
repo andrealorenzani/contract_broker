@@ -54,6 +54,7 @@ Browser opening uses the `open` crate (MIT): `open` on macOS, `start` on Windows
 ## Command line (REQ-050)
 
 - Existing: `admin team|token|user ...` (0.1.0).
+- 0.6.1: `certificate` makes the local certificate and key of the HTTPS listener (REQ-146; options and defaults in [certificate](architecture-certificate.md)).
 - New: `admin fault list`, `admin fault set <service>`, `admin fault clear <service>` (who = `operator`); `config show` (no secret); `config database set --host --port --name --user` with the password from standard input; `config database test`.
 - `config` commands work without a database, except `test` and the `admin` commands, which need one (as today).
 

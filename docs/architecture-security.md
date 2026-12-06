@@ -20,14 +20,14 @@
 | Spoofing: guessing a password | Argon2id (cost per attempt, about 50 to 100 ms per try on the reference server); at most 4 hashes at a time; no login rate limit in 0.1.0 (residual, future work) |
 | Spoofing: an account name is probed | sign-in gives the same 401 for unknown, wrong and disabled; a dummy hash equalises the time (registration still reveals a taken name, 409) |
 | Spoofing: session fixation | a new session on each sign-in; the old one is deleted |
-| Spoofing: a fake broker answers the client | HTTPS with a certificate the client trusts (the browser, the JDK trust store of the plugin); the broker never generates a self-signed certificate (REQ-044); the launcher alone makes one, for its loopback listener, which the user accepts once in the browser (ADR-082, ADR-083) |
-| Tampering: a downgrade of the transport | TLS 1.3 only (ADR-059); no plain listener off loopback (ADR-060); HSTS in `serve`'s HTTPS mode |
+| Spoofing: a fake broker answers the client | HTTPS with a certificate the client trusts (the browser, the JDK trust store of the plugin); the broker starts only with a certificate and key (REQ-147); the launcher and the command `certificate` make one (ADR-082, ADR-083, ADR-173); the user accepts a self-signed one once in the browser |
+| Tampering: a downgrade of the transport | TLS 1.3 only (ADR-059); no start without a certificate (ADR-170); plain HTTP only on the loopback listener, from this machine (ADR-169, ADR-171); HSTS on the main listener |
 | Tampering: SQL injection through names or documents | parameterised queries only; names validated by `model` and `account` before the store |
 | Tampering: a malicious OpenAPI or client document | size limit (default 10 MiB); strict JSON parsing with serde (depth limit); structural checks; the plugin validates the documents it reads with `swagger-parser`; external files are refused above 10 MiB before parsing, YAML is read into generic trees only, and Swagger 2.0 is converted before the upload |
 | Tampering: cross-site request forgery on the configuration page | `SameSite=Strict` cookie; JSON content type required on session routes (sign-in and registration included); `X-CSRF-Token` derived from the session; `Origin` host checked when sent (see [configuration page](architecture-config-page.md)) |
 | Repudiation: who published, deployed, verified, changed what | `publications`, `deployments`, `verification_runs` record the token id; administration logs the acting account and the change |
 | Information disclosure: token, password or session in logs, in POM, in the build output | tokens read from the environment or a property, never written to the POM or the log; logs carry no token, password, session and no document body; the plugin redacts the token in its errors |
-| Information disclosure: passwords, tokens and session cookies on the network | HTTPS in HTTPS mode (ADR-059) and in the launcher (ADR-082); plain HTTP only on a loopback address (ADR-060); `Secure` cookie always (ADR-062); the plugin refuses plain HTTP to a remote broker unless opted in (REQ-015) |
+| Information disclosure: passwords, tokens and session cookies on the network | HTTPS on the main listener (ADR-170) and in the launcher (ADR-082); plain HTTP only on `127.0.0.1`, from this machine (ADR-169, ADR-171); `Secure` cookie always (ADR-062); the plugin and the decorations accept `http://` only to `127.0.0.1` (ADR-175) |
 | Information disclosure: contracts read by unauthorised people | reads are open by business rule; the broker serves them over HTTPS when it has a certificate; restricting the network is the operator's responsibility (documented in the README at release) |
 | Information disclosure: settings page shows secrets | the settings view has no database user, password, token or session |
 | Information disclosure: database credentials | database URL from the environment; never logged |
@@ -45,7 +45,7 @@
 - **Token format**: prefix `cbt_` plus 32 random bytes in base64url (`rand` from the operating-system RNG). The prefix lets secret scanners find leaks.
 - **Session format** (0.1.0): prefix `cbs_` plus 32 random bytes; cookie `cb_session` with `HttpOnly`, `SameSite=Strict`, `Path=/` and always `Secure` (ADR-062); idle timeout 30 minutes, absolute 12 hours; the CSRF token is derived from the session token (base64url of SHA-256 over a fixed prefix and the session token), not stored; only the session's digest is stored.
 - **Passwords** (0.1.0): Argon2id, default parameters of the `argon2` crate (19 MiB, 2 passes, 1 lane), 16-byte salt from the operating-system RNG; at least 12 characters, at most 1024 bytes; a new password differs from the current one and from the username; the initial `password` is changed at the first sign-in.
-- **Transport** (0.1.0, [transport](architecture-transport.md)): with a certificate and key the broker serves HTTPS only, TLS 1.3 only, on its one listener (ADR-059). Without them it serves plain HTTP only on a loopback address and refuses to start on any other (ADR-060). The key file must not be readable by group or others on Unix (ADR-061). The plugin refuses `http://` to a non-loopback broker unless `contractbroker.allowInsecureHttp=true` (REQ-015, ADR-026).
+- **Transport** (0.6.1, [transport](architecture-transport.md), [listeners](architecture-listeners.md)): the main listener serves HTTPS only, TLS 1.3 only, on any address, and the broker does not start without a certificate and key (ADR-059, ADR-170). An optional plain listener serves every route only on `127.0.0.1` and closes connections from other machines (ADR-169, ADR-171). The key file must not be readable by group or others on Unix (ADR-061). The plugin and the decorations accept `http://` only to `127.0.0.1` (REQ-015, ADR-175); the property `contractbroker.allowInsecureHttp` is ignored.
 - **Launcher HTTPS** (0.2.0, ADR-082, ADR-083): the no-command launcher serves TLS 1.3 only on loopback, with the settings certificate or a local self-signed one: ECDSA P-256, valid 365 days, names `127.0.0.1`, `::1` and `localhost` only, in no trust store, key file mode `0600`. The certificate is reused while more than 30 days remain. No HSTS in launcher responses.
 - **Validation**: service, version, environment, team and provider names use one pattern each (letters, digits, `.`, `_`, `-`; length limits); every name starts with a letter or digit; usernames are lowercase `[a-z0-9._-]`, 3 to 64 characters; the path and the body must agree on names.
 - **Secrets at rest**: no clear token, password or session in the database; database credentials only from the environment.
@@ -106,13 +106,23 @@
 - **Public page**: `github_page/` is public and static: no script, no external resource, no personal address in the community documents, no internal workflow text; facts come from the changelog and release notes (ADR-166).
 - **Supply chain**: the `png` crate (MIT OR Apache-2.0) is a dev-dependency only, for the picture test; no new runtime crate.
 
+## Additions in 0.6.1
+
+- **Network disclosure**: every connection that leaves the machine is HTTPS (REQ-145); the plain listener is on `127.0.0.1` only and refuses other machines at accept (ADR-169, ADR-171). Breaking for existing setups that used plain HTTP from another machine.
+- **Downgrade at start-up**: no start without a certificate and key (ADR-170, REQ-147); a remote plain address left in the settings file stops the start (ADR-172); an expired certificate stops the start (ADR-172).
+- **Key and certificate files**: the command never overwrites an existing file without `--force`; both keys (authority and server) are created with mode `0600` before their first byte is written (ADR-173, ADR-180). Windows: owner-only is not enforced by the code (accepted, to check at build).
+- **Trust** (ADR-180): the command makes an authority (`tls/ca.crt`, key `tls/ca.key`) and a server certificate signed by it. Whoever holds the authority's key can sign certificates for any name, and every client that trusts `ca.crt` (through `caCertificate`) trusts them; so the authority key stays on the broker's machine, mode `0600`, and is never given to `serve`. The server key (`tls/broker.key`) is the only key `serve` reads, and a leaked server key lets its holder answer for the server's names until the certificate expires or is renewed (no revocation in 0.6.1).
+- **Client check**: one rule in `contract-broker-client` for the plugin and the decorations (ADR-175); no new trust store is changed by the command.
+- **Browser cookie over plain loopback**: the `Secure` cookie over `127.0.0.1` in Safari is to verify (ADR-178).
+- **Supply chain**: no new runtime crate; `rcgen` and `x509-parser` now also serve the command (ADR-173).
+
 ## Residual risks
 
 - A database address to another machine can still be plain when the operator uses the opt-out (`--database-allow-unencrypted`, `allowUnencrypted`); the operator's choice, recorded in the settings or the environment (ADR-090).
 
 - A leaked team token writes for that team until revoked (accepted, business known limitation).
 - Reads are open to anyone who reaches the broker: a network control is required.
-- (0.4.0) Plain HTTP carries team tokens and reads from any address (ADR-100, ADR-101): a token sent over it can be read on the network; passwords and session cookies never cross it from a non-loopback address.
+- (0.6.1) Plain HTTP exists only on `127.0.0.1` (ADR-169): passwords, session cookies and team tokens sent over it can be read by other programs of the same machine (accepted by the user, option B; stated on the project page and in the README).
 - The launcher's certificate is self-signed: a user who accepts its warning for another program on the same loopback port trusts that program for the session (accepted; the address is printed in the console).
 - No login rate limit in 0.1.0 (see above); the certificate is renewed by a restart (ADR-061); a Safari user may be unable to sign in over `serve`'s plain loopback HTTP (ADR-062, to verify at release; the launcher is HTTPS, ADR-082).
 - Unsigned executables (ADR-084): Gatekeeper and SmartScreen may refuse or warn on the first run; no signing until the owner has a membership or certificate.

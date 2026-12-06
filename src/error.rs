@@ -54,9 +54,6 @@ pub enum ApiError {
     /// Too many attempts from this address.
     #[error("too many requests")]
     TooManyRequests,
-    /// A page, sign-in or account call over plain HTTP from another machine.
-    #[error("this is served over HTTPS, or over plain HTTP from the broker's own machine only")]
-    HttpsRequired,
     /// A request for another host name or from another origin.
     #[error("this broker is not served under that host name or origin")]
     ForbiddenHost,
@@ -97,7 +94,6 @@ impl ApiError {
             Self::DatabaseUnreachable(_) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, "database_unreachable")
             }
-            Self::HttpsRequired => (StatusCode::FORBIDDEN, "https_required"),
             Self::ForbiddenHost => (StatusCode::FORBIDDEN, "forbidden_host"),
             Self::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),

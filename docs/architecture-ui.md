@@ -29,7 +29,7 @@ Each section is a full-width panel; it is shown only when the role allows it:
 2. **Create users** (admin): create an account with a role and a temporary password, which must be changed at its first sign-in (`POST /api/v1/admin/users`, ADR-111); list users, change role, disable, reset password.
 3. **Running settings** (admin): body limit, pool size, request timeout. Saved to the settings file; applied at the next start (`PUT /api/v1/admin/settings/running`).
 4. **Database** (admin): the set-up of REQ-047 with its connection test; a change takes effect at once (existing routes, ADR-068).
-5. **Start-up settings** (admin): listen address, certificate and key files, plain HTTP address for token calls (ADR-100). Validated by the start-up checks before save; applied at the next start (`PUT /api/v1/admin/settings/startup`).
+5. **Start-up settings** (admin): listen address, certificate and key files, loopback plain HTTP address for token calls (`127.0.0.1` only, ADR-169). Validated by the start-up checks before save; applied at the next start (`PUT /api/v1/admin/settings/startup`).
 
 ## Map (REQ-074, REQ-075, REQ-077)
 
@@ -63,7 +63,7 @@ Each section is a full-width panel; it is shown only when the role allows it:
 | `DELETE /api/v1/admin/teams/{team}` | writer or admin, CSRF | 204; the team's services are deleted (REQ-081, ADR-113) |
 | `PUT /api/v1/admin/services/{service}/team` | admin, CSRF | 204; assigns the service to the team named in the body (REQ-082, ADR-114) |
 
-Errors: `403 https_required` for a page or session route on a plain connection from a non-loopback peer (see [transport](architecture-transport.md)).
+Errors: from 0.6.1 a plain connection from another machine is closed at once (see [listeners](architecture-listeners.md)); the `403 https_required` answer of 0.4.0 is no longer sent.
 
 ## Non-functional targets (0.4.0, assumptions, not measured)
 

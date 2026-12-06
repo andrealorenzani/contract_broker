@@ -2,12 +2,21 @@
 
 ## Latest changes
 
+- **0.6.1** — every connection that leaves the machine is encrypted: the broker serves HTTPS only and has no plain listener for other machines; plain HTTP stays only on `127.0.0.1`, when asked with `--http-listen`; the new command `contract_broker certificate` makes a certificate authority and a server certificate signed by it, with their keys; the Maven plugin accepts a plain `http://` broker URL only to `127.0.0.1`.
 - **0.6.0** — Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin; Spring Boot 3 projects with Camel 3 stop the build with a clear message; a splash screen per version is shown once per browser; community documents on GitHub and a project page with transparent pictures.
 - **0.5.0** — the Maven plugin analyses Apache Camel 4 routes and REST DSL endpoints, Apache HttpClient 5 and Retrofit calls; HTTP and HTTPS on `localhost` are documented and checked, with the plugin's `caCertificate` file; an example of Camel producer and consumer; the README is a short guide and the usage details are in these documents.
 - **0.4.2** — the continuous integration checks the Java dependencies for known advisories, and the Guava library of the Maven plugin is pinned to a version without the known advisory.
 - **0.4.1** — hardening: a sign-in lock after 5 failed attempts (15 minutes) and a registration limit of 10 per hour per client address; a `/health` route, the `contract_broker health` command and a container health check; certificate reload on the configuration page and an expiry warning at start-up; accepted host names for a reverse proxy; the set-up page shows why a database does not connect; configuration changes in the history; Spring Boot 4 projects and an optional `caCertificate` file in the Maven plugin; paged Cassandra and DynamoDB reads; pinned base images; the database TLS rule covers Cassandra nodes.
 
 Older changes: [changelog](changelog.md) and the release notes in [releases](../releases/).
+
+## Upgrading to 0.6.1
+
+- Breaking: the broker no longer starts without a certificate and key. Run `contract_broker certificate` (or set `CONTRACTBROKER_TLS_CERT` and `CONTRACTBROKER_TLS_KEY` to a server certificate and key of your own); the server pair made by the command is found without a setting in the `tls` folder next to the settings file.
+- A plain address that is not `127.0.0.1` (`--http-listen`, `CONTRACTBROKER_HTTP_LISTEN` or the settings file, including a value of 0.4.0 to 0.6.0) stops the start with a message. Other machines use `https://`.
+- A certificate past its end stops the start: renew the server pair with `contract_broker certificate --force`, which keeps the authority and `ca.crt`. A server certificate made by the command lasts 365 days by default.
+- The container needs the mounted certificate and key; the empty-variables way to plain HTTP is gone.
+- Maven builds: change `brokerUrl` to `https://` and set `caCertificate` to the authority file `ca.crt` for the local certificates; `http://localhost` and any plain URL to another host stop the build. Plain `http://127.0.0.1` is still accepted.
 
 ## Upgrading to 0.4.1
 

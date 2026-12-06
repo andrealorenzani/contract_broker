@@ -10,7 +10,7 @@ Table `audit_events` (SQL) or collection `audit` (key-value). Team removal and s
 
 ## Certificates and host names
 
-`transport/certificate.rs` serves the certificate through a resolver that can be swapped (`POST /api/v1/admin/tls/reload`); a failed reload keeps the current one. Expiry within 30 days is a warning, past expiry an error, at start-up and at each reload. `transport/hosts.rs` holds the accepted `Host` names (`server.allowed_hosts` in the settings file), applied without a restart.
+`transport/certificate.rs` serves the certificate through a resolver that can be swapped (`POST /api/v1/admin/tls/reload`); a failed reload keeps the current one. Expiry within 30 days is a warning, past expiry an error at each reload and a refusal to start at start-up (`check_start`). `transport/hosts.rs` holds the accepted `Host` names (`server.allowed_hosts` in the settings file), applied without a restart.
 
 ## Database TLS
 

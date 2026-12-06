@@ -2,6 +2,20 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.6.1 — 2026-12-06 21:20 +0000
+### Added
+- `contract_broker certificate` command: it makes a certificate authority (`ca.crt`, the file clients trust) and a server certificate signed by it for the broker's HTTPS listener, four files in all (`ca.crt`, `ca.key`, `broker.crt`, `broker.key`), keys readable by their owner only; `--force` renews the pair and keeps the authority while it is valid (REQ-146, `docs/usage-broker.md#the-certificate-command`).
+- The broker reports at start-up a server certificate that expires within 30 days, and stops when it has expired, naming the renewal command (`docs/usage-broker.md#https-and-certificates`).
+- Project page: a Security section that states the encryption rules, the local certificate and the accepted risks (REQ-138, `docs/business-page.md`).
+- Requirements REQ-145 to REQ-148 built: every connection that leaves the machine is encrypted with HTTPS; the README and the usage documents give the complete HTTPS start steps (`docs/business-broker.md`, `docs/business-access.md`, `docs/usage.md`).
+- Architecture documents: `docs/architecture-certificate.md`; `docs/architecture-listeners.md`, `docs/architecture-transport.md` and `docs/architecture-localhost.md` describe HTTPS on every address that is not loopback and plain HTTP on `127.0.0.1` only.
+
+### Changed
+- Remote access is HTTPS only (REQ-015, REQ-041, REQ-043 to REQ-045, REQ-123, REQ-138): the broker serves HTTPS on every address that is not loopback, and plain HTTP is kept only on `127.0.0.1` for local tools (`--http-listen`, `docs/usage-broker.md#plain-http`).
+- The Maven plugin requires an `https://` broker URL, except a plain `http://` URL to `127.0.0.1`; the property `contractbroker.allowInsecureHttp` has no effect any more and the build warns when it is set (REQ-015, `docs/usage-plugin.md#https-and-the-ca-file`).
+- Breaking: the broker does not start without a certificate and key pair (REQ-147); a plain `http://` broker URL other than `127.0.0.1` stops the build; clients that trust the broker take the `ca.crt` file of the certificate command; setups that reach the broker over plain HTTP from another machine must move to HTTPS (`docs/usage-upgrade.md`).
+- Roadmap: certificate form on the configuration page, trusted certificates and mutual TLS for pipelines are listed as future work.
+
 ## 0.6.0 — 2026-12-06 18:52 +0000
 ### Added
 - Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin (REQ-124 to REQ-144, built; `docs/business-camel.md`).

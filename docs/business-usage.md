@@ -4,7 +4,8 @@ The README is the first thing a new user reads. In 0.5.0 it becomes a short guid
 
 ## Requirements
 
-- REQ-123 (implemented): Everything that runs on the local machine works both over plain HTTP and over HTTPS on `localhost`. The broker serves HTTPS on loopback with the certificate and key the operator gives it. The Maven plugin, the decorations and the examples reach it in either mode; in HTTPS mode the plugin trusts the local certificate through `caCertificate` (REQ-105). Changing the scheme, the port and that one setting is enough.
+- REQ-123 (implemented): Local tools may use plain HTTP to `127.0.0.1`, the accepted local exception (REQ-044, REQ-145). The same tools also work over HTTPS on `localhost`, with the server certificate of REQ-146 and the CA certificate trusted through `caCertificate` (REQ-105). The broker, the Maven plugin, the decorations and the examples reach it in either mode; changing the scheme and the port is enough. Plain HTTP to any other machine is refused.
+- REQ-148 (implemented): The README and the usage documents give the complete HTTPS start steps for a clean local machine, in this order, each copy-pasteable: start MySQL with Docker; create the local CA and server certificates (REQ-146); start the broker over HTTPS with the server certificate on `127.0.0.1` (or with the name the certificate holds); sign in, change the first password, create a team and its token; add the plugin to the POM with an `https://` broker URL and `caCertificate` pointing to the CA certificate; decorate the clients; run `mvn install`. The README states in one line the local exception: plain HTTP is accepted only to `127.0.0.1` (REQ-123, REQ-145). Test: a Rust test reads the README and the usage documents (assumption, as REQ-124 to REQ-126).
 
 ## Documentation items (no requirement)
 
@@ -13,7 +14,7 @@ These are checked by the Documenter and by the README run of the Principal Engin
 - **README structure, in this order**: title and badges; table of contents; What the project is (three short parts: the broker, the Maven plugin, the Java annotations library that decorates the HTTP clients and the application; a few lines each, no database names); Installation (unchanged); Usage; Documentation; Licence; the poem.
 - **Usage steps** (each one a line or two, with its link):
   1. Start a database: MySQL with Docker in the README; other engines in `docs/usage-database.md`.
-  2. Start the broker with the minimal set-up: plain HTTP on `127.0.0.1`; every setting and set-up, including TLS, in `docs/usage-broker.md`.
+  2. Create the local certificate with the broker command (REQ-146), then start the broker over HTTPS on `127.0.0.1`; every setting in `docs/usage-broker.md`.
   3. Sign in, change the first password, create a team and generate its token: `docs/usage-configuration.md`.
   4. Add the plugin to the POM: `docs/usage-plugin.md` (every setting, the two goals, the token, the CA file, the branch rule).
   5. Decorate the HTTP client and the provider application: one example each in the README; every library and every case in `docs/usage-decoration.md` (Spring, Feign, Camel, HttpClient 5, Retrofit).
@@ -25,8 +26,8 @@ These are checked by the Documenter and by the README run of the Principal Engin
 
 ## Decisions
 
-- The README steps use plain HTTP on `127.0.0.1` (MINOR): the simplest copy-pasteable path, and the same one the example already uses. HTTPS on localhost is documented with a certificate made by `openssl` in the same steps of `docs/usage-broker.md` (MINOR), not by the broker: the broker still never generates a certificate, the double-click launcher excepted (REQ-046).
-- The self-signed certificate for localhost has its subject alternative name set to `localhost` and `127.0.0.1`, and is marked as a CA, so that the plugin can trust it as its CA file (assumption; the Principal Engineer confirms it on a real build).
+- 0.6.1 (user answer, option B, MINOR): the README steps use HTTPS. Plain HTTP to `127.0.0.1` stays the one accepted local exception for local tools (REQ-123), stated in one line. The certificate is made by the broker command (REQ-146), not by `openssl`, so the steps need no extra tool.
+- The CA certificate is marked as a certificate authority and is the file the plugin trusts (`caCertificate`); the server certificate names `localhost` and `127.0.0.1` and is not a CA (REQ-146; a CA used as server certificate is refused by the TLS library).
 - The README names MySQL with Docker only (user request); the other engines are in the database document.
 
 ## Known limitations (expected)

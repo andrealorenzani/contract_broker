@@ -29,7 +29,7 @@ Business rules: [splash screen](business-splash.md). Pages and headers: [configu
 - `static/splash.js` reads the local storage key `contract-broker.splash`. When it equals the version written on the dialog (attribute `data-version`), nothing is shown. Otherwise it calls `showModal()`.
 - The version is written when the dialog closes (button or Escape), in its `close` event.
 - If the storage cannot be read or written (disabled storage, private mode), the splash is not shown.
-- The memory is per browser and per origin (scheme, host and port). The HTTPS listener and the plain token listener are different origins, so a browser may see the splash once on each.
+- The memory is per browser and per origin (scheme, host and port). The HTTPS listener and the plain loopback listener (0.6.1) are different origins, so a browser may see the splash once on each.
 - Clearing the browser data shows it again.
 - The configuration page uses the same partial and script: whichever page the browser opens first records the version.
 

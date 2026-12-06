@@ -23,7 +23,7 @@ Install the libraries of this repository once, as in the [README](../README.md#i
   <artifactId>contract-maven-plugin</artifactId>
   <version>0.5.0</version>
   <configuration>
-    <brokerUrl>http://127.0.0.1:8080</brokerUrl>
+    <brokerUrl>https://127.0.0.1:8080</brokerUrl>
     <environment>test</environment>
   </configuration>
   <executions>
@@ -37,7 +37,7 @@ Install the libraries of this repository once, as in the [README](../README.md#i
 </plugin>
 ```
 
-- `brokerUrl` is the address of the broker (required). Plain HTTP to a loopback address gives no warning; plain HTTP to another machine gives a warning in the build log, because the token travels without encryption.
+- `brokerUrl` is the address of the broker (required). It must start with `https://`. The one exception is plain `http://127.0.0.1` (this machine), where the build log says once that the token travels without encryption on this machine; any other plain `http://` URL, including `http://localhost`, stops the build with a message that names the rule. The property `contractbroker.allowInsecureHttp` is removed: when it is set, the build warns that it has no effect.
 - `environment` is required by `verify`: the name of the environment the contracts describe, such as `test`.
 - The service name is the artifact id, unless `serviceName` says otherwise. The first `verify` or `publish` registers the service to the team of the token.
 - The other settings are the checks (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker`: `fail`, `warn` or `ignore`, `fail` by default), `publishBranch` (`main` by default), `externalSwaggers`, `timeoutSeconds` and `skip`. All settings are in [plugin settings](code-plugin.md#using-the-plugin).
@@ -48,12 +48,14 @@ The token is read from `-Dcontractbroker.token`, from a property of the Maven se
 
 ## HTTPS and the CA file
 
-For a broker that serves HTTPS with a certificate the JDK does not know, such as the self-signed certificate of [HTTPS on localhost](usage-broker.md#https-on-localhost), set `caCertificate` (or `CONTRACTBROKER_CA_CERTIFICATE`) to the PEM or DER file of the certificate or of its authority. The file is trusted besides the JDK authorities, and the path is relative to the project. Without it the build fails with `unreachable_broker ... PKIX path building failed`.
+The `brokerUrl` must start with `https://`. A plain `http://` URL is accepted only for `127.0.0.1` (the loopback exception: the build log says once that the token is sent in clear on this machine); any other plain `http://` URL stops the build with a message that names the rule. The former property `contractbroker.allowInsecureHttp` has no effect any more: when set, the build warns.
+
+For a broker that serves HTTPS with a certificate the JDK does not know, such as the server certificate of [the certificate command](usage-broker.md#the-certificate-command), set `caCertificate` (or `CONTRACTBROKER_CA_CERTIFICATE`) to the PEM or DER file of its authority (`ca.crt` for that command), not to the server certificate. The file is trusted besides the JDK authorities, and the path is relative to the project. Without it the build fails with `unreachable_broker ... PKIX path building failed`.
 
 ```xml
 <configuration>
-  <brokerUrl>https://localhost:8443</brokerUrl>
-  <caCertificate>/home/you/contract-broker-tls/tls.crt</caCertificate>
+  <brokerUrl>https://127.0.0.1:8080</brokerUrl>
+  <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
   <environment>test</environment>
 </configuration>
 ```

@@ -21,10 +21,10 @@ Transport and accounts:
 - The certificate reload is on the configuration page only: there is no command-line reload, no automatic watch of the files and no automatic issuance.
 - TLS 1.3 only; no client certificates; no OCSP stapling.
 - HSTS keeps browsers on HTTPS for a year after the last HTTPS response.
-- Plain HTTP carries team tokens and reads without encryption from any address; Safari may refuse the session cookie on loopback plain HTTP.
+- Plain HTTP exists only on `127.0.0.1` and carries passwords, session cookies and tokens without encryption on that machine, so other programs of the machine can read them; Safari may refuse the session cookie on loopback plain HTTP.
 - The key file check may refuse a valid key on Docker Desktop bind mounts.
 - The initial password `password` is public until it is changed; whoever reaches the broker first can take the `admin` account.
-- Passwords and session cookies are accepted only over HTTPS or from loopback; plain HTTP from another machine never carries them.
+- Passwords, session cookies and tokens are accepted only over HTTPS or on plain HTTP from this machine; a plain connection from another machine is closed.
 - Registration answers 409 for a taken name, so it reveals which names exist.
 - Reads of the REST API need no account, so an untrusted account can read everything the REST API shows.
 - The four roles are fixed; there is no custom role.
@@ -62,7 +62,7 @@ Analysis:
 Start and database:
 
 - The launch address with its token is visible in the process list to other local users while the set-up runs.
-- The Host check of plain HTTP and of the launcher refuses a reverse proxy that keeps the public Host header (`403 forbidden_host`) unless its host name is accepted, see [plain HTTP](usage-broker.md#plain-http).
+- The Host check of the loopback plain listener and of the launcher refuses a reverse proxy that keeps the public Host header (`403 forbidden_host`) unless its host name is accepted, see [plain HTTP](usage-broker.md#plain-http).
 - The database password is kept in clear in the settings file, protected only by file permissions.
 - Not yet checked by hand: the double-click start on macOS and Windows, the certificate warning in Safari, Chrome and Firefox, and the set-up, configuration and map pages.
 

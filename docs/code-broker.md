@@ -8,7 +8,7 @@ One binary, `contract_broker`, with two modes: the HTTP service and the administ
 |---|---|
 | `app` | wiring: logging, shutdown signal, `bootstrap` (first administrator), `serve`, `run` (the command line) |
 | `config` | command line and environment settings (`clap`), `RuntimeSettings` shown on the page; the database URL is never printed |
-| `transport` | listener mode, certificate and key loading, TLS 1.3 accept loop, connection bounds, HSTS, the rule for plain connections by peer address |
+| `transport` | listener mode, certificate and key loading, TLS 1.3 accept loop, connection bounds, HSTS, the plain-HTTP rule (`127.0.0.1` only, other peers closed); `transport::issue` is the `certificate` command and `transport::local_cert` the certificate generator |
 | `model` | validated names (`ServiceName`, `Version`, `Environment`, `TeamName`, `ProviderName`, `Username`) and `Role` |
 | `store` | the storage traits (together: `Broker`) and one implementation per database engine: [code-storage.md](code-storage.md) |
 | `auth` | write token generation (`cbt_` + 256 random bits), SHA-256 hash, `registrant` (registration) and `authorize` (early refusal of a write by a non-owner; the store decides) |
@@ -27,9 +27,10 @@ One binary, `contract_broker`, with two modes: the HTTP service and the administ
 
 ```sh
 export CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database  # or mysql://, sqlite:, redis://
-contract_broker serve                                   # plain HTTP on 127.0.0.1:8080
+contract_broker certificate                             # broker.crt and broker.key in the settings `tls` folder
+contract_broker serve                                   # HTTPS on 127.0.0.1:8080 with that pair
 contract_broker serve --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key
-contract_broker serve --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key --http-listen 0.0.0.0:8080
+contract_broker serve --tls-cert tls.crt --tls-key tls.key --http-listen 127.0.0.1:8081   # plus plain HTTP on this machine
 ```
 
 The database tables are created or updated at start-up. Log lines are coloured only when standard error is a terminal.
@@ -38,9 +39,9 @@ The database tables are created or updated at start-up. Log lines are coloured o
 |---|---|---|
 | `--database-url` | `CONTRACTBROKER_DATABASE_URL` | required; prefer the variable, which other users cannot see |
 | `--listen` | `CONTRACTBROKER_LISTEN` | `127.0.0.1:8080`; an IP address and a port, host names are refused |
-| `--http-listen` | `CONTRACTBROKER_HTTP_LISTEN` | none; a further plain HTTP address next to the main one |
-| `--tls-cert` | `CONTRACTBROKER_TLS_CERT` | none; PEM certificate chain, leaf first |
-| `--tls-key` | `CONTRACTBROKER_TLS_KEY` | none; PEM private key, on Unix not readable by group or others (`chmod 0400`) |
+| `--http-listen` | `CONTRACTBROKER_HTTP_LISTEN` | none (off); plain HTTP, `127.0.0.1` with a port only; anything else stops the start |
+| `--tls-cert` | `CONTRACTBROKER_TLS_CERT` | `tls/broker.crt` next to the settings file when both default server files exist; PEM certificate chain, leaf first |
+| `--tls-key` | `CONTRACTBROKER_TLS_KEY` | `tls/broker.key` likewise; PEM private key, on Unix not readable by group or others (`chmod 0400`) |
 | `--body-limit` (bytes) | `CONTRACTBROKER_BODY_LIMIT` | 10485760 (10 MiB) |
 | `--pool-size` | `CONTRACTBROKER_POOL_SIZE` | 10 |
 | `--request-timeout` (seconds) | `CONTRACTBROKER_REQUEST_TIMEOUT` | 60 |
@@ -49,16 +50,23 @@ The database tables are created or updated at start-up. Log lines are coloured o
 
 ## Transport
 
-- With a certificate and key the main listener serves HTTPS only (TLS 1.3, HTTP/1.1). Without them it serves plain HTTP, on any address. One of the two alone is refused. A renewed certificate is read again from the configuration page ([certificates](code-security.md)).
-- `--http-listen` adds a plain listener next to the main one; it must differ from it.
-- Every plain connection is judged by its peer address. Loopback gets every route (the `Host` header must name the listener). Any other machine gets only the REST reads and token writes (`services`, `teams`, `endpoints`, `map`, `faults`, `history`, `status` under `/api/v1`) and `/mcp`; the rest answers `403 https_required`, and cookies are dropped. No header changes this.
-- Team tokens sent over plain HTTP travel in clear; the broker warns at start when a plain listener is open to other machines.
-- The memory store is refused when any listener is open beyond loopback.
+- The main listener serves HTTPS only (TLS 1.3, HTTP/1.1), every route, on any address. No pair stops the start (`TransportError::NoPair` names `broker.crt`, `broker.key` and `contract_broker certificate`); one of the two alone is refused; a certificate past its end stops the start (`Certificates::check_start`, names `certificate --force`). The default pair is resolved by `Context::use_default_pair` (flag, environment and file win). A renewed certificate is read again from the configuration page ([certificates](code-security.md)).
+- `--http-listen` is an optional plain listener (`Mode::Plain`). `check_plain_address` accepts the IPv4 address `127.0.0.1` only (any port): not `localhost`, `::1`, `127.0.0.2`, wildcards, `::ffff:127.0.0.1` or a network address. It is checked in `serve` (also for an old value of the settings file), in `settings::apply` and again in `serve_with`. It must differ from the main address.
+- A plain connection from a non-loopback peer is closed at accept, before any byte is read (`admits_plain`); the `Host` header must name the listener (`403 forbidden_host`). The session cookie is always `Secure`; HSTS is sent on HTTPS only.
+- The memory store is refused when the main listener is not loopback.
 - Bounds: 10 s for the TLS handshake, 30 s for the headers of a request (also on an idle kept connection), 1024 connections, 10 s to finish open requests when stopping.
+
+## The certificate command
+
+`contract_broker certificate [--name N]... [--days D] [--ca P] [--ca-key P] [--certificate P] [--key P] [--force]` (`src/transport/issue.rs`, arguments `config::CertificateArgs`). It makes four files, by default in the `tls` folder of the settings (created `0700`): `ca.crt` and `ca.key` (the authority, trusted by clients, never read by `serve`) and `broker.crt` and `broker.key` (the server pair `serve` loads). Rules: names are DNS names (labels 1 to 63 of letters, digits and `-`, no leading or trailing `-`, at most 253 characters) or IP addresses, at most 20, default `localhost` and `127.0.0.1`, for the server certificate only; days 1 to 825 (default 365) for the server certificate, the authority has 3650 (`AUTHORITY_DAYS`); any existing file of the four is refused unless `--force`; keys are created new with mode `0600` (Unix) before any byte; the files written by a failed run are removed; the report names paths, names, both end dates and `authority: kept` or `authority: new ... clients must take the new ca certificate`, never a key.
+
+`--force` replaces the server pair and reuses the authority when `authority_usable` holds (its key loads, the certificate is a CA made for that key, it is valid beyond the new server end); otherwise both authority files are replaced.
+
+Certificates (`transport::local_cert`, rcgen, ECDSA P-256 PKCS#8, serial 16 random bytes, positive): `generate_authority` (CA critical, key usages certificate and CRL signing, no names, CN `contract_broker local CA`), `generate_signed(spec, authority_key_pem)` (not a CA, digital signature, server authentication, exactly the SANs, CN the first name, signed with the authority key; the issuer is rebuilt from the fixed authority name and usages, so the authority certificate is never parsed back) and `generate` (self-signed non-CA, the launcher's `ensure`). Finding that led to the split: rustls (webpki) refuses a CA certificate as the server's own (`CaUsedAsEndEntity`); with the split a rustls client that trusts `ca.crt` verifies the name for real (`tests/broker/certificate.rs`), and the JDK trusts `ca.crt` for the signed server certificate (`TrustedCertificatesTest`).
 
 ## Health
 
-`GET /health` (no sign-in, also for other machines over plain HTTP) answers `200 ok` when the store can be read within 5 s, else `503 unavailable`. `contract_broker health` asks it on this machine from the listen address and certificate of the settings; over HTTPS it accepts exactly the configured certificate (the first of the file). Code: `src/health.rs`.
+`GET /health` (no sign-in) answers `200 ok` when the store can be read within 5 s, else `503 unavailable`. `contract_broker health` asks it on this machine from the listen address and certificate of the settings; over HTTPS it accepts exactly the configured certificate (the first of the file). Code: `src/health.rs`.
 
 ## Container
 
@@ -68,7 +76,7 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
   -e CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database contract_broker
 ```
 
-Both base images are pinned by digest, and the image has a health check (`contract_broker health`). A certificate renewed on disk but not yet reloaded makes the check fail. The mounted directory holds `tls.crt` and `tls.key`; the key must belong to user 65532 with mode `0400`. Setting `CONTRACTBROKER_TLS_CERT` and `CONTRACTBROKER_TLS_KEY` to empty values serves plain HTTP instead (token calls and reads only from outside the container). Releases publish the image as `ghcr.io/andrealorenzani/contract_broker` with the version and `latest` tags (`linux/amd64`).
+Both base images are pinned by digest, and the image has a health check (`contract_broker health`). A certificate renewed on disk but not yet reloaded makes the check fail. The mounted directory holds `tls.crt` and `tls.key`; the key must belong to user 65532 with mode `0400`. The image has no plain HTTP setting; without the mounted files it stops at start-up. Releases publish the image as `ghcr.io/andrealorenzani/contract_broker` with the version and `latest` tags (`linux/amd64`).
 
 ## Accounts
 

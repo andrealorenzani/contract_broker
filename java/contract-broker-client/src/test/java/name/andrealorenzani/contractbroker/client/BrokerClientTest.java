@@ -187,7 +187,7 @@ class BrokerClientTest {
     try (ServerSocket socket = new ServerSocket(0)) {
       closed = socket.getLocalPort();
     }
-    URI nobody = BrokerAddress.parse("http://localhost:" + closed);
+    URI nobody = BrokerAddress.parse("http://127.0.0.1:" + closed);
     try (BrokerClient client = new BrokerClient(nobody, TOKEN, Duration.ofSeconds(5))) {
       UnreachableBrokerException error =
           assertThrows(
@@ -197,31 +197,6 @@ class BrokerClientTest {
       assertThrows(UnreachableBrokerException.class, () -> client.consumers("a", "test"));
       Thread.interrupted();
     }
-  }
-
-  // covers: REQ-015, REQ-045
-  @Test
-  void plainHttpIsAcceptedAndToldWhenItLeavesTheMachine() {
-    for (String url :
-        List.of(
-            "https://broker.example.com", "http://localhost:8080", "http://127.0.0.1",
-            "http://[::1]:80/")) {
-      assertFalse(BrokerAddress.isPlainToAnotherMachine(BrokerAddress.parse(url)), url);
-    }
-    for (String url :
-        List.of("http://broker.example.com", "HTTP://127.example.com", "http://10.0.0.1")) {
-      assertTrue(BrokerAddress.isPlainToAnotherMachine(BrokerAddress.parse(url)), url);
-    }
-    for (String url :
-        List.of(
-            "ftp://localhost", "localhost:8080", "https://user:pw@host", "https://host?x=1",
-            "https://host#f", "https://a b", "")) {
-      assertThrows(IllegalArgumentException.class, () -> BrokerAddress.parse(url), url);
-    }
-    assertThrows(IllegalArgumentException.class, () -> BrokerAddress.parse(null));
-    assertEquals(
-        "http://broker.example.com",
-        BrokerAddress.parse("http://broker.example.com/").toString());
   }
 
   // covers: REQ-072

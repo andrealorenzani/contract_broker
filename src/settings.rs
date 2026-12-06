@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 pub const SETTINGS_ENV: &str = "CONTRACTBROKER_SETTINGS";
 /// Environment variable of the database URL.
 pub const DATABASE_URL_ENV: &str = "CONTRACTBROKER_DATABASE_URL";
-/// Environment variable of the plain HTTP address for token calls.
+/// Environment variable of the plain HTTP address (127.0.0.1 only).
 pub const HTTP_LISTEN_ENV: &str = "CONTRACTBROKER_HTTP_LISTEN";
 /// `true` lets a database URL reach another machine without TLS.
 pub const DATABASE_ALLOW_UNENCRYPTED_ENV: &str = "CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED";
@@ -110,7 +110,7 @@ pub struct ServerSettings {
     /// IP address and port.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub listen: Option<String>,
-    /// IP address and port of the plain HTTP listener for token calls.
+    /// IP address and port of the plain HTTP listener (127.0.0.1 only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub http_listen: Option<String>,
     /// Largest request body, in bytes.
@@ -276,7 +276,7 @@ pub struct Context {
 pub struct Effective {
     /// Listen address.
     pub listen: Sourced<SocketAddr>,
-    /// Plain HTTP address for token calls, when set.
+    /// Plain HTTP address (127.0.0.1 only), when set.
     pub http_listen: Option<Sourced<SocketAddr>>,
     /// Certificate file.
     pub tls_cert: Option<Sourced<PathBuf>>,
@@ -535,6 +535,33 @@ impl Context {
         resolve(self, &self.file()?)
     }
 
+    /// Fills the certificate and the key with the pair that `contract_broker certificate` makes,
+    /// when none is set by flag, variable or file and both files are in the `tls` folder next to
+    /// the settings file.
+    pub fn use_default_pair(&self, effective: &mut Effective) {
+        if effective.tls_cert.is_some() || effective.tls_key.is_some() {
+            return;
+        }
+        let Some(folder) = self.path.as_deref().and_then(Path::parent) else {
+            return;
+        };
+        let folder = folder.join("tls");
+        let (certificate, key) = (
+            folder.join(transport::DEFAULT_CERTIFICATE),
+            folder.join(transport::DEFAULT_KEY),
+        );
+        if certificate.is_file() && key.is_file() {
+            let own = |value| {
+                Some(Sourced {
+                    value,
+                    source: Source::Default,
+                })
+            };
+            effective.tls_cert = own(certificate);
+            effective.tls_key = own(key);
+        }
+    }
+
     /// Saves the file.
     pub fn save(&self, settings: &Settings) -> Result<(), SettingsError> {
         save_atomic(self.path.as_deref().ok_or(SettingsError::NoPath)?, settings)
@@ -602,7 +629,7 @@ pub struct StartupChange {
     /// Listen address.
     #[serde(default, deserialize_with = "present")]
     pub listen: Option<Option<String>>,
-    /// Plain HTTP address for token calls.
+    /// Plain HTTP address (127.0.0.1 only).
     #[serde(default, deserialize_with = "present")]
     pub http_listen: Option<Option<String>>,
     /// Certificate file.
@@ -644,7 +671,7 @@ pub struct Change {
     /// Listen address.
     #[serde(default, deserialize_with = "present")]
     pub listen: Option<Option<String>>,
-    /// Plain HTTP address for token calls.
+    /// Plain HTTP address (127.0.0.1 only).
     #[serde(default, deserialize_with = "present")]
     pub http_listen: Option<Option<String>>,
     /// Certificate file.
@@ -780,7 +807,10 @@ pub fn apply(context: &Context, change: Change) -> Result<Vec<SettingChange>, Se
             "it must differ from the listen address",
         ));
     }
-    transport::prepare(after.certificate(), after.key())?;
+    if let Some(http) = &after.http_listen {
+        transport::check_plain_address(http.value)?;
+    }
+    transport::check_settings(after.certificate(), after.key())?;
     context.save(&file)?;
     Ok(previous
         .into_iter()

@@ -68,6 +68,8 @@ pub struct Cli {
 pub enum Command {
     /// Run the HTTP service.
     Serve(ServeArgs),
+    /// Make the certificate and key that `serve` needs (HTTPS is the only way to the broker).
+    Certificate(CertificateArgs),
     /// Ask the running broker of this machine whether it is healthy (the container check).
     Health,
     /// Administer teams, tokens, accounts and faulty services.
@@ -84,20 +86,51 @@ pub enum Command {
     },
 }
 
+/// Flags of the `certificate` command.
+#[derive(Debug, Clone, Default, Args)]
+pub struct CertificateArgs {
+    /// A name the certificate is valid for: a host name or an IP address; repeat for more (default:
+    /// localhost and 127.0.0.1, at most 20).
+    #[arg(long = "name")]
+    pub names: Vec<String>,
+    /// Days of validity of the server certificate, from 1 to 825 (default 365).
+    #[arg(long)]
+    pub days: Option<u32>,
+    /// Where to write the certificate of the authority that clients trust (default: ca.crt in the
+    /// `tls` folder of the settings).
+    #[arg(long)]
+    pub ca: Option<PathBuf>,
+    /// Where to write the private key of the authority, created readable by its owner only
+    /// (default: ca.key in the `tls` folder of the settings).
+    #[arg(long)]
+    pub ca_key: Option<PathBuf>,
+    /// Where to write the server certificate (default: broker.crt in the `tls` folder of the
+    /// settings).
+    #[arg(long)]
+    pub certificate: Option<PathBuf>,
+    /// Where to write the server private key, created readable by its owner only (default: broker.key in
+    /// the `tls` folder of the settings).
+    #[arg(long)]
+    pub key: Option<PathBuf>,
+    /// Replace the server pair that exists (the authority is kept while it stays valid).
+    #[arg(long)]
+    pub force: bool,
+}
+
 /// Flags of the HTTP service. Each one wins over its environment variable, which wins over the
 /// settings file.
 #[derive(Debug, Clone, Default, Args)]
 pub struct ServeArgs {
-    /// IP address and port to listen on (CONTRACTBROKER_LISTEN, default 127.0.0.1:8080); without
-    /// a certificate and key it is plain HTTP, and other machines get token calls and reads only.
+    /// IP address and port to listen on, always HTTPS (CONTRACTBROKER_LISTEN, default
+    /// 127.0.0.1:8080); the certificate and key are required.
     #[arg(long, value_parser = listen_address)]
     pub listen: Option<SocketAddr>,
-    /// Further IP address and port for plain HTTP (CONTRACTBROKER_HTTP_LISTEN, off by default):
-    /// token calls and reads for other machines.
+    /// Further plain HTTP listener (CONTRACTBROKER_HTTP_LISTEN, off by default), for 127.0.0.1
+    /// only, such as 127.0.0.1:8081; connections from other machines are closed.
     #[arg(long, value_parser = listen_address)]
     pub http_listen: Option<SocketAddr>,
-    /// PEM file of the TLS certificate chain, leaf first (CONTRACTBROKER_TLS_CERT); with the key,
-    /// the broker serves HTTPS.
+    /// PEM file of the TLS certificate chain, leaf first (CONTRACTBROKER_TLS_CERT); default
+    /// broker.crt in the `tls` folder of the settings, as `contract_broker certificate` writes it.
     #[arg(long)]
     pub tls_cert: Option<PathBuf>,
     /// PEM file of the TLS private key, readable by the broker's user only
@@ -194,7 +227,7 @@ impl DatabaseArgs {
 pub struct RuntimeSettings {
     /// Listen address.
     pub listen: String,
-    /// Plain HTTP address for token calls.
+    /// Plain HTTP address (127.0.0.1 only).
     pub http_listen: Option<String>,
     /// `https` or `plain`.
     pub transport: &'static str,
@@ -227,11 +260,7 @@ impl RuntimeSettings {
                 .http_listen
                 .as_ref()
                 .map(|address| address.value.to_string()),
-            transport: if effective.tls_cert.is_some() {
-                "https"
-            } else {
-                "plain"
-            },
+            transport: "https",
             tls_certificate: effective
                 .certificate()
                 .map(|path| path.display().to_string()),
@@ -463,6 +492,39 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(args.tls_key, Some(PathBuf::from("/tls/tls.key")));
+    }
+
+    // covers: REQ-146
+    #[test]
+    fn the_certificate_command_takes_names_days_paths_and_force() {
+        let parse = |args: &[&str]| {
+            Cli::try_parse_from([&["contract_broker", "certificate"], args].concat())
+                .unwrap()
+                .command
+        };
+        let Some(Command::Certificate(none)) = parse(&[]) else {
+            panic!("the certificate command");
+        };
+        assert!(none.names.is_empty() && none.days.is_none() && !none.force);
+        let Some(Command::Certificate(all)) = parse(&[
+            "--name",
+            "a.example",
+            "--name",
+            "10.0.0.5",
+            "--days",
+            "30",
+            "--certificate",
+            "c.crt",
+            "--key",
+            "c.key",
+            "--force",
+        ]) else {
+            panic!("the certificate command");
+        };
+        assert_eq!(all.names, ["a.example", "10.0.0.5"]);
+        assert_eq!(all.days, Some(30));
+        assert_eq!(all.key, Some(PathBuf::from("c.key")));
+        assert!(all.force);
     }
 
     #[test]

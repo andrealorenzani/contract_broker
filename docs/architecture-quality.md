@@ -63,7 +63,7 @@ Rust (versions from the crates.io index on 2026-11-26; the exact versions are ch
 | ring | 0.17.14 | Apache-2.0 AND ISC | cryptographic provider of rustls, already in the tree through sqlx (0.1.0; MSRV 1.66) |
 | rustls-pki-types | 1.16.0 | MIT or Apache-2.0 | certificate and key types, PEM parsing (0.1.0; MSRV 1.60) |
 | hyper-util | 0.1.21 | MIT | connection serving for the TLS accept loop, features `server-auto` and `tokio` (0.1.0; MSRV 1.85; already in the tree through axum) |
-| rcgen | 0.14.10 | MIT or Apache-2.0 | generates the launcher's local certificate (0.2.0, ADR-083, `ring` backend) and the test certificates of the transport tests; never used for `serve` (0.1.0; MSRV 1.88) |
+| rcgen | 0.14.10 | MIT or Apache-2.0 | generates the launcher's local certificate (0.2.0, ADR-083, `ring` backend) and the command's certificate (0.6.1, ADR-173) and the test certificates of the transport tests; `serve` never generates one (MSRV 1.88) |
 | container: `rust:1-bookworm`, `gcr.io/distroless/cc-debian12:nonroot` | tags | build image, Apache-2.0 runtime image | container build and runtime (0.1.0; see [container image](architecture-container.md)) |
 
 Java (latest stable on Maven Central on 2026-11-26):

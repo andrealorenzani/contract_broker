@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! The launcher's own certificate: self-signed, for the loopback names only, kept on disk and
-//! added to no trust store. `serve` never calls this module.
+//! The one generator of self-signed certificates: the launcher's own certificate (loopback names
+//! only, kept on disk) and the authority and the server certificate of the `certificate` command. Nothing here adds a certificate
+//! to a trust store.
 
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     path::{Path, PathBuf},
 };
 
+use rand::TryRng;
 use rcgen::{
-    CertificateParams, DnType, ExtendedKeyUsagePurpose, KeyPair, KeyUsagePurpose, SanType,
+    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
+    KeyUsagePurpose, SanType, SerialNumber,
 };
 use time::{Duration, OffsetDateTime};
 use x509_parser::{extensions::GeneralName, pem::parse_x509_pem};
@@ -38,6 +41,91 @@ pub enum LocalCertError {
     },
 }
 
+/// What a generated certificate says.
+#[derive(Debug, Clone)]
+pub struct Spec {
+    /// The common name of its subject.
+    pub common_name: String,
+    /// Its subject alternative names.
+    pub names: Vec<SanType>,
+    /// The start of its validity.
+    pub not_before: OffsetDateTime,
+    /// The end of its validity.
+    pub not_after: OffsetDateTime,
+}
+
+/// Common name of the authority of the `certificate` command.
+pub const AUTHORITY_NAME: &str = "contract_broker local CA";
+
+/// A random 16-byte positive serial number, without a leading zero byte. Without random bytes the
+/// serial stays rcgen's own random one.
+fn serial() -> Option<SerialNumber> {
+    let mut serial = [0_u8; 16];
+    rand::rngs::SysRng.try_fill_bytes(&mut serial).ok()?;
+    serial[0] = (serial[0] & 0x7f) | 0x40;
+    Some(SerialNumber::from_slice(&serial))
+}
+
+/// The parameters of a certificate that names hosts: not a CA, digital signature, server
+/// authentication.
+fn server_params(spec: &Spec) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    params
+        .distinguished_name
+        .push(DnType::CommonName, spec.common_name.as_str());
+    params.subject_alt_names.clone_from(&spec.names);
+    params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+    params.serial_number = serial();
+    params.not_before = spec.not_before;
+    params.not_after = spec.not_after;
+    params
+}
+
+/// The parameters of the authority: a CA (basic constraints, critical) that signs certificates
+/// and revocation lists, with no names.
+fn authority_params(not_before: OffsetDateTime, not_after: OffsetDateTime) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    params
+        .distinguished_name
+        .push(DnType::CommonName, AUTHORITY_NAME);
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    params.serial_number = serial();
+    params.not_before = not_before;
+    params.not_after = not_after;
+    params
+}
+
+/// Makes a self-signed certificate that names hosts (not a CA) and its ECDSA P-256 key, both as
+/// PEM text (the key as PKCS#8).
+pub fn generate(spec: &Spec) -> Result<(String, String), rcgen::Error> {
+    let pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
+    let signed = server_params(spec).self_signed(&pair)?;
+    Ok((signed.pem(), pair.serialize_pem()))
+}
+
+/// Makes the authority and its key, as PEM text (the key as PKCS#8).
+pub fn generate_authority(
+    not_before: OffsetDateTime,
+    not_after: OffsetDateTime,
+) -> Result<(String, String), rcgen::Error> {
+    let pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
+    let signed = authority_params(not_before, not_after).self_signed(&pair)?;
+    Ok((signed.pem(), pair.serialize_pem()))
+}
+
+/// Makes a server certificate (not a CA) and its key, signed with the key of the authority made
+/// by [`generate_authority`] (`authority_key` is its PEM).
+pub fn generate_signed(spec: &Spec, authority_key: &str) -> Result<(String, String), rcgen::Error> {
+    let ca_key = KeyPair::from_pem(authority_key)?;
+    // The issuer is described by what the authority certificate holds: its name and key usages.
+    let issuer = Issuer::new(authority_params(spec.not_before, spec.not_after), ca_key);
+    let pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
+    let signed = server_params(spec).signed_by(&pair, &issuer)?;
+    Ok((signed.pem(), pair.serialize_pem()))
+}
+
 /// The files of the certificate and the key in `folder`, made anew unless the ones there are
 /// still good for more than 30 days, for the same names, and usable.
 pub fn ensure(folder: &Path, now: OffsetDateTime) -> Result<(PathBuf, PathBuf), LocalCertError> {
@@ -46,30 +134,26 @@ pub fn ensure(folder: &Path, now: OffsetDateTime) -> Result<(PathBuf, PathBuf), 
     if usable(&certificate, &key, now) {
         return Ok((certificate, key));
     }
-    let pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
-    let mut params = CertificateParams::default();
-    params
-        .distinguished_name
-        .push(DnType::CommonName, "contract_broker on this machine");
-    params.subject_alt_names = vec![
-        SanType::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST)),
-        SanType::IpAddress(IpAddr::V6(Ipv6Addr::LOCALHOST)),
-        SanType::DnsName("localhost".try_into()?),
-    ];
-    params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    // A day in the past, for a clock that runs a little behind.
-    params.not_before = now - Duration::days(1);
-    params.not_after = now - Duration::days(1) + VALIDITY;
-    let signed = params.self_signed(&pair)?;
+    let spec = Spec {
+        common_name: "contract_broker on this machine".to_owned(),
+        names: vec![
+            SanType::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+            SanType::IpAddress(IpAddr::V6(Ipv6Addr::LOCALHOST)),
+            SanType::DnsName("localhost".try_into()?),
+        ],
+        // A day in the past, for a clock that runs a little behind.
+        not_before: now - Duration::days(1),
+        not_after: now - Duration::days(1) + VALIDITY,
+    };
+    let (certificate_pem, key_pem) = generate(&spec)?;
     let write = |path: &Path, content: String| {
         write_private(path, content.as_bytes()).map_err(|source| LocalCertError::Write {
             path: path.to_owned(),
             source,
         })
     };
-    write(&key, pair.serialize_pem())?;
-    write(&certificate, signed.pem())?;
+    write(&key, key_pem)?;
+    write(&certificate, certificate_pem)?;
     tracing::info!("made a new local certificate: {}", certificate.display());
     Ok((certificate, key))
 }

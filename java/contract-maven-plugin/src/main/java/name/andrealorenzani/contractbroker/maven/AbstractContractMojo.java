@@ -88,13 +88,14 @@ abstract class AbstractContractMojo extends AbstractMojo {
   String currentBranch;
 
   /**
-   * Ignored, and kept so that earlier configurations still load: plain HTTP is always accepted.
+   * Ignored, and kept so that earlier configurations still load: the build warns when it is set.
+   * Plain HTTP is accepted only to 127.0.0.1.
    *
    * @deprecated has no effect
    */
   @Deprecated
-  @Parameter(property = "contractbroker.allowInsecureHttp", defaultValue = "false")
-  boolean allowInsecureHttp;
+  @Parameter(property = "contractbroker.allowInsecureHttp")
+  Boolean allowInsecureHttp;
 
   /** Providers outside the organisation. */
   @Parameter List<String> externalProviders;
@@ -188,11 +189,19 @@ abstract class AbstractContractMojo extends AbstractMojo {
       modes.put(Check.UNDECLARED_PROVIDER, CheckMode.parse(undeclaredProvider));
       modes.put(Check.UNREACHABLE_BROKER, CheckMode.parse(unreachableBroker));
       URI broker = BrokerAddress.parse(brokerUrl);
-      if (BrokerAddress.isPlainToAnotherMachine(broker)) {
+      if (allowInsecureHttp != null) {
         getLog()
             .warn(
-                "Plain HTTP to " + broker.getHost()
-                    + ": the team token travels without encryption. Use https where you can.");
+                "contractbroker.allowInsecureHttp has no effect and can be removed: plain http://"
+                    + " is accepted only to "
+                    + BrokerAddress.PLAIN_HOST);
+      }
+      if (BrokerAddress.isPlainLoopback(broker) && firstNoteOfTheBuild()) {
+        getLog()
+            .info(
+                "The team token travels without encryption on this machine (plain http:// to "
+                    + BrokerAddress.PLAIN_HOST
+                    + "). Use https:// with caCertificate when you can.");
       }
       return new Settings(
           broker,
@@ -210,6 +219,14 @@ abstract class AbstractContractMojo extends AbstractMojo {
     } catch (IllegalArgumentException e) {
       throw new MojoFailureException(e.getMessage());
     }
+  }
+
+  /** True once per Maven build: the note about plain HTTP on this machine is not repeated. */
+  private boolean firstNoteOfTheBuild() {
+    if (session == null) {
+      return true;
+    }
+    return session.getUserProperties().putIfAbsent("contractbroker.plainNoted", "true") == null;
   }
 
   /** The trust of the CA certificate file, or null when none is given. */

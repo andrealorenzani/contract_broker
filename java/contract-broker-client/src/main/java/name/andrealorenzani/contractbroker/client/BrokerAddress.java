@@ -6,11 +6,15 @@ package name.andrealorenzani.contractbroker.client;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
-/** Validation of the broker URL. */
+/**
+ * Validation of the broker URL: {@code https://} to any host, and plain {@code http://} only to the
+ * literal host {@code 127.0.0.1} (the same machine). Every other plain URL is refused, so a team
+ * token never leaves the machine without encryption.
+ */
 public final class BrokerAddress {
-  private static final Pattern LOOPBACK_V4 = Pattern.compile("127(\\.\\d{1,3}){3}");
+  /** The one host that plain HTTP may name. */
+  public static final String PLAIN_HOST = "127.0.0.1";
 
   private BrokerAddress() {}
 
@@ -33,20 +37,21 @@ public final class BrokerAddress {
       throw new IllegalArgumentException(
           "the broker URL must not hold credentials, a query or a fragment");
     }
+    if (scheme.equals("http") && !uri.getHost().equals(PLAIN_HOST)) {
+      throw new IllegalArgumentException(
+          "the broker URL must start with https://; plain http:// is accepted only to "
+              + PLAIN_HOST
+              + " (this machine), not to "
+              + uri.getHost());
+    }
     return uri;
   }
 
   /**
-   * Whether requests to this address leave the machine without encryption, the team token with
-   * them. Host names are not looked up.
+   * Whether this address is plain HTTP to this machine, the accepted exception: the token travels
+   * without encryption, on the machine only.
    */
-  public static boolean isPlainToAnotherMachine(URI uri) {
-    return uri.getScheme().equalsIgnoreCase("http") && !isLoopback(uri.getHost());
-  }
-
-  static boolean isLoopback(String host) {
-    return host.equalsIgnoreCase("localhost")
-        || host.equals("[::1]")
-        || LOOPBACK_V4.matcher(host).matches();
+  public static boolean isPlainLoopback(URI uri) {
+    return uri.getScheme().equalsIgnoreCase("http");
   }
 }

@@ -51,7 +51,7 @@ Business rules: [accounts and roles](business-access.md). Design of the page tha
 ## Initial administrator
 
 - At start-up, after the migrations and before listening, the broker creates `admin` with the password `password` and the role `admin` if no administrator exists, with `must_change_password` set. A transaction-level advisory lock makes this safe with several instances.
-- The account is usable from anywhere the broker is reachable: over HTTPS, or on a plain loopback connection (ADR-060, ADR-101). Its password `password` is accepted only while the flag is set, and it is exempt from the 12-character policy until it is changed.
+- The account is usable from anywhere the broker is reachable: over HTTPS, or on a plain loopback connection (ADR-060, ADR-101; from 0.6.1 only on the loopback listener, ADR-169, ADR-171). Its password `password` is accepted only while the flag is set, and it is exempt from the 12-character policy until it is changed.
 - Until the first sign-in changes the password, the account can do nothing else (forced change above). The start-up log says that the account was created and never prints the password (REQ-038).
 - Accepted risk (user decision): whoever reaches a new broker first can sign in as `admin` and take it. Operators sign in at once after the first start. Alternatives refused: a setup token printed in the log, creation only by the command line.
 

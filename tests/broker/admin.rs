@@ -225,11 +225,17 @@ async fn the_service_listens_answers_and_stops() {
     // The whole command: connect, bind, serve and stop.
     app::init_logging();
     app::init_logging();
+    let folder = crate::support::TempDir::new("admin-serve");
+    let (certificate, key) = crate::support::tls_pair(folder.path());
     let cli = parse(&[
         "contract_broker",
         "serve",
         "--listen",
         "127.0.0.1:0",
+        "--tls-cert",
+        certificate.to_str().unwrap(),
+        "--tls-key",
+        key.to_str().unwrap(),
         "--database-url",
         &db.url,
     ]);
@@ -248,6 +254,10 @@ async fn the_service_listens_answers_and_stops() {
         "serve",
         "--listen",
         &address,
+        "--tls-cert",
+        certificate.to_str().unwrap(),
+        "--tls-key",
+        key.to_str().unwrap(),
         "--database-url",
         &db.url,
     ]);

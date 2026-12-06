@@ -74,6 +74,11 @@ fn the_image_runs_the_service_with_mounted_certificates_and_no_secret() {
     for secret in ["DATABASE_URL", "TOKEN", "PASSWORD", "postgres://"] {
         assert!(!text.contains(secret), "{secret}");
     }
+    // HTTPS only: no plain setting, and no key or certificate copied into the image.
+    assert!(!text.contains("HTTP_LISTEN") && !text.contains("http-listen"));
+    assert!(!lines.iter().any(|line| {
+        line.starts_with("COPY") && (line.contains(".crt") || line.contains(".key"))
+    }));
 }
 
 // covers: REQ-041
@@ -259,9 +264,9 @@ fn the_examples_run_their_checks_without_any_setting_to_switch_them_on() {
     assert!(readme.contains("-Dcontractbroker.skip=true"));
 }
 
-// covers: REQ-041, REQ-044
+// covers: REQ-041, REQ-043, REQ-145, REQ-147
 #[test]
-fn empty_certificate_variables_make_the_container_serve_plain_http() {
+fn empty_certificate_variables_leave_the_container_without_a_pair_and_it_stops() {
     use contract_broker::settings::{Context, Settings, resolve};
     let env = [
         ("CONTRACTBROKER_LISTEN", "0.0.0.0:8443"),
@@ -278,6 +283,13 @@ fn empty_certificate_variables_make_the_container_serve_plain_http() {
     let effective = resolve(&context, &Settings::default()).unwrap();
     assert!(effective.tls_cert.is_none());
     assert!(effective.tls_key.is_none());
+    // Without mounted files the start stops: there is no plain fallback.
+    let error =
+        contract_broker::transport::prepare(effective.certificate(), effective.key()).unwrap_err();
+    assert!(
+        error.to_string().contains("contract_broker certificate"),
+        "{error}"
+    );
 }
 
 // covers: REQ-088

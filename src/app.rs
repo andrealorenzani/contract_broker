@@ -34,6 +34,7 @@ use crate::{
     transport::{self, HostNames, Limits, Mode, TransportError, local_cert::LocalCertError},
 };
 use chrono::Utc;
+use time::OffsetDateTime;
 
 /// A failure that stops the executable.
 #[derive(Debug, thiserror::Error)]
@@ -53,6 +54,9 @@ pub enum AppError {
     /// The command needs data that outlives the process.
     #[error("the memory store holds its data in the running broker only: nothing to administer")]
     NothingToAdminister,
+    /// The certificate command failed.
+    #[error(transparent)]
+    Issue(#[from] transport::issue::IssueError),
     /// The launcher serves the local machine only.
     #[error("the launcher listens on a loopback address only (127.0.0.1 or ::1), not on {0}")]
     LauncherAddress(SocketAddr),
@@ -257,8 +261,18 @@ pub async fn run_with(
         None => launcher::run(context, opener, out, shutdown).await,
         // On the heap: the service and the drivers under it are too large for a small stack.
         Some(Command::Serve(_)) => Box::pin(run_service(context, shutdown)).await,
+        Some(Command::Certificate(args)) => {
+            let path = context.path.as_deref();
+            Ok(transport::issue::run(
+                &args,
+                path,
+                OffsetDateTime::now_utc(),
+                out,
+            )?)
+        }
         Some(Command::Health) => {
-            let effective = context.effective()?;
+            let mut effective = context.effective()?;
+            context.use_default_pair(&mut effective);
             health::probe(effective.listen.value, effective.certificate()).await?;
             Ok(writeln!(out, "healthy")?)
         }
@@ -286,22 +300,22 @@ async fn run_service(
     context: Context,
     shutdown: impl Future<Output = ()> + Send,
 ) -> Result<(), AppError> {
-    let effective = context.effective()?;
+    let mut effective = context.effective()?;
+    context.use_default_pair(&mut effective);
     let database = effective.database.clone().ok_or(AppError::NoDatabase)?;
     let address = effective.listen.value;
+    // The plain listener is for this machine only; an old setting for another address stops here.
+    if let Some(http) = &effective.http_listen {
+        transport::check_plain_address(http.value)?;
+    }
     let (mode, certificates) =
         transport::prepare_reloadable(effective.certificate(), effective.key())?;
     if let Some(certificates) = &certificates {
-        certificates.report_expiry(Utc::now());
+        certificates.check_start(Utc::now())?;
     }
     let memory = database.value.engine() == Some(Engine::Memory);
-    // The address that shows how far the broker is reachable: any listener beyond loopback.
-    let widest = effective
-        .http_listen
-        .as_ref()
-        .map(|http| http.value)
-        .filter(|http| !http.ip().is_loopback())
-        .unwrap_or(address);
+    // The address that shows how far the broker is reachable: the main listener.
+    let widest = address;
     if memory && !widest.ip().is_loopback() {
         return Err(AppError::MemoryNotLoopback);
     }
@@ -315,7 +329,7 @@ async fn run_service(
         );
     }
     let listener = bind(address).await?;
-    // The further plain listener for token calls, when one is set.
+    // The further plain listener (127.0.0.1 only), when one is set.
     let plain = match &effective.http_listen {
         Some(http) => Some(bind(http.value).await?),
         None => None,

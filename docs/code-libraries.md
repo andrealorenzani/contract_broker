@@ -45,15 +45,14 @@ All in `java/contract-analysis/src/main/java/.../analysis/clients/`; `Engine.lib
 
 No offline mode: a goal that needs the broker and cannot reach it fails unless `unreachableBroker` is `warn` or `ignore`. The token is read from `contractbroker.token` (command line, settings or project property; never written in a POM) or `CONTRACTBROKER_TOKEN`; `publish` without a token fails; `verify` needs none for a broker that allows reads (existing rule).
 
-## HTTP and HTTPS on localhost (REQ-123), checked
+## HTTP and HTTPS on localhost (REQ-123, 0.6.1)
 
-Run on this machine with the debug binary, a SQLite database, and the Camel examples built from this repository:
-
-- Plain HTTP: `contract_broker serve` on `127.0.0.1:8080` (the default); both Camel examples verify and publish (`1 passed` for the consumer). `http://localhost:<port>` and `http://127.0.0.1:<port>` are both accepted; plain HTTP to loopback gives no warning.
-- HTTPS: `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout tls.key -out tls.crt -days 30 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -addext "basicConstraints=critical,CA:TRUE"` (run after `umask 077`; the key and the certificate came out as mode `0600`); `CONTRACTBROKER_LISTEN=127.0.0.1:8443 CONTRACTBROKER_TLS_CERT=tls.crt CONTRACTBROKER_TLS_KEY=tls.key contract_broker serve`. `curl --cacert tls.crt` reaches `https://localhost:8443` and `https://127.0.0.1:8443`. The plugin with `-Dcontractbroker.url=https://localhost:8443` (in the examples the URL is in the POM) and `-Dcontractbroker.caCertificate=tls.crt` (or `CONTRACTBROKER_CA_CERTIFICATE`) verifies and publishes; without the certificate the build fails with `unreachable_broker ... PKIX path building failed`.
-- `localhost` as a listen address stays refused (use `127.0.0.1`); the Host rule applies in plain mode only (test `https_on_loopback_answers_to_localhost_and_the_ip_address_alike`).
-- The JDK trusts a self-signed leaf given as trust entry with or without `basicConstraints CA:TRUE` (Java test `aSelfSignedLocalhostCertificateIsTrustedThroughItsFileWithOrWithoutTheCaFlag`: keytool certificate with and without `-ext bc:c`, served by the JDK `HttpsServer`, reached through `localhost` and `127.0.0.1`; refused without `caCertificate`). So the certificate of the double-click launcher (no CA flag) can be used as `caCertificate`; the `CA:TRUE` form is not required (ADR-146, ADR-147 resolved).
-- Not verified here: MySQL in Docker (the steps used SQLite; a PostgreSQL container was already running on the machine and was not touched).
+- Plain HTTP is accepted only to the literal host `127.0.0.1` (`BrokerAddress.parse`): `http://localhost`, `http://[::1]`, `http://127.0.0.2` and every other plain URL stop the build with a message that names the rule. The broker serves it only when started with `--http-listen 127.0.0.1:<port>`; the example POMs use `http://127.0.0.1:8080`, so `scripts/example-run.sh` starts HTTPS on another port and the plain listener on 8080 (a manual run, not in CI).
+- HTTPS: `contract_broker certificate` makes the authority and the server pair (names `localhost` and `127.0.0.1`), `serve` uses the server pair, and the plugin takes `https://127.0.0.1:<port>` with `caCertificate` (or `CONTRACTBROKER_CA_CERTIFICATE`) set to `ca.crt`; without it the build fails with `unreachable_broker ... PKIX path building failed`.
+- The JDK trusts a self-signed leaf given as trust entry with or without `basicConstraints CA:TRUE` (Java test `aSelfSignedLocalhostCertificateIsTrustedThroughItsFileWithOrWithoutTheCaFlag`), so the authority of the command (`aServerCertificateSignedByTheAuthorityIsTrustedThroughTheAuthorityFileOnly`: keytool CA plus signed leaf) and the launcher's self-signed non-CA certificate both work as `caCertificate`. See [broker code](code-broker.md#the-certificate-command).
+- `localhost` as a listen address stays refused (use `127.0.0.1`); the Host rule applies in plain mode only.
+- `contractbroker.allowInsecureHttp` is ignored: a build that sets it warns. The note "the team token travels without encryption on this machine" is logged once per Maven session (`session.getUserProperties`).
+- Not verified here: the real MySQL start of the README on a clean machine (the steps are checked as text by `tests/usage_steps.rs`).
 
 ## Tests
 
@@ -66,4 +65,5 @@ Run on this machine with the debug binary, a SQLite database, and the Camel exam
 | REQ-120 | `HttpClient5AnalysisTest` |
 | REQ-121 | `RetrofitAnalysisTest` |
 | REQ-122 | `CamelExampleTest` (the example sources analysed: endpoint and call), the CI job `example` (both examples compile), the manual run above |
-| REQ-123 | `TrustedCertificatesTest` (two tests), `tests/broker/transport.rs::https_on_loopback_answers_to_localhost_and_the_ip_address_alike` |
+| REQ-123 | `TrustedCertificatesTest` (two tests), `tests/broker/transport.rs::https_on_loopback_answers_to_localhost_and_the_ip_address_alike`, `tests/usage_steps.rs` |
+| REQ-015, REQ-145 | `BrokerAddressTest`, `ConfigurationTest` (`plainHttpRunsOnlyToThisMachine...`, `theRemovedPropertyAllowInsecureHttp...`) |

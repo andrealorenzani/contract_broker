@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! The listeners of the broker: HTTPS with a certificate and key (TLS 1.3 only), or plain HTTP.
-//! A plain connection is routed by the address of its peer: the broker's own machine gets every
-//! route, any other machine only the token calls and the open reads, so that passwords and
-//! session cookies never cross a network without encryption.
+//! The listeners of the broker: HTTPS with a certificate and key (TLS 1.3 only) on any address,
+//! and, when asked, plain HTTP on `127.0.0.1` only. A plain connection from any other address is
+//! closed at once, so that passwords, team tokens and session cookies never cross a network
+//! without encryption.
 
 use std::{
     future::Future,
@@ -43,6 +43,7 @@ use crate::error::ApiError;
 
 mod certificate;
 mod hosts;
+pub mod issue;
 pub mod local_cert;
 
 pub use certificate::{Certificates, EXPIRY_WARNING_DAYS, Expiry, ExpiryState};
@@ -83,10 +84,44 @@ where
 
 /// Value of `Strict-Transport-Security`, sent in HTTPS mode only.
 const HSTS: &str = "max-age=31536000";
+/// File name of the server certificate that `contract_broker certificate` makes, and that `serve`
+/// finds in the `tls` folder of the settings when no other pair is set.
+pub const DEFAULT_CERTIFICATE: &str = "broker.crt";
+/// The key of that certificate.
+pub const DEFAULT_KEY: &str = "broker.key";
+/// File name of the authority certificate that clients trust (`caCertificate`).
+pub const DEFAULT_CA: &str = "ca.crt";
+/// File name of the authority key: for the command only, never given to `serve`.
+pub const DEFAULT_CA_KEY: &str = "ca.key";
 
 /// A transport setting that stops the start-up. Messages name files, never their content.
 #[derive(Debug, thiserror::Error)]
 pub enum TransportError {
+    /// No certificate and key: the broker serves HTTPS only.
+    #[error(
+        "the broker serves HTTPS only and has no certificate and key: make a pair with \
+         `contract_broker certificate` (it writes {DEFAULT_CERTIFICATE} and {DEFAULT_KEY} in the \
+         `tls` folder of the settings, where the broker finds them), or set the files with \
+         CONTRACTBROKER_TLS_CERT and CONTRACTBROKER_TLS_KEY"
+    )]
+    NoPair,
+    /// Plain HTTP was asked for an address other than 127.0.0.1.
+    #[error(
+        "refusing plain HTTP on {0}: it is accepted on 127.0.0.1 only (for example \
+         127.0.0.1:8080); other machines use HTTPS"
+    )]
+    PlainAddress(SocketAddr),
+    /// The certificate of the pair is past its end.
+    #[error(
+        "the TLS certificate {file} ended on {ended}: make a new pair with \
+         `contract_broker certificate --force`, or replace the files"
+    )]
+    Expired {
+        /// The certificate file.
+        file: PathBuf,
+        /// When it ended.
+        ended: String,
+    },
     /// Only one of the certificate and the key was given.
     #[error("HTTPS needs both a certificate and a key: set {0} too, or neither")]
     HalfPair(&'static str),
@@ -128,9 +163,9 @@ pub enum TransportError {
 /// How the listener speaks.
 #[derive(Debug, Clone)]
 pub enum Mode {
-    /// Plain HTTP; what a connection may do depends on its peer.
+    /// Plain HTTP on `127.0.0.1` only; connections of other peers are closed.
     Plain,
-    /// HTTPS.
+    /// HTTPS, on any address.
     Tls(Arc<ServerConfig>),
     /// HTTPS of the double-click launcher: loopback only, no `Strict-Transport-Security`.
     Launcher(Arc<ServerConfig>),
@@ -160,8 +195,30 @@ impl Default for Limits {
     }
 }
 
-/// Decides the mode from the settings and loads the certificate. Nothing is bound or contacted,
-/// so a broken setting stops the start-up at once.
+/// Plain HTTP is accepted on the address `127.0.0.1` (any port) and nowhere else: not `localhost`,
+/// `::1`, another loopback address, a wildcard or a network address.
+pub fn check_plain_address(address: SocketAddr) -> Result<(), TransportError> {
+    if address.ip() == IpAddr::V4(std::net::Ipv4Addr::LOCALHOST) {
+        Ok(())
+    } else {
+        Err(TransportError::PlainAddress(address))
+    }
+}
+
+/// Checks the settings of a certificate and a key that may both be unset: only a half pair or a
+/// pair that cannot be loaded is refused.
+pub fn check_settings(
+    certificate: Option<&Path>,
+    key: Option<&Path>,
+) -> Result<(), TransportError> {
+    if certificate.is_none() && key.is_none() {
+        return Ok(());
+    }
+    prepare(certificate, key).map(drop)
+}
+
+/// Decides the mode of the main listener from the settings and loads the certificate: HTTPS
+/// always, so a missing pair or a half pair stops the start-up. Nothing is bound or contacted.
 pub fn prepare(certificate: Option<&Path>, key: Option<&Path>) -> Result<Mode, TransportError> {
     Ok(prepare_reloadable(certificate, key)?.0)
 }
@@ -185,7 +242,7 @@ pub fn prepare_reloadable(
         }
         (Some(_), None) => Err(TransportError::HalfPair("CONTRACTBROKER_TLS_KEY")),
         (None, Some(_)) => Err(TransportError::HalfPair("CONTRACTBROKER_TLS_CERT")),
-        (None, None) => Ok((Mode::Plain, None)),
+        (None, None) => Err(TransportError::NoPair),
     }
 }
 
@@ -204,56 +261,15 @@ fn is_local(address: IpAddr) -> bool {
     address.to_canonical().is_loopback()
 }
 
-/// First path segments under `/api/v1` that another machine may call without encryption: they
-/// use a team token or no credential. Everything else (sign-in, accounts, administration,
-/// set-up and the web pages) is refused.
-const REMOTE_API: [&str; 7] = [
-    "services",
-    "teams",
-    "endpoints",
-    "map",
-    "faults",
-    "history",
-    "status",
-];
-
-fn open_to_other_machines(path: &str) -> bool {
-    matches!(path, "/mcp" | "/health")
-        || path
-            .strip_prefix("/api/v1/")
-            .and_then(|rest| rest.split('/').next())
-            .is_some_and(|first| REMOTE_API.contains(&first))
+/// The router of the plain listener on `address`: the `Host` must name it, so a web page cannot
+/// reach it through a name that resolves to loopback (DNS rebinding).
+pub fn plain_router(router: Router, address: SocketAddr, hosts: HostNames) -> Router {
+    check_host(router, address, hosts)
 }
 
-/// What a plain connection from another machine gets: the token calls and the reads. A cookie it
-/// may send is dropped, so no session is ever accepted over this path.
-async fn token_calls_only(mut request: Request, next: Next) -> Response {
-    if !open_to_other_machines(request.uri().path()) {
-        return ApiError::HttpsRequired.into_response();
-    }
-    request.headers_mut().remove(header::COOKIE);
-    next.run(request).await
-}
-
-/// The router that a plain listener on `address` gives to a connection from `peer`. The choice is
-/// made from the connection only, never from a header.
-pub fn plain_router(router: Router, address: SocketAddr, peer: IpAddr) -> Router {
-    plain_router_with(router, address, peer, HostNames::default())
-}
-
-/// The same, accepting further `Host` names from the broker's own machine, as a reverse proxy
-/// that keeps the public name sends.
-pub fn plain_router_with(
-    router: Router,
-    address: SocketAddr,
-    peer: IpAddr,
-    hosts: HostNames,
-) -> Router {
-    if is_local(peer) {
-        check_host(router, address, hosts)
-    } else {
-        router.layer(middleware::from_fn(token_calls_only))
-    }
+/// Whether the plain listener serves a connection from `peer`: the broker's own machine only.
+fn admits_plain(peer: IpAddr) -> bool {
+    is_local(peer)
 }
 
 fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> TransportError {
@@ -381,20 +397,11 @@ pub async fn serve_with(
     shutdown: impl Future<Output = ()> + Send,
 ) -> io::Result<()> {
     let address = listener.local_addr()?;
-    // The first router serves the broker's own machine, the second one every other peer.
-    let (local, remote, acceptor) = match mode {
+    let (router, acceptor, plain) = match mode {
         Mode::Plain => {
-            tracing::info!("serving plain HTTP on {address}");
-            if !is_local(address.ip()) {
-                tracing::warn!("plain HTTP on {address}: team tokens travel without encryption");
-            }
-            let remote_peer = IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED);
-            let local_peer = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
-            (
-                plain_router_with(router.clone(), address, local_peer, hosts),
-                plain_router(router, address, remote_peer),
-                None,
-            )
+            check_plain_address(address).map_err(io::Error::other)?;
+            tracing::info!("serving plain HTTP on {address}, local use only");
+            (plain_router(router, address, hosts), None, true)
         }
         Mode::Launcher(config) => {
             if !is_local(address.ip()) {
@@ -402,12 +409,12 @@ pub async fn serve_with(
             }
             tracing::info!("serving HTTPS on {address}, local use only");
             let router = check_host(router, address, hosts);
-            (router.clone(), router, Some(TlsAcceptor::from(config)))
+            (router, Some(TlsAcceptor::from(config)), false)
         }
         Mode::Tls(config) => {
             tracing::info!("serving HTTPS on {address}");
             let router = router.layer(middleware::map_response(add_hsts));
-            (router.clone(), router, Some(TlsAcceptor::from(config)))
+            (router, Some(TlsAcceptor::from(config)), false)
         }
     };
     let slots = Arc::new(Semaphore::new(limits.max_connections));
@@ -425,7 +432,11 @@ pub async fn serve_with(
             Some(_) = connections.join_next() => {}
             (slot, accepted) = accept => match accepted {
                 Ok((stream, peer)) => {
-                    let router = if is_local(peer.ip()) { &local } else { &remote };
+                    if plain && !admits_plain(peer.ip()) {
+                        // Closed before any byte is read.
+                        tracing::warn!(%peer, "closed a plain HTTP connection from another machine");
+                        continue;
+                    }
                     let task = connection(
                         stream,
                         acceptor.clone(),
@@ -464,115 +475,49 @@ pub async fn serve_with(
 mod tests {
     use super::*;
 
+    // covers: REQ-044, REQ-147
     #[test]
-    fn plain_http_may_listen_anywhere_and_peers_are_told_apart() {
-        // covers: REQ-044, REQ-045
-        assert!(matches!(prepare(None, None), Ok(Mode::Plain)));
-        for text in ["127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"] {
-            assert!(is_local(text.parse().unwrap()), "{text}");
+    fn plain_http_is_accepted_on_127_0_0_1_only() {
+        for text in ["127.0.0.1:8080", "127.0.0.1:0", "127.0.0.1:65535"] {
+            assert!(check_plain_address(text.parse().unwrap()).is_ok(), "{text}");
         }
-        for text in ["0.0.0.0", "::", "192.168.1.10", "10.0.0.1", "fe80::1"] {
-            assert!(!is_local(text.parse().unwrap()), "{text}");
-        }
-        for path in [
-            "/mcp",
-            "/health",
-            "/api/v1/services",
-            "/api/v1/services/a/registration",
-            "/api/v1/teams/red",
-            "/api/v1/endpoints",
-            "/api/v1/map",
-            "/api/v1/faults",
-            "/api/v1/history/outages",
-            "/api/v1/status",
+        for text in [
+            "127.0.0.2:8080",
+            "[::1]:8080",
+            "0.0.0.0:8080",
+            "[::]:8080",
+            "192.168.1.10:8080",
+            "10.0.0.1:80",
+            "[::ffff:127.0.0.1]:8080",
         ] {
-            assert!(open_to_other_machines(path), "{path}");
-        }
-        for path in [
-            "/",
-            "/login",
-            "/config",
-            "/account",
-            "/map",
-            "/static/app.js",
-            "/api/v1/session",
-            "/api/v1/session/password",
-            "/api/v1/accounts",
-            "/api/v1/admin/users",
-            "/api/v1/setup/database",
-            "/api/v1/%73ession",
-            "/api/v1//session",
-            "/api/v1",
-        ] {
-            assert!(!open_to_other_machines(path), "{path}");
+            let error = check_plain_address(text.parse().unwrap()).unwrap_err();
+            assert!(matches!(error, TransportError::PlainAddress(_)), "{text}");
+            assert!(error.to_string().contains("127.0.0.1"), "{error}");
         }
     }
 
     // covers: REQ-044, REQ-045
     #[test]
-    fn every_route_of_the_broker_is_classified_for_remote_plain_connections() {
-        // Whether another machine may call the route without encryption. A new route fails
-        // this test until it is listed here.
-        const OPEN: [&str; 21] = [
-            "/api/v1/services",
-            "/api/v1/services/{service}/versions",
-            "/api/v1/services/{service}/versions/{version}/endpoints",
-            "/api/v1/services/{service}/versions/{version}/clients",
-            "/api/v1/services/{service}/versions/{version}/external/{provider}/swagger",
-            "/api/v1/services/{service}/versions/{version}/verifications",
-            "/api/v1/services/{service}/environments/{environment}/deployment",
-            "/api/v1/services/{service}/deployments",
-            "/api/v1/services/{service}/verifications",
-            "/api/v1/services/{service}/consumers",
-            "/api/v1/services/{service}/endpoints/resolve",
-            "/api/v1/services/{service}/registration",
-            "/api/v1/services/{service}/alias",
-            "/api/v1/services/{service}/outage",
-            "/api/v1/services/{service}/fault",
-            "/api/v1/teams",
-            "/api/v1/teams/{team}",
-            "/api/v1/endpoints",
-            "/api/v1/map",
-            "/api/v1/faults",
-            "/api/v1/status",
-        ];
-        const ALSO_OPEN: [&str; 4] = [
-            "/health",
-            "/api/v1/history/outages",
-            "/api/v1/history/broken-contracts",
-            "/mcp",
-        ];
-        let sources = [
-            ("/api/v1", include_str!("api.rs")),
-            ("/api/v1", include_str!("api/account.rs")),
-            ("/api/v1", include_str!("api/admin.rs")),
-            ("/api/v1", include_str!("api/endpoints.rs")),
-            ("/api/v1", include_str!("api/history.rs")),
-            ("/api/v1", include_str!("api/map.rs")),
-            ("/api/v1", include_str!("api/setup.rs")),
-            ("/api/v1", include_str!("api/teams.rs")),
-            ("", include_str!("web.rs")),
-            ("", include_str!("ui.rs")),
-        ];
-        let mut open = 0;
-        for (prefix, source) in sources {
-            for part in source.split(".route").skip(1) {
-                // `.route(` or `.route_service(`, then the path as the first string.
-                if !(part.starts_with('(') || part.starts_with("_service(")) {
-                    continue;
-                }
-                let path = part.split('"').nth(1).unwrap();
-                let full = if path == "/mcp" || path == "/health" {
-                    path.to_owned()
-                } else {
-                    format!("{prefix}{path}")
-                };
-                let listed = OPEN.contains(&full.as_str()) || ALSO_OPEN.contains(&full.as_str());
-                assert_eq!(open_to_other_machines(&full), listed, "{full}");
-                open += usize::from(listed);
-            }
+    fn the_plain_listener_serves_the_broker_machine_only() {
+        for text in ["127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"] {
+            assert!(admits_plain(text.parse().unwrap()), "{text}");
         }
-        assert_eq!(open, OPEN.len() + ALSO_OPEN.len());
+        for text in ["0.0.0.0", "::", "192.168.1.10", "10.0.0.1", "fe80::1"] {
+            assert!(!admits_plain(text.parse().unwrap()), "{text}");
+        }
+    }
+
+    // covers: REQ-043, REQ-147
+    #[test]
+    fn without_a_pair_the_start_is_refused_with_the_command_and_both_files() {
+        let error = prepare(None, None).unwrap_err();
+        assert!(matches!(error, TransportError::NoPair));
+        let text = error.to_string();
+        for needed in ["broker.crt", "broker.key", "contract_broker certificate"] {
+            assert!(text.contains(needed), "{needed}: {text}");
+        }
+        assert!(check_settings(None, None).is_ok());
+        assert!(check_settings(Some(Path::new("/nowhere")), None).is_err());
     }
 
     #[test]

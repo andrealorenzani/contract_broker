@@ -94,7 +94,7 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Security
 
-- **Protection for calls over plain HTTP** — in 0.4.0 reads and write tokens are accepted over plain HTTP without encryption, so team tokens travel in clear on the network without a certificate; a protection for these calls is open. Owner decision: yes (keep the risk, or require TLS for team tokens). (source: 0.4.0, known limitation and user decision on reads over plain HTTP).
+- **Friendlier renewal for an expired authority** — when the certificate authority has expired, `certificate --force` makes a new one and every client must take the new `ca.crt`; a clearer message or a renewal that keeps the clients' file would ease it (source: 0.6.1, known limitation).
 
 - **Owner settings on GitHub** — the project page in `github_page/` is published only after the owner sets the GitHub Pages source to GitHub Actions in the repository settings, and the issue forms need issues enabled; these are owner tasks outside the repository (source: 0.6.0, owner task).
 - **Private vulnerability reporting** — the security policy points to GitHub private vulnerability reporting, which the owner must enable in the repository settings; this is an owner task outside the repository (source: 0.6.0, owner task).
@@ -118,9 +118,18 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Yanked crate versions in Cargo.lock** — `sha2` and `pin-project-lite` are locked to versions yanked from crates.io, which `cargo deny` reports; moving them to current versions clears the warning. (source: 0.4.1, known limitation)
 
 - **MCP host check for new host names** — the host check of the MCP endpoint was not extended to the host names accepted on the configuration page; the effect is not verified. (source: 0.4.1, open item)
+- **Certificate form on the configuration page** — the local certificate is made only by the broker command (REQ-146); a form on the configuration page would let an administrator create or upload a certificate and key without the command line (source: 0.6.1, business future work).
+- **Trusted certificates** — the Maven plugin and the examples trust one certificate, given as `caCertificate` (REQ-105); a list of trusted certificates would let one client reach several brokers (source: 0.6.1, business future work).
+- **Mutual TLS for pipelines** — the broker and the pipelines would authenticate each other with client certificates, in addition to the team write token (source: 0.6.1, business future work).
+
+- **Safari and Secure cookie over plain 127.0.0.1** — verify that Safari accepts a Secure cookie over plain HTTP on `127.0.0.1`; if it refuses, the sign-in cookie rule of REQ-045 and REQ-123 needs a decision (source: 0.6.1, assumption to verify).
+- **Browser acceptance of the self-signed CA certificate** — verify that Chrome, Firefox and Safari accept the self-signed certificate flagged as a CA; fallback is a separate CA and leaf certificate, which rewrites REQ-146 (source: 0.6.1, assumption to verify).
+- **Windows key permissions** — owner-only permissions of the certificate key are not enforced on Windows; the default ACL is assumed to protect it (source: 0.6.1, known limitation).
+- **Handshake and throughput measurements** — the HTTPS handshake and throughput figures are assumptions until `tests/measure.rs` runs at release (source: 0.6.1, assumption).
 
 ## Quality
 
+- **Flaky account test** — the test `accounts::the_initial_administrator_must_change_its_password_first` failed once in a run and passed on the rerun; make it deterministic (source: 0.6.1, test run).
 - **Compact the architecture design notes at release** — the architecture design notes, about 530 lines, are compacted at release (source: 0.6.0, architecture).
 
 - **Response fields for HttpClient 5 and Camel calls** — the response type of these calls is not recorded, so a breaking change of a response field used by a consumer is not detected for them, the same limit as OkHttp (source: 0.5.0, known limitation, ADR-143 and ADR-144).
@@ -133,14 +142,10 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Docker for the Rust coverage gate** — the Rust tests of the database engines run against PostgreSQL, MySQL, Cassandra, DynamoDB Local and Redis containers, so the coverage gate needs Docker on the machine (source: 0.3.0, architecture quality).
 - **Licence and advisory check of the new dependencies** — the dependency trees of the new database drivers are checked for licences by hand; an automated licence and advisory check would keep it current (source: 0.3.0, architecture security).
 - **Automated check of the README steps** — the usage steps of the README are not run by continuous integration; a copy-paste check would catch a stale step (source: 0.5.0, postponed from the 0.5.0 request).
-- **MySQL steps run by hand** — the Docker MySQL 8 steps of the README and of [database usage](usage-database.md) have not been run against a real MySQL server yet; the assumption is that they work as written on a clean machine (root account, loopback port, MySQL 8 sign-in). Run them by hand and record the result (source: 0.5.0, assumption).
+- **Clean-machine run of the README steps** — the Docker MySQL 8 steps, the certificate command, the HTTPS start, the sign-in, the team token, the POM and `mvn install` of the README, and `scripts/example-run.sh`, have not been run on a clean machine with a real MySQL server yet; run them and record the result (source: 0.5.0 and 0.6.1, assumption).
 - **Size and build time at release** — measure the container image size, the executable size and the build time at each release, since the new database drivers add weight (source: 0.3.0, architecture risk).
 
 - **Real AWS DynamoDB and multi-node Cassandra** — not tested yet against the real AWS DynamoDB service or a Cassandra cluster of several nodes; the TLS tests of MySQL, Redis and Cassandra run against containers (REQ-112), and TLS conformance tests are not done. Owner decision: no. (source: 0.3.0 and 0.4.0, architecture quality)
 
 - **Browser specs not run** — `tests/browser/splash.spec.js` and `tests/browser/pages.spec.js` are written but were not run for 0.6.0; run them in the browser check before the release (source: 0.6.0, not run).
 - **Flaky Cassandra conformance test** — the Cassandra "concurrent replacements" test is flaky under load; make it deterministic or give it its own load bound (source: 0.6.0, test run).
-
-## Not planned
-
-- **Self-signed certificate for local trials** — the broker never generates a certificate (the double-click launcher does, for its own loopback address), and local trials use plain HTTP, which the broker serves without a certificate on any address (0.4.0). A generated certificate would teach clients to accept untrusted certificates and let a fake broker pass (source: 0.1.0, user decision).

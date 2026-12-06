@@ -10,7 +10,6 @@ Roadmap items that are not in version 0.4.1. Each one needs either an owner deci
 - Retention and deletion rules: of the archive of a removed team, of the verification runs, of the audit history, and of the Cassandra core partition.
 - DynamoDB billing mode (the owner's cost).
 - Which rule keeps the backfill of former grants on the key-value engines (byte order or lowest id).
-- Protection for calls over plain HTTP: keep the accepted risk or require TLS for team tokens.
 - Custom roles; sign-in for REST reads (the user kept reads open).
 - A stricter alias rule (changes which aliases are accepted).
 - Per-client request limit (a shared address would be limited for all its users).

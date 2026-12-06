@@ -21,7 +21,7 @@ Version 0.4.1 closes the roadmap items that need no owner decision and no extern
 - REQ-090 (implemented): The audit history (REQ-069) also records every configuration change made on the configuration page or by the command line (who, when, which setting, old and new value; passwords and tokens are never recorded), every team removal and every service reassignment (REQ-081, REQ-082).
 - REQ-091 (planned): An administrator reloads the certificate and key from their configured files, on the configuration page and by the command line, without restarting the broker; a failed reload keeps the current certificate and gives the reason.
 - REQ-092 (implemented): At start-up the broker writes a warning when the certificate expires within 30 days, and an error when it has expired; the broker still starts.
-- REQ-093 (implemented): An administrator sets the Host names accepted for plain HTTP and for the launcher; by default only the listener address is accepted, as today, and a reverse proxy that keeps the public Host name is accepted when its name is in the list.
+- REQ-093 (implemented): An administrator sets the Host names accepted by the HTTPS listener and by the loopback plain HTTP listener (REQ-043, REQ-044), and by the launcher; by default only the listener address is accepted, as today, and a reverse proxy that keeps the public Host name is accepted when its name is in the list.
 - REQ-094 (implemented): Registration accepts at most 10 attempts per client address per hour and then answers "too many requests"; the 409 answer for a taken name is unchanged.
 
 ## Requirements, robustness

@@ -337,17 +337,30 @@ async fn the_command_line_chooses_the_engine() {
         .unwrap();
     let error = command(&["admin", "token", "list"], &file, "").await;
     assert!(error.unwrap_err().contains("memory"));
-    // A listener that others can reach refuses the memory store.
-    let error = command(&["serve", "--listen", "0.0.0.0:0"], &file, "")
+    // Without a certificate the broker does not start.
+    let error = command(&["serve", "--listen", "127.0.0.1:0"], &file, "")
         .await
         .unwrap_err();
-    assert!(
-        error.contains("loopback") || error.contains("certificate"),
-        "{error}"
-    );
-    command(&["serve", "--listen", "127.0.0.1:0"], &file, "")
-        .await
-        .unwrap();
+    assert!(error.contains("contract_broker certificate"), "{error}");
+    // A listener that others can reach refuses the memory store.
+    let (certificate, key) = crate::support::tls_pair(folder.path());
+    let (certificate, key) = (certificate.to_str().unwrap(), key.to_str().unwrap());
+    let pair = ["--tls-cert", certificate, "--tls-key", key];
+    let error = command(
+        &[&["serve", "--listen", "0.0.0.0:0"][..], &pair].concat(),
+        &file,
+        "",
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("loopback"), "{error}");
+    command(
+        &[&["serve", "--listen", "127.0.0.1:0"][..], &pair].concat(),
+        &file,
+        "",
+    )
+    .await
+    .unwrap();
 }
 
 // covers: REQ-047, REQ-062, REQ-063, REQ-064

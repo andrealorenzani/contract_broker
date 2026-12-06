@@ -25,7 +25,7 @@ flowchart LR
   Desktop[Double click: launcher, loopback HTTPS with a local certificate] --> B
   Assistant[MCP client] -- "/mcp (team token in header)" --> B
   Down[Service that goes down] -- "POST outage (team token)" --> B
-  B[Broker: HTTPS with every route, plus a plain HTTP token listener from 0.4.0; axum API, pages, sessions, MCP] --> DB[(PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis or memory; optional from 0.2.0)]
+  B[Broker: HTTPS with every route, plus an optional plain HTTP listener on 127.0.0.1 only (0.6.1); axum API, pages, sessions, MCP] --> DB[(PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis or memory; optional from 0.2.0)]
 ```
 
 ## Sub-documents
@@ -33,7 +33,8 @@ flowchart LR
 - [Broker](architecture-broker.md): components, data model, REST API, web pages, administration.
 - [Accounts and sign-in](architecture-accounts.md) (0.1.0): users, roles, passwords, sessions, the first administrator.
 - [Configuration page and administration API](architecture-config-page.md) (0.1.0): pages, JSON API, rights, settings.
-- [Transport and TLS](architecture-transport.md) (0.1.0; 0.4.0 changes in [listeners](architecture-listeners.md)): HTTPS with a certificate and key, plain HTTP (peer rule from 0.4.0), cookie flags, start-up checks; the launcher's HTTPS with a local certificate (0.2.0).
+- [Transport and TLS](architecture-transport.md) (0.1.0; 0.6.1 rule in [listeners](architecture-listeners.md)): HTTPS with a certificate and key, the plain listener on `127.0.0.1` only (0.6.1), cookie flags, start-up checks; the launcher's HTTPS with a local certificate (0.2.0).
+- [Certificate command](architecture-certificate.md) (0.6.1, planned): `contract_broker certificate` makes the local certificate and key of the HTTPS listener.
 - [Container image](architecture-container.md) (0.1.0): Dockerfile, mounted certificate, publication to the GitHub Container Registry.
 - [Maven plugin](architecture-plugin.md): modules, bytecode analysis, publication and verification flow.
 - [Start, database set-up and settings](architecture-start.md) (0.2.0): double click starts the interface in the browser, the database set-up, the settings file, the no-database state.
@@ -45,9 +46,9 @@ flowchart LR
 - [Teams, ownership and registration](architecture-teams.md) (0.4.0): owner instead of grants, registration route, migration.
 - [Team removal, reassignment and owner checks](architecture-removal.md) (0.4.0; REQ-081, REQ-082): what a removal deletes, the reassignment, the atomic owner check per engine, the broken-contract archive.
 - [Interface menu, pages and filters](architecture-ui.md) (0.4.0): Teams, Map and API pages, Configuration sections, account page.
-- [Listeners and token calls](architecture-listeners.md) (0.4.0): HTTPS main listener, plain token listener, peer rule and its allow-list.
+- [Listeners](architecture-listeners.md) (0.4.0; 0.6.1 rule): HTTPS main listener on every address, optional plain listener on `127.0.0.1` only, the peer rule by connection (0.6.1 replaces the 0.4.0 allow-list).
 - [Libraries](architecture-libraries.md) (0.5.0, built): Apache Camel 4 routes and REST DSL, Apache HttpClient 5 and Retrofit calls, bytecode models and their limits.
-- [Localhost](architecture-localhost.md) (0.5.0, built): HTTP and HTTPS on `localhost`, the operator's certificate, the plugin's CA file.
+- [Local use](architecture-localhost.md) (0.6.1, planned): HTTPS on `localhost`, plain HTTP on `127.0.0.1` only, the command's certificate, the plugin's CA file.
 - [Standalone Camel and XML routes](architecture-camel.md) (0.6.0): which projects the plugin accepts, Camel 4 without Spring Boot, Camel XML route files and their provider link.
 - [Splash screen](architecture-splash.md) (0.6.0): the splash on every page once per browser per version, the picture and the changes embedded at build time.
 - [Community documents and project page](architecture-page.md) (0.6.0): the GitHub community files, the static project page in `github_page/`, its pictures and the Pages workflow.
@@ -66,7 +67,7 @@ flowchart LR
 - External API files declared in the POM win at verification time over the file stored in the broker, with no fallback when the declared file is unusable (ADR-034).
 - From 0.1.0: accounts with the roles `untrusted`, `reader`, `writer` and `admin`; Argon2id passwords; server-side sessions in a `SameSite=Strict` cookie; CSRF checks on every session write; the rights are decided in one pure function (ADR-041 to ADR-047).
 - Administration: the command line on the broker host (kept) and, from 0.1.0, the session-protected administration API that the configuration page calls (ADR-046).
-- Transport (0.1.0): with a certificate and key the broker serves HTTPS itself, TLS 1.3 only, HTTP/1.1; without them it serves plain HTTP (0.4.0: any address, peer rule, see [listeners](architecture-listeners.md)); the session cookie is always `Secure` (ADR-059 to ADR-062). The launcher (0.2.0) serves HTTPS with a local certificate on loopback (ADR-082, ADR-083).
+- Transport (0.1.0): with a certificate and key the broker serves HTTPS itself, TLS 1.3 only, HTTP/1.1; without them it refused to start from 0.6.1 (plain HTTP only on `127.0.0.1`, see [listeners](architecture-listeners.md)); the session cookie is always `Secure` (ADR-059 to ADR-062). The launcher (0.2.0) serves HTTPS with a local certificate on loopback (ADR-082, ADR-083).
 - Container image: distroless non-root runtime, configuration by environment only, certificate and key mounted at run time, port 8443, published to the GitHub Container Registry at each version tag (ADR-054, ADR-055, ADR-061).
 - Strict defaults: every check is `fail` unless a mode is lowered in the POM.
 - 0.2.0: one executable; without a command it is a launcher that serves the interface on loopback over HTTPS (local certificate) and opens the browser; the database may be absent (the broker then answers 503 on API and MCP); the start-up settings live in a TOML settings file that environment variables override (ADR-064 to ADR-073, ADR-082 to ADR-085); anonymous visitors see only whether a database is connected (ADR-085).
@@ -79,5 +80,7 @@ flowchart LR
 - 0.5.0 (built): Camel 4 and two more HTTP libraries as bytecode models of the same analysis, no runtime dependency added; localhost over HTTP and HTTPS with the operator's certificate and the plugin's CA file, no broker behaviour change.
 
 - 0.6.0: standalone Camel 4 and Camel XML routes read by the plugin with the same analysis and a hardened XML parser; a splash screen embedded in the broker, once per browser per version; community files and a static project page with a Pages workflow; no runtime dependency added.
+
+- 0.6.1 (planned): every connection that leaves the machine is HTTPS; plain HTTP only on `127.0.0.1` (opt-in); the broker starts only with a certificate and key, which `contract_broker certificate` makes; one broker-URL rule for the plugin and the decorations (ADR-169 to ADR-179; [listeners](architecture-listeners.md), [certificate](architecture-certificate.md)).
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

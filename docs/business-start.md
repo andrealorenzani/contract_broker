@@ -9,7 +9,7 @@ The broker starts with a double click (a Terminal or console window opens with i
 - REQ-048 (implemented): Every page of the interface shows whether a database is connected to every anonymous visitor (not signed in): the page banner and GET /api/v1/status show only that yes or no. Signed-in users see the database the broker is connected to (host, port, database name and user, never the password) on every page and on GET /api/v1/status. With no database the page shows a warning instead.
 - REQ-049 (implemented): The broker can run with no database. It starts, shows the warning of REQ-048, and every REST API and MCP call returns an error message saying that no database is connected. Nothing is read or written.
 - REQ-050 (implemented): Every administration action of the interface has a command-line equivalent: users and roles, teams, write tokens, faulty services (REQ-056) and the database settings. The interface offers no administration action that the command line lacks.
-- REQ-051 (implemented): The interface sets every setting of the broker, in the sections of REQ-078. A database setting takes effect at once, after the connection test of REQ-047. The other settings (listen address, certificate and key, plain HTTP address for token calls, body limit, pool size, request timeout) take effect at the next start. This supersedes the read-only part of REQ-039.
+- REQ-051 (implemented): The interface sets every setting of the broker, in the sections of REQ-078. A database setting takes effect at once, after the connection test of REQ-047. The other settings (listen address, certificate and key, loopback plain HTTP port, body limit, pool size, request timeout) take effect at the next start. This supersedes the read-only part of REQ-039.
 - REQ-052 (implemented): The settings chosen in the interface are saved in a local settings file. The database password is never shown again, and the file is readable only by the operator's account where the system allows it. A setting given by an environment variable overrides the file, so container deployments keep working.
 
 ## Decisions
@@ -20,7 +20,7 @@ The broker starts with a double click (a Terminal or console window opens with i
 - Environment variables still win over the settings file, so the container image (REQ-041) and CI jobs behave as before.
 - Command line and interface are the same program: the executable with arguments is the command line.
 - Plain executable, no signed application for macOS or Windows in 0.2.0 (user answer: the Terminal or console window is accepted). Reason: no signing cost yet.
-- The double-click launcher serves HTTPS on loopback with a locally generated certificate, so sign-in works in Safari; the browser warning is accepted (user answer). Scoped exception to the no-self-signed rule (REQ-044, REQ-046).
+- The double-click launcher serves HTTPS on loopback with a locally generated certificate, so sign-in works in Safari; the browser warning is accepted (user answer). The launcher is the one start that makes its own certificate; the broker itself makes none on start (REQ-044, REQ-046, REQ-147).
 
 ## Known limitations
 

@@ -127,6 +127,21 @@ impl Certificates {
         Some(Expiry::at(DateTime::from_timestamp(end, 0)?, now))
     }
 
+    /// Refuses a certificate that has ended, naming the command that makes a new pair; logs one
+    /// that ends within 30 days. Used at start-up: no silent downgrade.
+    pub fn check_start(&self, now: DateTime<Utc>) -> Result<(), TransportError> {
+        match self.expiry(now) {
+            Some(expiry) if expiry.state == ExpiryState::Expired => Err(TransportError::Expired {
+                file: self.certificate.clone(),
+                ended: expiry.not_after.format("%Y-%m-%d").to_string(),
+            }),
+            _ => {
+                self.report_expiry(now);
+                Ok(())
+            }
+        }
+    }
+
     /// Warns when the certificate ends within 30 days and reports an error when it has ended.
     pub fn report_expiry(&self, now: DateTime<Utc>) {
         let file = self.certificate.display();
@@ -173,7 +188,7 @@ mod tests {
         (certificate, key)
     }
 
-    // covers: REQ-091, REQ-092
+    // covers: REQ-091, REQ-092, REQ-147
     #[test]
     fn expiry_is_judged_and_a_failed_reload_keeps_the_certificate() {
         let folder = std::env::temp_dir().join(format!("cb-expiry-{}", std::process::id()));
@@ -190,7 +205,19 @@ mod tests {
             assert_eq!(expiry.state, state, "{days}");
             loaded.report_expiry(now);
         }
+        // At start-up a certificate past its end is refused, with the command to renew it.
+        let (certificate, key) = write(&folder, -1);
+        let expired = Certificates::load(&certificate, &key).unwrap();
+        let error = expired.check_start(now).unwrap_err();
+        assert!(matches!(error, TransportError::Expired { .. }), "{error}");
+        let text = error.to_string();
+        assert!(
+            text.contains("certificate --force") && text.contains("tls.crt"),
+            "{text}"
+        );
         let (certificate, key) = write(&folder, 10);
+        let soon = Certificates::load(&certificate, &key).unwrap();
+        soon.check_start(now).unwrap();
         let loaded = Certificates::load(&certificate, &key).unwrap();
         let before = loaded.current();
         std::fs::write(&certificate, "broken").unwrap();

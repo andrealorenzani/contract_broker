@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrea Lorenzani
 
 //! Contract broker: stores the endpoint and client definitions of services in a database, serves
-//! them over a REST API, MCP and web pages (HTTPS, or plain HTTP on loopback only), checks a
+//! them over a REST API, MCP and web pages (HTTPS, and plain HTTP on 127.0.0.1 only when asked), checks a
 //! team token on every token write, gives people accounts with roles to configure it, draws who
 //! calls whom, and starts from a double click.
 

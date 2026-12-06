@@ -226,6 +226,8 @@ fn changes_are_checked_before_they_are_saved() {
     for refused in [
         r#"{"http_listen": "localhost:80"}"#,
         r#"{"http_listen": "127.0.0.1:9000"}"#,
+        r#"{"http_listen": "0.0.0.0:9100"}"#,
+        r#"{"http_listen": "[::1]:9100"}"#,
         r#"{"listen": "localhost:80"}"#,
         r#"{"pool_size": 0}"#,
         r#"{"body_limit": 0}"#,
@@ -246,6 +248,50 @@ fn changes_are_checked_before_they_are_saved() {
     let error = apply(&context, change(r#"{"pool_size": 3}"#)).unwrap_err();
     assert!(error.to_string().contains("environment"), "{error}");
     apply(&context, change(r#"{"request_timeout": 9}"#)).unwrap();
+}
+
+// covers: REQ-147
+#[test]
+fn the_pair_of_the_certificate_command_is_found_next_to_the_settings() {
+    let folder = Folder::new("default-pair");
+    let context = folder.context();
+    let tls = context
+        .path
+        .as_deref()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("tls");
+    let pair = || {
+        let mut effective = context.effective().unwrap();
+        context.use_default_pair(&mut effective);
+        (effective.tls_cert, effective.tls_key)
+    };
+    assert_eq!(pair(), (None, None), "no files, no pair");
+    std::fs::create_dir_all(&tls).unwrap();
+    std::fs::write(tls.join("broker.crt"), "x").unwrap();
+    assert_eq!(pair(), (None, None), "a certificate alone is no pair");
+    std::fs::write(tls.join("broker.key"), "x").unwrap();
+    let (certificate, key) = pair();
+    let certificate = certificate.unwrap();
+    assert_eq!(certificate.source, Source::Default);
+    assert_eq!(certificate.value, tls.join("broker.crt"));
+    assert_eq!(key.unwrap().value, tls.join("broker.key"));
+    // What is set explicitly wins.
+    let mut explicit = Context {
+        env: env(&[("CONTRACTBROKER_TLS_CERT", "/other.crt")]),
+        ..context
+    };
+    let mut effective = explicit.effective().unwrap();
+    explicit.use_default_pair(&mut effective);
+    assert_eq!(effective.tls_cert.unwrap().source, Source::Environment);
+    assert!(effective.tls_key.is_none());
+    // Without a place for the settings there is no default pair.
+    explicit.path = None;
+    explicit.env.clear();
+    let mut effective = explicit.effective().unwrap();
+    explicit.use_default_pair(&mut effective);
+    assert!(effective.tls_cert.is_none());
 }
 
 #[test]

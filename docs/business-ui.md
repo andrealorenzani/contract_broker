@@ -9,7 +9,7 @@ Five sections, each full width on the page (0.4.0, REQ-078):
 - **Teams**: create teams; issue a write token for a team (shown once), revoke it, replace it. Remove a team: its services go with it (REQ-081). An administrator assigns a service to another team (REQ-082). Services are not granted here: a team's services are the ones its token registers (REQ-072).
 - **Users**: create an account with a role and a temporary password, change roles, disable, reset passwords (administrator).
 - **Running settings**: body limit, connection pool size and request timeout (administrator).- **Database**: the engine and its connection, tested before it is saved (administrator).
-- **Start-up settings**: listen addresses, certificate and key, and the plain HTTP address for token calls (administrator). They are changed in the page and take effect at the next start.
+- **Start-up settings**: listen addresses, certificate and key, and the loopback plain HTTP port (administrator; the remote plain HTTP address is removed at 0.6.1, REQ-147). They are changed in the page and take effect at the next start.
 
 The page does not edit contract definitions: those come from the Maven plugin and from pipelines (see [broker](business-broker.md)).
 
@@ -29,7 +29,7 @@ The page does not edit contract definitions: those come from the Maven plugin an
 ## Decisions
 
 - The command-line admin commands (`contract_broker admin ...`) stay. Operators can administer without the page, and both act on the same data.
-- Start-up settings (listen addresses, certificate and key, plain HTTP address for token calls) and the running settings (body limit, pool size, request timeout) are changed in the page. The page says when a change takes effect; from 0.2.0 they take effect at the next start (REQ-051). The database settings take effect at once after the connection test.
+- Start-up settings (listen addresses, certificate and key, loopback plain HTTP port) and the running settings (body limit, pool size, request timeout) are changed in the page. The page says when a change takes effect; from 0.2.0 they take effect at the next start (REQ-051). The database settings take effect at once after the connection test.
 - The first start is handled by the initial administrator account (REQ-038); the page cannot be used for anything else until its password is changed.
 
 ## Out of scope for 0.1.0

@@ -11,7 +11,11 @@ use axum::{
     http::{Method, StatusCode, header},
 };
 use contract_broker::store::Actor;
-use contract_broker::{model::Role, store::AdminStore, transport};
+use contract_broker::{
+    model::Role,
+    store::AdminStore,
+    transport::{self, HostNames},
+};
 use serde_json::{Value, json};
 
 use crate::support::{App, PASSWORD, Reply, openapi};
@@ -338,26 +342,21 @@ async fn the_configuration_page_has_five_sections_and_the_grant_routes_are_gone(
     }
 }
 
-// covers: REQ-043, REQ-044, REQ-045
+// covers: REQ-044, REQ-045
 #[tokio::test]
-async fn another_machine_on_plain_http_gets_token_calls_and_reads_only() {
+async fn the_plain_listener_of_this_machine_gives_every_route_and_checks_the_host() {
     let app = App::new().await;
     let (token, _) = app.db.team("red", &[]).await;
     let reader = app.signed_in("rita", Role::Reader).await;
-    let address: SocketAddr = "0.0.0.0:8080".parse().unwrap();
-    let remote = transport::plain_router(app.router.clone(), address, "192.0.2.7".parse().unwrap());
-    let local = transport::plain_router(app.router.clone(), address, "::1".parse().unwrap());
-    let send = async |router: &axum::Router,
-                      method: Method,
-                      path: &str,
-                      extra: &[(&str, &str)],
-                      body: String| {
+    let address: SocketAddr = "127.0.0.1:8080".parse().unwrap();
+    let local = transport::plain_router(app.router.clone(), address, HostNames::default());
+    let send = async |method: Method, path: &str, extra: &[(&str, &str)], body: String| {
         use tower::ServiceExt;
         let mut request = axum::http::Request::builder().method(method).uri(path);
         for (name, value) in extra {
             request = request.header(*name, *value);
         }
-        let response = router
+        let response = local
             .clone()
             .oneshot(request.body(Body::from(body)).unwrap())
             .await
@@ -369,46 +368,31 @@ async fn another_machine_on_plain_http_gets_token_calls_and_reads_only() {
         (status, String::from_utf8(bytes.to_vec()).unwrap())
     };
     let bearer = format!("Bearer {token}");
-    let auth = [("authorization", bearer.as_str()), ("host", "evil.example")];
+    let auth = [
+        ("authorization", bearer.as_str()),
+        ("host", "127.0.0.1:8080"),
+    ];
     let registration = "/api/v1/services/billing/registration";
-    let (status, text) = send(&remote, Method::PUT, registration, &auth, "{}".into()).await;
+    let (status, text) = send(Method::PUT, registration, &auth, "{}".into()).await;
     assert_eq!(status, StatusCode::CREATED, "{text}");
-    let path = "/api/v1/services/billing/versions/1/endpoints";
-    let body = openapi("x").to_string();
-    let (status, text) = send(&remote, Method::PUT, path, &auth, body).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
-    let (status, _) = send(&remote, Method::GET, "/api/v1/services", &[], String::new()).await;
-    assert_eq!(status, StatusCode::OK);
-
     let json = [
         ("content-type", "application/json"),
         ("cookie", reader.cookie.as_str()),
         ("host", "localhost:8080"),
     ];
     let credentials = json!({"username": "rita", "password": PASSWORD}).to_string();
-    for (method, path) in [
-        (Method::POST, "/api/v1/session"),
-        (Method::GET, "/api/v1/session"),
-        (Method::POST, "/api/v1/accounts"),
-        (Method::GET, "/api/v1/admin/users"),
-        (Method::GET, "/login"),
-        (Method::GET, "/map"),
-        (Method::GET, "/config"),
-    ] {
-        let (status, text) = send(&remote, method.clone(), path, &json, credentials.clone()).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
-        assert!(text.contains("https_required"), "{path}: {text}");
-    }
-    // A cookie sent without encryption signs nobody in: the answer is the anonymous one.
-    let (_, status_text) = send(&remote, Method::GET, "/api/v1/status", &json, String::new()).await;
-    assert!(!status_text.contains("db"), "{status_text}");
-    assert!(!status_text.contains("setupRequired"), "{status_text}");
-
-    // The machine itself uses the pages and signs in.
-    let (status, _) = send(&local, Method::GET, "/map", &json, String::new()).await;
+    // The pages, the sign-in and the accounts are all served to this machine.
+    let (status, _) = send(Method::GET, "/map", &json, String::new()).await;
     assert_eq!(status, StatusCode::OK);
-    let (status, text) = send(&local, Method::POST, "/api/v1/session", &json, credentials).await;
+    let (status, text) = send(Method::POST, "/api/v1/session", &json, credentials).await;
     assert_eq!(status, StatusCode::OK, "{text}");
+    let (status, _) = send(Method::GET, "/api/v1/status", &json, String::new()).await;
+    assert_eq!(status, StatusCode::OK);
+    // A name that is not the listener's own is refused.
+    let evil = [("host", "evil.example")];
+    let (status, text) = send(Method::GET, "/api/v1/services", &evil, String::new()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(text.contains("forbidden_host"), "{text}");
 }
 
 // covers: REQ-036, REQ-069, REQ-070, REQ-081, REQ-082

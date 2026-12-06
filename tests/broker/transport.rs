@@ -40,8 +40,27 @@ struct Certificate {
 impl Certificate {
     fn new(name: &str) -> Self {
         let pair = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+        Self::written(name, &pair.cert.pem(), &pair)
+    }
+
+    /// A certificate whose validity ended yesterday.
+    fn expired(name: &str) -> Self {
+        let pair = rcgen::KeyPair::generate().unwrap();
+        let mut params = rcgen::CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
+        let now = time::OffsetDateTime::now_utc();
+        params.not_before = now - time::Duration::days(30);
+        params.not_after = now - time::Duration::days(1);
+        let cert = params.self_signed(&pair).unwrap();
+        let generated = rcgen::CertifiedKey {
+            cert,
+            signing_key: pair,
+        };
+        Self::written(name, &generated.cert.pem(), &generated)
+    }
+
+    fn written(name: &str, pem: &str, pair: &rcgen::CertifiedKey<rcgen::KeyPair>) -> Self {
         let directory = TempDir::new(name);
-        std::fs::write(directory.path().join("tls.crt"), pair.cert.pem()).unwrap();
+        std::fs::write(directory.path().join("tls.crt"), pem).unwrap();
         let key = directory.path().join("tls.key");
         std::fs::write(&key, pair.signing_key.serialize_pem()).unwrap();
         #[cfg(unix)]
@@ -229,53 +248,52 @@ async fn plain_loopback_http_has_no_hsts_and_still_secures_the_cookie() {
     server.stop().await;
 }
 
-/// An address of this machine that is not loopback, when it has one. Nothing is sent.
-fn outward_address() -> Option<std::net::IpAddr> {
-    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
-    socket.connect("192.0.2.1:9").ok()?;
-    Some(socket.local_addr().ok()?.ip()).filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
-}
-
-// covers: REQ-043, REQ-044, REQ-045
+// covers: REQ-043, REQ-044, REQ-145
 #[tokio::test]
-async fn a_real_connection_from_a_network_address_gets_token_calls_only() {
-    let Some(outward) = outward_address() else {
-        eprintln!("this machine has no network address: the peer rule is tested without one");
-        return;
-    };
-    let app = App::new().await;
-    app.account("ada", Role::Reader).await;
+async fn plain_http_is_never_served_on_an_address_that_others_reach() {
+    for address in ["0.0.0.0:0", "[::]:0", "127.0.0.2:0", "[::1]:0"] {
+        let Ok(listener) = TcpListener::bind(address).await else {
+            // For example a machine without IPv6.
+            continue;
+        };
+        let error = transport::serve(
+            listener,
+            hello(),
+            Mode::Plain,
+            Limits::default(),
+            std::future::ready(()),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("127.0.0.1"),
+            "{address}: {error}"
+        );
+    }
+    // The main listener of the same wildcard address is fine with a pair.
+    let certificate = Certificate::new("wildcard");
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (stop, stopped) = oneshot::channel::<()>();
-    let router = app.router.clone();
     let server = tokio::spawn(transport::serve(
         listener,
-        router,
-        Mode::Plain,
+        hello(),
+        certificate.mode(),
         Limits::default(),
         async {
             let _ = stopped.await;
         },
     ));
-    let host = SocketAddr::new(outward, port);
-    let send = async |request: String| {
-        let stream = TcpStream::connect(host).await.unwrap();
-        soon(exchange(stream, &request)).await
-    };
-    let read = send(request_for("/api/v1/services", host)).await;
-    assert!(read.starts_with("HTTP/1.1 200"), "{read}");
-    assert!(!read.contains("strict-transport-security"), "{read}");
-    for refused in [sign_in("ada", host), request_for("/login", host)] {
-        let reply = send(refused).await;
-        assert!(reply.starts_with("HTTP/1.1 403"), "{reply}");
-        assert!(reply.contains("https_required"), "{reply}");
-    }
-    // The same listener gives the machine itself every route.
-    let local = SocketAddr::from(([127, 0, 0, 1], port));
-    let stream = TcpStream::connect(local).await.unwrap();
-    let signed_in = soon(exchange(stream, &sign_in("ada", local))).await;
-    assert!(signed_in.starts_with("HTTP/1.1 200"), "{signed_in}");
+    let stream = certificate
+        .client(&TLS13)
+        .connect(
+            ServerName::try_from("localhost").unwrap(),
+            TcpStream::connect(("127.0.0.1", port)).await.unwrap(),
+        )
+        .await
+        .unwrap();
+    let reply = soon(exchange(stream, &request_for("/", "localhost"))).await;
+    assert!(reply.contains("hello"), "{reply}");
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
@@ -390,7 +408,7 @@ async fn stopping_finishes_open_requests_but_not_forever() {
     }
 }
 
-// covers: REQ-043, REQ-044, REQ-051
+// covers: REQ-043, REQ-044, REQ-051, REQ-145, REQ-147
 #[tokio::test]
 async fn the_service_starts_only_with_a_safe_listener() {
     // An unsafe or broken setting stops before the database is contacted: there is none here.
@@ -398,45 +416,86 @@ async fn the_service_starts_only_with_a_safe_listener() {
     let certificate = Certificate::new("start");
     let (crt, key) = certificate.files();
     let (crt, key) = (crt.to_str().unwrap(), key.to_str().unwrap());
+    let folder = TempDir::new("start-settings");
+    let file = folder.path().join("settings.toml");
+    let settings = file.to_str().unwrap();
+    // The settings folder is a new one, so that no pair of the user is found there.
     let run = async |url: &str, extra: &[&str]| {
-        let fixed = ["contract_broker", "serve", "--database-url", url];
+        let fixed = [
+            "contract_broker",
+            "serve",
+            "--settings-file",
+            settings,
+            "--database-url",
+            url,
+        ];
         let cli = Cli::try_parse_from([&fixed[..], extra].concat()).unwrap();
         app::run(cli, async {}, &mut std::io::empty(), &mut Vec::new()).await
     };
+    // The broker serves HTTPS only: no pair, half a pair or a plain address that is not
+    // 127.0.0.1 stops it before the database is contacted.
+    let error = soon(run(unreachable, &[])).await.unwrap_err();
+    assert!(matches!(error, AppError::Transport(_)), "{error}");
+    let text = error.to_string();
+    for needed in ["broker.crt", "broker.key", "contract_broker certificate"] {
+        assert!(text.contains(needed), "{needed}: {text}");
+    }
     for (extra, expected) in [
         (&["--tls-cert", crt][..], "CONTRACTBROKER_TLS_KEY"),
         (&["--tls-key", key], "CONTRACTBROKER_TLS_CERT"),
         (&["--tls-cert", crt, "--tls-key", crt], "tls.crt"),
+        (
+            &[
+                "--tls-cert",
+                crt,
+                "--tls-key",
+                key,
+                "--http-listen",
+                "0.0.0.0:8081",
+            ],
+            "127.0.0.1",
+        ),
+        (
+            &[
+                "--tls-cert",
+                crt,
+                "--tls-key",
+                key,
+                "--http-listen",
+                "[::1]:8081",
+            ],
+            "127.0.0.1",
+        ),
     ] {
         let error = soon(run(unreachable, extra)).await.unwrap_err();
         assert!(matches!(error, AppError::Transport(_)), "{error}");
         assert!(error.to_string().contains(expected), "{error}");
     }
-    // With a certificate any address is accepted.
+    // A pair that ended stops the start and names the command that renews it.
+    let ended = Certificate::expired("ended");
+    let (old_crt, old_key) = ended.files();
+    let pair = [
+        "--tls-cert",
+        old_crt.to_str().unwrap(),
+        "--tls-key",
+        old_key.to_str().unwrap(),
+    ];
+    let error = soon(run(unreachable, &pair)).await.unwrap_err();
+    assert!(matches!(error, AppError::Transport(_)), "{error}");
+    assert!(error.to_string().contains("certificate --force"), "{error}");
+    // With a pair any address is accepted, and a loopback plain listener can stand next to it.
     let db = Db::new().await;
     let https = ["--listen", "0.0.0.0:0", "--tls-cert", crt, "--tls-key", key];
     soon(run(&db.url, &https)).await.unwrap();
     assert_eq!(db.store.users().await.unwrap().len(), 1);
-    // Without one, plain HTTP is served wherever the operator says, and a further plain
-    // listener can stand next to either.
-    soon(run(&db.url, &["--listen", "0.0.0.0:0"]))
-        .await
-        .unwrap();
-    let both = [&https[..], &["--http-listen", "0.0.0.0:0"]].concat();
+    let both = [&https[..], &["--http-listen", "127.0.0.1:0"]].concat();
     soon(run(&db.url, &both)).await.unwrap();
-    // The memory store is refused as soon as any listener is open to other machines.
-    let folder = TempDir::new("memory");
-    let file = folder.path().join("settings.toml");
+    // The memory store is refused as soon as the main listener is open to other machines.
     std::fs::write(&file, "[database]\nengine = \"memory\"\n").unwrap();
-    for http in ["0.0.0.0:0", "127.0.0.1:0"] {
-        let fixed = ["contract_broker", "serve", "--listen", "127.0.0.1:0"];
-        let file = [
-            "--settings-file",
-            file.to_str().unwrap(),
-            "--http-listen",
-            http,
-        ];
-        let cli = Cli::try_parse_from([&fixed[..], &file].concat()).unwrap();
+    for listen in ["0.0.0.0:0", "127.0.0.1:0"] {
+        let extra = ["--listen", listen, "--tls-cert", crt, "--tls-key", key];
+        let fixed = ["contract_broker", "serve", "--settings-file", settings];
+        let cli = Cli::try_parse_from([&fixed[..], &extra].concat()).unwrap();
         let outcome = soon(app::run(
             cli,
             async {},
@@ -445,16 +504,25 @@ async fn the_service_starts_only_with_a_safe_listener() {
         ))
         .await;
         match outcome {
-            Err(AppError::MemoryNotLoopback) => assert_eq!(http, "0.0.0.0:0"),
+            Err(AppError::MemoryNotLoopback) => assert_eq!(listen, "0.0.0.0:0"),
             other => {
-                assert_eq!(http, "127.0.0.1:0");
+                assert_eq!(listen, "127.0.0.1:0");
                 other.unwrap();
             }
         }
     }
     let taken = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let busy = taken.local_addr().unwrap().to_string();
-    let extra = ["--listen", "127.0.0.1:0", "--http-listen", &busy];
+    let extra = [
+        "--listen",
+        "127.0.0.1:0",
+        "--tls-cert",
+        crt,
+        "--tls-key",
+        key,
+        "--http-listen",
+        &busy,
+    ];
     let error = soon(run(&db.url, &extra)).await.unwrap_err();
     assert!(matches!(error, AppError::Bind { .. }), "{error}");
 

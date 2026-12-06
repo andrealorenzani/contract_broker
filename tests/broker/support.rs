@@ -218,6 +218,17 @@ impl Drop for TempDir {
     }
 }
 
+/// A certificate for `localhost` and its key in `folder`, as the paths of the two files; the key
+/// is private to its owner, as the broker requires.
+pub fn tls_pair(folder: &Path) -> (PathBuf, PathBuf) {
+    let pair = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let (certificate, key) = (folder.join("pair.crt"), folder.join("pair.key"));
+    std::fs::write(&certificate, pair.cert.pem()).unwrap();
+    contract_broker::settings::write_private(&key, pair.signing_key.serialize_pem().as_bytes())
+        .unwrap();
+    (certificate, key)
+}
+
 /// The HTTP service over a fresh database.
 pub struct App {
     pub db: Db,

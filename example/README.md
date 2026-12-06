@@ -22,8 +22,8 @@ Both POMs run the `verify` and `publish` goals in `package`, and these need a ru
 
 ## Publish and verify
 
-1. Start the broker on this machine in plain HTTP, with a database:
-   `contract_broker serve --listen 127.0.0.1:8080` (set `CONTRACTBROKER_DATABASE_URL`).
+1. Start the broker on this machine with a database (set `CONTRACTBROKER_DATABASE_URL`). The example POMs reach it over plain HTTP on `127.0.0.1:8080`, the one place where plain HTTP is accepted, so the broker serves HTTPS on a further port: run `contract_broker certificate` once (with the default names and folder), then
+   `contract_broker serve --listen 127.0.0.1:8443 --http-listen 127.0.0.1:8080`. The example POMs use the plain address `http://127.0.0.1:8080` (the loopback exception); a POM that reaches the broker at another address must use `https://` and `caCertificate`.
 2. Create a team and a token (`contract_broker admin team add demo`, `contract_broker admin token issue demo`)
    and set `CONTRACTBROKER_TOKEN` to it.
 3. Run both builds, the producer first:

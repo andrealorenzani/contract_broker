@@ -3,7 +3,8 @@
 #
 # The broker as a container image. It holds no certificate, no key and no credential: mount a
 # directory with tls.crt and tls.key at /run/contract-broker/tls (the key readable by user 65532
-# only) and set CONTRACTBROKER_DATABASE_URL when the container runs.
+# only) and set CONTRACTBROKER_DATABASE_URL when the container runs. The broker serves HTTPS only:
+# without the mounted files it stops, and the image has no plain HTTP setting.
 
 # Both base images are pinned by digest (read on 2026-12-06 with `docker buildx imagetools
 # inspect`): the tag is for people, and the digest changes only on purpose.

@@ -57,12 +57,12 @@ class ConfigurationTest {
   @Test
   void theDefaultsAreStrictAndTheBuildIsDescribed() throws Exception {
     MavenFixture maven = maven();
-    Probe probe = maven.goal(new Probe(), "http://localhost:8080/");
+    Probe probe = maven.goal(new Probe(), "http://127.0.0.1:8080/");
     Settings settings = run(probe);
     for (Check check : Check.values()) {
       assertEquals(CheckMode.FAIL, settings.mode(check));
     }
-    assertEquals("http://localhost:8080", settings.brokerUrl().toString());
+    assertEquals("http://127.0.0.1:8080", settings.brokerUrl().toString());
     assertEquals("cbt_env", settings.token());
     assertFalse(settings.toString().contains("cbt_env"), settings.toString());
     assertEquals("1.0.0-SNAPSHOT", probe.build.version());
@@ -150,22 +150,49 @@ class ConfigurationTest {
     assertTrue(refusal(mode).contains("fail, warn or ignore"));
   }
 
-  // covers: REQ-015, REQ-045
+  // covers: REQ-015, REQ-045, REQ-145
   @Test
-  void plainHttpRunsAndWarnsWhenTheTokenLeavesTheMachine() {
-    for (String url : List.of("https://broker", "http://localhost:8080", "http://127.0.0.1")) {
-      MavenFixture local = maven();
-      assertTrue(assertDoesRun(local.goal(new Probe(), url)));
-      assertFalse(local.log.text().contains("without encryption"), local.log.text());
+  void plainHttpRunsOnlyToThisMachineAndSaysOncePerBuildThatTheTokenIsInClear() {
+    for (String url : List.of("https://broker", "https://localhost:8443")) {
+      MavenFixture secure = maven();
+      assertTrue(assertDoesRun(secure.goal(new Probe(), url)));
+      assertFalse(secure.log.text().contains("without encryption"), secure.log.text());
     }
+    MavenFixture local = maven();
+    Probe first = local.goal(new Probe(), "http://127.0.0.1:8080");
+    assertTrue(assertDoesRun(first));
+    assertTrue(local.log.text().contains("without encryption"), local.log.text());
+    assertFalse(local.log.text().contains("cbt_env"), local.log.text());
+    // A second goal of the same build does not repeat the note.
+    int notes = local.log.lines.size();
+    first.settings.clear();
+    assertTrue(assertDoesRun(first));
+    assertEquals(notes, local.log.lines.size(), local.log.text());
+    // Every other plain URL stops the build with the rule.
+    for (String url :
+        List.of("http://localhost:8080", "http://[::1]:8080", "http://10.0.0.5", "http://broker")) {
+      String message = refusal(maven().goal(new Probe(), url));
+      assertTrue(message.contains("https://") && message.contains("127.0.0.1"), message);
+    }
+  }
+
+  // covers: REQ-015
+  @Test
+  void theRemovedPropertyAllowInsecureHttpOnlyWarnsAndOpensNothing() {
     for (boolean allowed : new boolean[] {false, true}) {
       MavenFixture maven = maven();
       Probe probe = maven.goal(new Probe(), "http://broker");
       probe.allowInsecureHttp = allowed;
-      assertTrue(assertDoesRun(probe));
-      assertTrue(maven.log.text().contains("without encryption"), maven.log.text());
-      assertFalse(maven.log.text().contains("cbt_env"), maven.log.text());
+      assertTrue(refusal(probe).contains("https://"));
+      MavenFixture ok = maven();
+      Probe secure = ok.goal(new Probe(), "https://broker");
+      secure.allowInsecureHttp = allowed;
+      assertTrue(assertDoesRun(secure));
+      assertTrue(ok.log.text().contains("allowInsecureHttp has no effect"), ok.log.text());
     }
+    MavenFixture unset = maven();
+    assertTrue(assertDoesRun(unset.goal(new Probe(), "https://broker")));
+    assertFalse(unset.log.text().contains("allowInsecureHttp"), unset.log.text());
   }
 
   private static boolean assertDoesRun(Probe probe) {

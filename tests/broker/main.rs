@@ -6,6 +6,7 @@
 mod accounts;
 mod admin;
 mod api;
+mod certificate;
 mod config_page;
 mod delivery;
 mod health;

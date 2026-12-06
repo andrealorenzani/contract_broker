@@ -56,11 +56,20 @@
         <h2>Security</h2>
         <p>What was considered about security and TLS:</p>
         <ul>
-          <li>a token per team for writes; reads are open;</li>
-          <li>passwords and session cookies are sent only over HTTPS or on loopback;</li>
-          <li>HTTPS with your own certificate, and a generated local certificate for the double-click start.</li>
+          <li>every connection that leaves the machine is encrypted with HTTPS, and the broker serves no other machine over plain HTTP;</li>
+          <li>a token per team for writes; reads are open without a token;</li>
+          <li>passwords, session cookies and tokens are sent over HTTPS, and over plain HTTP only on the same machine;</li>
+          <li>HTTPS with your own certificate;</li>
+          <li>a local certificate authority and a server certificate signed by it, made by the broker command (<code>contract_broker certificate</code>), and a local certificate made by the double-click start.</li>
         </ul>
-        <p>Accepted risks: write tokens and reads travel in clear over plain HTTP, and the initial administrator is public until its password is changed.</p>
+        <p>Accepted risks:</p>
+        <ul>
+          <li>on the same machine, plain HTTP on loopback sends passwords, session cookies and tokens unencrypted, so other programs of that machine can read them;</li>
+          <li>a leaked team token writes until it is revoked;</li>
+          <li>reads are open to whoever reaches the broker;</li>
+          <li>the local authority is not a trusted authority until you trust it, and whoever holds its key can sign for any name, so the key stays private;</li>
+          <li>the initial administrator is public until its password is changed.</li>
+        </ul>
       </div>
       <img src="images/security.png" alt="A detective with a magnifying glass watching a burglar who picks a lock" width="800" height="792">
     </section>
@@ -69,6 +78,7 @@
       <h2>Timeline</h2>
       <p>From the newest version on the left to the first on the right: scroll to go back.</p>
       <ol class="timeline">
+        <li><h3>0.6.1</h3><time datetime="2026-12-06">2026-12-06</time><p>Every connection that leaves the machine is encrypted: the broker serves HTTPS only, plain HTTP stays on 127.0.0.1, the command <code>contract_broker certificate</code> makes the local certificate, and the Maven plugin accepts a plain broker URL only to 127.0.0.1.</p></li>
         <li><h3>0.6.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Community documents (code of conduct, contributing, security policy, support), Apache Camel 4 without Spring Boot, Camel routes in XML, a splash screen with the changes of each version, and this page.</p></li>
         <li><h3>0.5.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Apache Camel 4, Apache HttpClient 5 and Retrofit calls are analysed by the Maven plugin; a Camel example; HTTP and HTTPS on localhost with a CA certificate; a shorter README with usage steps.</p></li>
         <li><h3>0.4.2</h3><time datetime="2026-12-06">2026-12-06</time><p>Fix of the dependency scan of the continuous integration and an update of Guava to a fixed version.</p></li>

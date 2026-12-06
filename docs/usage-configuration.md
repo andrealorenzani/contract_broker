@@ -4,7 +4,7 @@ The steps after the broker is running: sign in, change the first password, creat
 
 ## First steps
 
-1. Open `http://127.0.0.1:8080/login` (plain HTTP, see [broker](usage-broker.md)) and sign in as `admin` with the password `password`. At the first sign-in the broker asks for a new password before anything else; it must have at least 12 characters.
+1. Open `https://127.0.0.1:8080/login` (the broker serves HTTPS only, see [broker](usage-broker.md); the browser warns once about the local certificate, accept it) and sign in as `admin` with the password `password`. At the first sign-in the broker asks for a new password before anything else; it must have at least 12 characters.
 2. Create a team and issue its write token, either on the configuration page `/config` (teams section, for `writer` and `admin`), or on the command line with the database address exported (see [database](usage-database.md)):
 
    ```sh

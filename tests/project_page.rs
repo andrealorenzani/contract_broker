@@ -158,12 +158,21 @@ fn the_security_section_states_the_measures_and_the_accepted_risks() {
     assert!(part.contains("<h2>Security</h2>"));
     assert!(part.contains("images/security.png"));
     for word in [
+        "every connection that leaves the machine is encrypted with HTTPS",
         "a token per team for writes",
-        "reads are open",
-        "HTTPS or on loopback",
-        "own certificate",
+        "reads are open without a token",
+        "passwords, session cookies and tokens are sent over HTTPS",
+        "over plain HTTP only on the same machine",
+        "HTTPS with your own certificate",
+        "contract_broker certificate",
+        "server certificate signed by it",
         "double-click start",
-        "plain HTTP",
+        "plain HTTP on loopback sends passwords, session cookies and tokens unencrypted",
+        "other programs of that machine can read them",
+        "a leaked team token writes until it is revoked",
+        "reads are open to whoever reaches the broker",
+        "the local authority is not a trusted authority until you trust it",
+        "whoever holds its key can sign for any name",
         "initial administrator is public until its password is changed",
     ] {
         assert!(part.contains(word), "{word}");

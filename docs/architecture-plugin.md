@@ -63,7 +63,7 @@ Breaking: a path, method, parameter or header used by a consumer is removed or r
 
 ## Configuration in the POM (REQ-015)
 
-From 0.4.0 the verify and publish phases first call the registration route, so a new service is registered to the token team (ADR-112, [teams](architecture-teams.md)). Properties in the plugin `<configuration>`: broker URL, service name, environment, the five check modes, the branch, the publication switch and the external API files (`externalSwaggers`: provider name to file path, REQ-009). The team token is never in the POM: it is read from the environment variable `CONTRACTBROKER_TOKEN` by default, or from the property `contractbroker.token` (REQ-015).
+From 0.4.0 the verify and publish phases first call the registration route, so a new service is registered to the token team (ADR-112, [teams](architecture-teams.md)). Properties in the plugin `<configuration>`: broker URL, service name, environment, the five check modes, the branch, the publication switch and the external API files (`externalSwaggers`: provider name to file path, REQ-009). The team token is never in the POM: it is read from the environment variable `CONTRACTBROKER_TOKEN` by default, or from the property `contractbroker.token` (REQ-015). From 0.6.1 the broker URL must start with `https://`; `http://` is accepted only to `127.0.0.1` (ADR-175), with one build-log line that the token travels without encryption on this machine; any other `http://` URL stops the build with the rule's message. The property `contractbroker.allowInsecureHttp` is ignored (a value only logs a warning). The local certificate is trusted through `caCertificate` (REQ-105, [localhost](architecture-localhost.md)).
 
 ## Decisions
 
@@ -71,7 +71,7 @@ From 0.4.0 the verify and publish phases first call the registration route, so a
 - **No class loading** of the analysed project: ASM only. Safe against static initialisers and against code execution from the analysed project.
 - **Symbolic evaluation limited to one method and three helper levels**: keeps the analysis predictable; anything beyond is reported as unresolved, not guessed (REQ-028).
 - **Java HTTP client from the JDK**: no HTTP library dependency; TLS and proxies come from the JDK; the JDK trust store decides which broker certificates are trusted, so a broker certificate from an internal authority needs that authority in the trust store (the plugin property `caCertificate` takes the CA file, ADR-133).
-- **Warn about plain HTTP to a non-loopback broker** (REQ-015; 0.4.0: no refusal, ADR-112): the token travels without encryption, so the build log warns. The property `contractbroker.allowInsecureHttp` is ignored. The broker serves plain HTTP for token calls from any address (ADR-100); see [listeners](architecture-listeners.md).
+- **Refuse plain HTTP except to `127.0.0.1`** (REQ-015, REQ-145; 0.6.1, ADR-175, replaces the 0.4.0 warning of ADR-112): the token never travels in clear to another machine; the build log notes once that it travels without encryption on this machine. The property `contractbroker.allowInsecureHttp` is ignored. The broker serves plain HTTP only on `127.0.0.1` (ADR-169; see [listeners](architecture-listeners.md)).
 - **Path parameters compared by position** (see the breaking rules).
 - **Spring Boot version read from the resolved `spring-boot` artefact** of the project's classpath, never by loading classes; major version 3 or later passes.
 - **Maven goals bound to `package` and `test`**: the two moments of REQ-010 and REQ-018.

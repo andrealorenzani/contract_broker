@@ -5,7 +5,7 @@ How to run the broker, sign in, publish the contracts of a Spring Boot project a
 | Document | What it holds |
 |---|---|
 | [Database](usage-database.md) | MySQL with Docker, the other database engines, a database on another machine |
-| [Broker](usage-broker.md) | the minimal start, every option, HTTPS and certificates, HTTPS on localhost, plain HTTP, the double-click start, the container |
+| [Broker](usage-broker.md) | the minimal start, every option, the certificate command, HTTPS and certificates, plain HTTP, the double-click start, the container |
 | [Configuration](usage-configuration.md) | the first sign-in, accounts and roles, the configuration page, teams and tokens, the command line, the API from scripts |
 | [Maven plugin](usage-plugin.md) | the POM, the goals, the token, the CA file, the settings, the switches that skip the goals |
 | [Decoration](usage-decoration.md) | the HTTP clients: Spring, OpenFeign, Apache Camel, Apache HttpClient 5, Retrofit; aliases, external providers, path parameters |

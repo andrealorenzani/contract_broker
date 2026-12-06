@@ -38,6 +38,7 @@ The Maven plugin reads three more HTTP libraries from the compiled classes. Each
 - The analysed project's code and routes never run; only bytes are read (ADR-016).
 - No user information of a URI is published; only `http` and `https` URIs become calls.
 - Header and query values follow the rule of the existing detectors; no constant credential is published by design (checked by a test).
+- From 0.6.1 the decorations and the plugin share one broker-URL rule: `https://` to any host, `http://` only to `127.0.0.1` (ADR-175); the team token is never sent to another plain address.
 
 ## Limits
 
