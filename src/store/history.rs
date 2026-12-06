@@ -20,11 +20,25 @@ pub const HISTORY_DEFAULT: i64 = 100;
 /// Most entries of one answer.
 pub const HISTORY_MAX: i64 = 500;
 
+/// The failed runs of two sources as one page: newest first, one entry per identifier.
+pub(crate) fn merge_runs(
+    mut runs: Vec<FailedRun>,
+    more: Vec<FailedRun>,
+    limit: i64,
+) -> Vec<FailedRun> {
+    runs.extend(more);
+    runs.sort_by_key(|run| std::cmp::Reverse(run.id));
+    runs.dedup_by_key(|run| run.id);
+    runs.truncate(usize::try_from(limit).unwrap_or(0));
+    runs
+}
+
 /// Who changed a faulty mark.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Actor {
-    /// A team, with its token.
-    Team(String),
+    /// A team, with the identifier of its token: the change is refused unless that team owns
+    /// the service.
+    Team(String, i64),
     /// A signed-in account.
     Account(String),
     /// The command line.
@@ -35,16 +49,24 @@ impl Actor {
     /// `team`, `account` or `operator`.
     pub fn kind(&self) -> &'static str {
         match self {
-            Self::Team(_) => "team",
+            Self::Team(..) => "team",
             Self::Account(_) => "account",
             Self::Operator => "operator",
+        }
+    }
+
+    /// The token a team acts with.
+    pub fn token(&self) -> Option<i64> {
+        match self {
+            Self::Team(_, token) => Some(*token),
+            _ => None,
         }
     }
 
     /// The name of the team or account; empty for the operator.
     pub fn name(&self) -> &str {
         match self {
-            Self::Team(name) | Self::Account(name) => name,
+            Self::Team(name, _) | Self::Account(name) => name,
             Self::Operator => "",
         }
     }

@@ -23,7 +23,7 @@ The broker keeps two histories so that a team can see later what was declared an
 
 ## Limits
 
-- The history shows the declarations as they were made. A wrong declaration stays in the history; no entry can be corrected or removed in 0.3.0.
+- The history shows the declarations as they were made. A wrong declaration stays in the history; no entry can be corrected or removed in 0.3.0. From 0.4.0 a team's removal copies the failed runs of its services to an archive before they are deleted, and the read merges the archive with the live runs (ADR-116, [removal](architecture-removal.md)).
 - No time limit: histories are kept as long as the database is (assumption, business).
 - Memory engine: the histories are lost at a restart, like all data (business).
 

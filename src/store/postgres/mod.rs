@@ -17,8 +17,8 @@ use sqlx::{
 
 use super::{
     Access, ActiveClients, ActiveToken, AdminStore, Check, Consumer, DatabaseInfo, DatabaseStatus,
-    Deployment, DocumentKind, Finding, NewRun, Publication, Result, Run, ServiceInfo, Status,
-    Store, StoreError, TeamOverview, TokenInfo, VersionInfo,
+    Deployment, DocumentKind, Finding, NewRun, Publication, Registration, Result, Run, ServiceInfo,
+    Status, Store, StoreError, TeamOverview, TokenInfo, VersionInfo,
 };
 use crate::model::{DatabaseName, Environment, ProviderName, ServiceName, TeamName, Version};
 
@@ -189,7 +189,7 @@ impl PgStore {
     }
 
     /// Starts a transaction that holds the row of a team which is not removed, so a concurrent
-    /// removal cannot leave a grant or an active token behind.
+    /// removal cannot leave an active token behind.
     async fn lock_team(&self, team: &TeamName) -> Result<(Transaction<'static, Postgres>, i64)> {
         let mut tx = self.pool.begin().await?;
         let id = sqlx::query_scalar(
@@ -201,6 +201,103 @@ impl PgStore {
         .ok_or(StoreError::Unknown("team"))?;
         Ok((tx, id))
     }
+}
+
+/// Locks the team of an active token and then the token, so that neither a removal nor a
+/// revocation can pass between this check and the write.
+async fn writing(tx: &mut Transaction<'_, Postgres>, token_id: i64) -> Result<i64> {
+    let unknown = || StoreError::Unknown("token");
+    let team: i64 =
+        sqlx::query_scalar("SELECT team_id FROM api_tokens WHERE id = $1 AND revoked_at IS NULL")
+            .bind(token_id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or_else(unknown)?;
+    sqlx::query("SELECT id FROM teams WHERE id = $1 AND removed_at IS NULL FOR UPDATE")
+        .bind(team)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(unknown)?;
+    sqlx::query("SELECT id FROM api_tokens WHERE id = $1 AND revoked_at IS NULL FOR UPDATE")
+        .bind(token_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(unknown)?;
+    Ok(team)
+}
+
+/// Locks the row of a service and returns its owner.
+async fn lock_service(tx: &mut Transaction<'_, Postgres>, service: &str) -> Result<Option<i64>> {
+    let owner: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT team_id FROM services WHERE name = $1 FOR UPDATE")
+            .bind(service)
+            .fetch_optional(&mut **tx)
+            .await?;
+    owner.ok_or(StoreError::Unknown("service"))
+}
+
+/// Locks a service that the team must own.
+async fn owned(tx: &mut Transaction<'_, Postgres>, service: &str, team: i64) -> Result<()> {
+    if lock_service(tx, service).await? == Some(team) {
+        Ok(())
+    } else {
+        Err(StoreError::NotOwner)
+    }
+}
+
+/// Starts a write to a service by a team token, with everything the write depends on locked.
+async fn token_write(
+    pool: &PgPool,
+    service: &ServiceName,
+    token_id: i64,
+) -> Result<Transaction<'static, Postgres>> {
+    let mut tx = pool.begin().await?;
+    let team = writing(&mut tx, token_id).await?;
+    owned(&mut tx, service.as_str(), team).await?;
+    Ok(tx)
+}
+
+/// Archives the failed runs of a service, then deletes it with everything stored for it.
+async fn delete_service(
+    tx: &mut Transaction<'_, Postgres>,
+    service: &str,
+    team: &str,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO broken_archive
+             (run_id, service, team, version, environment, findings, created_at)
+         SELECT r.id, r.service, $2, r.version, r.environment,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                             'check', f.check_name, 'status', f.status,
+                             'consumer', f.consumer, 'provider', f.provider, 'call', f.call,
+                             'counterpartVersion', f.counterpart_version,
+                             'message', f.message) ORDER BY f.id)
+                            FROM verification_findings f
+                           WHERE f.run_id = r.id AND f.status = 'fail'), '[]'::jsonb),
+                r.created_at
+           FROM verification_runs r
+          WHERE r.service = $1 AND r.outcome = 'fail'",
+    )
+    .bind(service)
+    .bind(team)
+    .execute(&mut **tx)
+    .await?;
+    // Children first; the findings and the calls go with their parents.
+    for statement in [
+        "DELETE FROM verification_runs WHERE service = $1",
+        "DELETE FROM publications WHERE service = $1",
+        "DELETE FROM deployments WHERE service = $1",
+        "DELETE FROM external_swaggers WHERE service = $1",
+        "DELETE FROM service_versions WHERE service = $1",
+        "DELETE FROM faults WHERE service = $1",
+        "DELETE FROM services WHERE name = $1",
+    ] {
+        sqlx::query(statement)
+            .bind(service)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Stores a token of a team that has no active one.
@@ -251,8 +348,9 @@ impl Store for PgStore {
     async fn access(&self, token_hash: &[u8], service: &str) -> Result<Option<Access>> {
         let row = sqlx::query(
             "SELECT t.id, t.revoked_at IS NOT NULL AS revoked,
-                    EXISTS (SELECT 1 FROM team_services s
-                             WHERE s.team_id = t.team_id AND s.service = $2) AS granted
+                    EXISTS (SELECT 1 FROM services s WHERE s.name = $2) AS known,
+                    EXISTS (SELECT 1 FROM services s
+                             WHERE s.name = $2 AND s.team_id = t.team_id) AS owned
                FROM api_tokens t WHERE t.token_hash = $1",
         )
         .bind(token_hash)
@@ -263,10 +361,20 @@ impl Store for PgStore {
             Ok(Access {
                 token_id: row.try_get("id")?,
                 revoked: row.try_get("revoked")?,
-                granted: row.try_get("granted")?,
+                known: row.try_get("known")?,
+                owned: row.try_get("owned")?,
             })
         })
         .transpose()
+    }
+
+    async fn register(
+        &self,
+        service: &ServiceName,
+        alias: Option<&ServiceName>,
+        token_id: i64,
+    ) -> Result<Registration> {
+        map::register(&self.pool, service, alias, token_id).await
     }
 
     async fn publish(
@@ -277,8 +385,7 @@ impl Store for PgStore {
         document: &Value,
         token_id: i64,
     ) -> Result<()> {
-        let mut tx = self.pool.begin().await?;
-        map::ensure_service(&mut tx, service.as_str()).await?;
+        let mut tx = token_write(&self.pool, service, token_id).await?;
         sqlx::query(
             "INSERT INTO service_versions (service, version) VALUES ($1, $2)
              ON CONFLICT (service, version) DO NOTHING",
@@ -341,6 +448,7 @@ impl Store for PgStore {
         version: &Version,
         token_id: i64,
     ) -> Result<()> {
+        let mut tx = token_write(&self.pool, service, token_id).await?;
         // Inserting from the version row makes "the version exists" part of the same statement.
         let done = sqlx::query(
             "INSERT INTO deployments (service, environment, version, token_id)
@@ -354,26 +462,31 @@ impl Store for PgStore {
         .bind(version.as_str())
         .bind(environment.as_str())
         .bind(token_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         if done.rows_affected() == 0 {
             return Err(StoreError::Unknown("version"));
         }
+        tx.commit().await?;
         Ok(())
     }
 
     async fn services(&self) -> Result<Vec<ServiceInfo>> {
-        sqlx::query("SELECT name, created_at FROM services ORDER BY name")
-            .fetch_all(&self.pool)
-            .await?
-            .iter()
-            .map(|row| {
-                Ok(ServiceInfo {
-                    name: row.try_get("name")?,
-                    created_at: row.try_get("created_at")?,
-                })
+        sqlx::query(
+            "SELECT s.name, s.created_at, t.name AS team
+               FROM services s LEFT JOIN teams t ON t.id = s.team_id ORDER BY s.name",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(ServiceInfo {
+                name: row.try_get("name")?,
+                created_at: row.try_get("created_at")?,
+                team: row.try_get("team")?,
             })
-            .collect()
+        })
+        .collect()
     }
 
     async fn service_exists(&self, service: &ServiceName) -> Result<bool> {
@@ -539,8 +652,7 @@ impl Store for PgStore {
         run: &NewRun,
         token_id: i64,
     ) -> Result<i64> {
-        let mut tx = self.pool.begin().await?;
-        map::ensure_service(&mut tx, service.as_str()).await?;
+        let mut tx = token_write(&self.pool, service, token_id).await?;
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO verification_runs (service, version, environment, outcome, token_id)
              VALUES ($1, $2, $3, $4, $5) RETURNING id",
@@ -641,31 +753,6 @@ impl AdminStore for PgStore {
         Ok(())
     }
 
-    async fn grant(&self, team: &TeamName, service: &ServiceName) -> Result<()> {
-        let (mut tx, id) = self.lock_team(team).await?;
-        sqlx::query(
-            "INSERT INTO team_services (team_id, service) VALUES ($1, $2)
-             ON CONFLICT (team_id, service) DO NOTHING",
-        )
-        .bind(id)
-        .bind(service.as_str())
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    async fn remove_grant(&self, team: &TeamName, service: &ServiceName) -> Result<bool> {
-        let (mut tx, id) = self.lock_team(team).await?;
-        let done = sqlx::query("DELETE FROM team_services WHERE team_id = $1 AND service = $2")
-            .bind(id)
-            .bind(service.as_str())
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        Ok(done.rows_affected() > 0)
-    }
-
     async fn add_token(&self, team: &TeamName, token_hash: &[u8]) -> Result<i64> {
         let (mut tx, team_id) = self.lock_team(team).await?;
         let id = insert_token(&mut tx, team_id, token_hash).await?;
@@ -705,8 +792,8 @@ impl AdminStore for PgStore {
     async fn teams(&self) -> Result<Vec<TeamOverview>> {
         sqlx::query(
             "SELECT t.name, t.removed_at IS NOT NULL AS removed,
-                    ARRAY(SELECT s.service FROM team_services s
-                           WHERE s.team_id = t.id ORDER BY s.service) AS services,
+                    ARRAY(SELECT s.name FROM services s
+                           WHERE s.team_id = t.id ORDER BY s.name) AS services,
                     a.id AS token_id, a.created_at AS token_created_at
                FROM teams t
                LEFT JOIN api_tokens a ON a.team_id = t.id AND a.revoked_at IS NULL
@@ -733,11 +820,30 @@ impl AdminStore for PgStore {
     async fn remove_team(&self, team: &TeamName) -> Result<()> {
         let (mut tx, id) = self.lock_team(team).await?;
         revoke_active(&mut tx, id).await?;
-        sqlx::query("DELETE FROM team_services WHERE team_id = $1")
+        // The names are released: no registration may run in between.
+        map::lock_namespace(&mut tx).await?;
+        let services: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM services WHERE team_id = $1 ORDER BY name FOR UPDATE",
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for service in &services {
+            delete_service(&mut tx, service, team.as_str()).await?;
+        }
+        sqlx::query("UPDATE teams SET removed_at = now() WHERE id = $1")
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("UPDATE teams SET removed_at = now() WHERE id = $1")
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn assign_service(&self, service: &ServiceName, team: &TeamName) -> Result<()> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        lock_service(&mut tx, service.as_str()).await?;
+        sqlx::query("UPDATE services SET team_id = $2 WHERE name = $1")
+            .bind(service.as_str())
             .bind(id)
             .execute(&mut *tx)
             .await?;

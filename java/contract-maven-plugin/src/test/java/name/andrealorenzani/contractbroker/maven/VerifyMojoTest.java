@@ -158,6 +158,20 @@ class VerifyMojoTest {
     assertFalse(maven.log.text().contains("cbt_env"));
   }
 
+  // covers: REQ-072
+  @Test
+  void theServiceIsRegisteredBeforeAnythingElse() throws Exception {
+    VerifyMojo goal = goal();
+    assertThrows(MojoFailureException.class, goal::execute);
+    assertEquals("PUT /services/billing/registration", broker.lines().get(0));
+    broker.requests.clear();
+    broker.answer("PUT /services/billing/registration", 403, "{\"message\":\"not yours\"}");
+    MojoExecutionException refused =
+        assertThrows(MojoExecutionException.class, () -> goal().execute());
+    assertTrue(refused.getMessage().contains("not yours"), refused.getMessage());
+    assertEquals(List.of("PUT /services/billing/registration"), broker.lines());
+  }
+
   // covers: REQ-054
   @Test
   void aConsumerThatCallsByTheAliasIsChecked(@TempDir Path other) throws Exception {

@@ -2,7 +2,7 @@
 
 The contract broker has two parts that talk only through the broker's REST API:
 
-1. **Broker** (Rust, repository root): a web service backed by a database (PostgreSQL in 0.1.0 and 0.2.0; six engines and a memory store from 0.3.0). It stores endpoint definitions (OpenAPI), client definitions (outgoing calls), external Swagger files, deployments per environment and verification results. It answers reads without a token and checks a team token on every write. From 0.1.0 it also has user accounts with four roles, a configuration page, HTTPS served by itself (plain HTTP only on a loopback address without a certificate) and a container image.
+1. **Broker** (Rust, repository root): a web service backed by a database (PostgreSQL in 0.1.0 and 0.2.0; six engines and a memory store from 0.3.0). It stores endpoint definitions (OpenAPI), client definitions (outgoing calls), external Swagger files, deployments per environment and verification results. It answers reads without a token and checks a team token on every write. From 0.1.0 it also has user accounts with four roles, a configuration page, HTTPS served by itself (plain HTTP without a certificate; from 0.4.0 a plain token listener too) and a container image.
 2. **Maven plugin** (Java 17 bytecode, `java/`): added to a Spring Boot 3.x project. After the build it reads the compiled classes and publishes the project's endpoints and calls. At test time it compares the project with the definitions of its counterparts and fails the build on a broken contract.
 
 Nothing runs the application: both sides work on definitions and bytecode (static analysis).
@@ -25,7 +25,7 @@ flowchart LR
   Desktop[Double click: launcher, loopback HTTPS with a local certificate] --> B
   Assistant[MCP client] -- "/mcp (team token in header)" --> B
   Down[Service that goes down] -- "POST outage (team token)" --> B
-  B[Broker: HTTPS or loopback HTTP, axum API, pages, sessions, MCP] --> DB[(PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis or memory; optional from 0.2.0)]
+  B[Broker: HTTPS with every route, plus a plain HTTP token listener from 0.4.0; axum API, pages, sessions, MCP] --> DB[(PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis or memory; optional from 0.2.0)]
 ```
 
 ## Sub-documents
@@ -33,15 +33,19 @@ flowchart LR
 - [Broker](architecture-broker.md): components, data model, REST API, web pages, administration.
 - [Accounts and sign-in](architecture-accounts.md) (0.1.0): users, roles, passwords, sessions, the first administrator.
 - [Configuration page and administration API](architecture-config-page.md) (0.1.0): pages, JSON API, rights, settings.
-- [Transport and TLS](architecture-transport.md) (0.1.0): HTTPS with a certificate and key, plain HTTP on loopback only, cookie flags, start-up checks; the launcher's HTTPS with a local certificate (0.2.0).
+- [Transport and TLS](architecture-transport.md) (0.1.0; 0.4.0 changes in [listeners](architecture-listeners.md)): HTTPS with a certificate and key, plain HTTP (peer rule from 0.4.0), cookie flags, start-up checks; the launcher's HTTPS with a local certificate (0.2.0).
 - [Container image](architecture-container.md) (0.1.0): Dockerfile, mounted certificate, publication to the GitHub Container Registry.
 - [Maven plugin](architecture-plugin.md): modules, bytecode analysis, publication and verification flow.
 - [Start, database set-up and settings](architecture-start.md) (0.2.0): double click starts the interface in the browser, the database set-up, the settings file, the no-database state.
 - [Aliases, interaction map and faulty services](architecture-map.md) (0.2.0): `@ContractServiceName`, the map, faults, notifications, the MCP endpoint.
 - [Example and Maven Central](architecture-distribution.md) (0.2.0): the example folder, the Central Portal publication and the owner's set-up.
 - [Database engines](architecture-storage.md) (0.3.0): six database engines and the memory store, creation of a missing database, TLS and secrets, the key-value layout, the memory rule and the decided questions (AWS credentials, memory on a shared server).
-- [Outages and severity](architecture-outage.md) (0.3.0, planned): the outage endpoint, the affected-components answer, the severity of calls, the client field.
-- [Audit history](architecture-history.md) (0.3.0, planned): declared outages and broken contracts, paging, limits.
+- [Outages and severity](architecture-outage.md) (0.3.0): the outage endpoint, the affected-components answer, the severity of calls, the client field.
+- [Audit history](architecture-history.md) (0.3.0): declared outages and broken contracts, paging, limits.
+- [Teams, ownership and registration](architecture-teams.md) (0.4.0): owner instead of grants, registration route, migration.
+- [Team removal, reassignment and owner checks](architecture-removal.md) (0.4.0; REQ-081, REQ-082): what a removal deletes, the reassignment, the atomic owner check per engine, the broken-contract archive.
+- [Interface menu, pages and filters](architecture-ui.md) (0.4.0): Teams, Map and API pages, Configuration sections, account page.
+- [Listeners and token calls](architecture-listeners.md) (0.4.0): HTTPS main listener, plain token listener, peer rule and its allow-list.
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
 
@@ -55,12 +59,14 @@ flowchart LR
 - External API files declared in the POM win at verification time over the file stored in the broker, with no fallback when the declared file is unusable (ADR-034).
 - From 0.1.0: accounts with the roles `untrusted`, `reader`, `writer` and `admin`; Argon2id passwords; server-side sessions in a `SameSite=Strict` cookie; CSRF checks on every session write; the rights are decided in one pure function (ADR-041 to ADR-047).
 - Administration: the command line on the broker host (kept) and, from 0.1.0, the session-protected administration API that the configuration page calls (ADR-046).
-- Transport (0.1.0): with a certificate and key the broker serves HTTPS itself, TLS 1.3 only, HTTP/1.1; without them it serves plain HTTP on a loopback address only and does not start on any other address; the session cookie is always `Secure` (ADR-059 to ADR-062). The launcher (0.2.0) serves HTTPS with a local certificate on loopback (ADR-082, ADR-083).
+- Transport (0.1.0): with a certificate and key the broker serves HTTPS itself, TLS 1.3 only, HTTP/1.1; without them it serves plain HTTP (0.4.0: any address, peer rule, see [listeners](architecture-listeners.md)); the session cookie is always `Secure` (ADR-059 to ADR-062). The launcher (0.2.0) serves HTTPS with a local certificate on loopback (ADR-082, ADR-083).
 - Container image: distroless non-root runtime, configuration by environment only, certificate and key mounted at run time, port 8443, published to the GitHub Container Registry at each version tag (ADR-054, ADR-055, ADR-061).
 - Strict defaults: every check is `fail` unless a mode is lowered in the POM.
 - 0.2.0: one executable; without a command it is a launcher that serves the interface on loopback over HTTPS (local certificate) and opens the browser; the database may be absent (the broker then answers 503 on API and MCP); the start-up settings live in a TOML settings file that environment variables override (ADR-064 to ADR-073, ADR-082 to ADR-085); anonymous visitors see only whether a database is connected (ADR-085).
 - 0.2.0: a service alias from `@ContractServiceName` lets `@ContractProvider` name it; the map and the faulty-service notifications are computed from the published client definitions; MCP is stateless over `rmcp` (ADR-074 to ADR-079).
 - 0.2.0: Maven artefacts go to Maven Central through the Sonatype Central Portal, only from a release tag (ADR-080, ADR-081).
-- 0.3.0: six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and the memory store behind the same store traits; a missing database is created; SQL engines keep their constraints, key-value engines use reservations and one pointer write per visible change (ADR-086 to ADR-094). Client calls carry a severity; the outage endpoint answers the affected components; the history keeps declarations and broken contracts (ADR-095 to ADR-097).
+- 0.3.0: six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and the memory store behind the same store traits; a missing database is created; SQL engines keep their constraints, key-value engines use reservations and one pointer write per visible change in 0.3.0, and one atomic transaction per change from 0.4.0 (ADR-086 to ADR-094, ADR-117). Client calls carry a severity; the outage endpoint answers the affected components; the history keeps declarations and broken contracts (ADR-095 to ADR-097).
+
+- 0.4.0: team ownership replaces grants, the registration route claims a service for a token team, the token listener serves token calls over plain HTTP, the peer rule decides the routes of plain connections, the interface gets Teams, Map filters, an API page, a five-section Configuration page and an account page (ADR-100 to ADR-112). Removing a team deletes its services; an administrator reassigns a service; every write checks the owner in its own atomic step; the broken-contract history of a removed team is archived (ADR-113 to ADR-120; [removal](architecture-removal.md)).
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

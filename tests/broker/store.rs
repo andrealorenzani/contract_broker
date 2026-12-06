@@ -6,7 +6,7 @@ use contract_broker::{
     store::{DocumentKind, Publication, Store, StoreError, postgres::PgStore},
 };
 use serde_json::json;
-use sqlx::Row;
+use sqlx::{Connection, PgConnection, Row};
 
 use crate::support::{Db, openapi, pool_settings};
 
@@ -16,6 +16,40 @@ fn service(name: &str) -> ServiceName {
 
 fn version(name: &str) -> Version {
     Version::new(name).unwrap()
+}
+
+// covers: REQ-072
+#[tokio::test]
+async fn grants_of_earlier_releases_become_ownership() {
+    let db = Db::new().await;
+    let url = db.empty_database().await;
+    let mut old = PgConnection::connect(&url).await.unwrap();
+    for script in [
+        include_str!("../../migrations/postgres/0001_init.sql"),
+        include_str!("../../migrations/postgres/0002_accounts.sql"),
+        include_str!("../../migrations/postgres/0003_map.sql"),
+        include_str!("../../migrations/postgres/0004_severity_history.sql"),
+        "INSERT INTO teams (name) VALUES ('first'), ('second');
+         INSERT INTO services (name) VALUES ('shared'), ('alone'), ('nobody');
+         INSERT INTO team_services (team_id, service)
+         VALUES (2, 'shared'), (1, 'shared'), (2, 'alone');",
+        include_str!("../../migrations/postgres/0005_owners.sql"),
+    ] {
+        sqlx::raw_sql(script).execute(&mut old).await.unwrap();
+    }
+    let owners: Vec<(String, Option<i64>)> =
+        sqlx::query_as("SELECT name, team_id FROM services ORDER BY name")
+            .fetch_all(&mut old)
+            .await
+            .unwrap();
+    assert_eq!(
+        owners,
+        [
+            ("alone".to_owned(), Some(2)),
+            ("nobody".to_owned(), None),
+            ("shared".to_owned(), Some(1)),
+        ]
+    );
 }
 
 // covers: REQ-001, REQ-002, REQ-008

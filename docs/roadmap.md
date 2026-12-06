@@ -4,6 +4,12 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Features
 
+- **Delete a single service and self-move by writers** — a writer cannot yet delete one service or move one to another team, and an administrator moves services only with `admin service assign` or the configuration page; the rule for who may move or delete a single service, and whether a service may be moved to the team that already owns it, is open. Owner decision: yes (who may move or delete a service). (source: 0.4.0, postponed from the 0.4.0 request).
+- **Removal and assignment event log** — removing a team and moving a service leave no history, so only the logs show who did them; a team event log would keep it. Owner decision: no. (source: 0.4.0, known limitation).
+- **Archive never deleted** — the broken-contract archive of a removed team keeps its findings, with no time limit and no way to edit or delete them. Owner decision: yes (retention rule and who may delete). (source: 0.4.0, known limitation).
+- **Favicon** — the web pages have no favicon, so browsers show a generic icon. Owner decision: yes (the icon design). (source: 0.4.0, open item).
+- **Map folding for crowded maps** — a large map wrapped per team can become hard to read; folding groups or services would keep it usable (source: 0.4.0, postponed from the 0.4.0 request).
+
 - **Single sign-on** — accounts are local to the broker and their passwords are set by hand; an external identity provider would remove that manual work (source: 0.0.1, postponed in the business scope).
 - **Custom roles** — 0.1.0 has four fixed roles (`untrusted`, `reader`, `writer`, `admin`); roles built from a list of rights would fit other organisations (source: 0.1.0, business decision).
 - **Sign-in for REST reads** — the REST API stays open to reads in 0.1.0, so an untrusted account can read everything it shows; requiring an account for reads would close that gap (source: 0.1.0, business decision).
@@ -37,6 +43,13 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Orphan chunk sweep** — a failed publication leaves its documents and chunks in the database and nothing removes them at start-up; a sweep would give that space back (source: 0.3.0, known limitation).
 - **Paging inside the stores** — reads of the Cassandra and DynamoDB stores are bounded by the service scope of each collection and are not paged inside the engine; paging would bound large reads (source: 0.3.0, known limitation).
 - **Memory engine on the settings page** — the settings page lists the memory engine also off loopback, where the server refuses it; the page should hide it there (source: 0.3.0, deviation as built).
+
+## Performance
+
+- **Cassandra core partition growth** — the `core` partition holds the verification results and the outage history and is never purged, so it grows with use; a purge rule or a split of the partition would bound it. Owner decision: yes (retention rule). (source: 0.4.0, known limitation).
+- **Key-value contention load test** — every write on the key-value engines depends on two shared records, so simultaneous writes retry; a load test would measure the retries and the response time. Owner decision: no. (source: 0.4.0, known limitation).
+- **DynamoDB limits** — a transaction holds at most 100 actions, and `meta/names` keeps all the names in one item of 400 KB (about 3 000 long names); both limits are unverified against AWS, and a larger catalogue would need another layout. Owner decision: no. (source: 0.4.0, architecture risk).
+- **Key-value backfill alignment** — former grants go to the team with the first name in byte order on key-value engines, but to the team with the lowest id on SQL engines; one rule would make the upgrade the same on every engine. Owner decision: yes (which rule to keep). (source: 0.4.0, deviation as built).
 
 ## Verification
 
@@ -74,6 +87,8 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Security
 
+- **Protection for calls over plain HTTP** — in 0.4.0 reads and write tokens are accepted over plain HTTP without encryption, so team tokens travel in clear on the network without a certificate; a protection for these calls is open. Owner decision: yes (keep the risk, or require TLS for team tokens). (source: 0.4.0, known limitation and user decision on reads over plain HTTP).
+
 - **E-mail confirmation of registration** — accounts are created without proof of an e-mail address; a confirmation step would limit fake accounts (source: 0.1.0, business future work).
 - **Hidden input for set-password** — `admin user set-password` reads the password from standard input and shows what is typed (source: 0.1.0, code).
 - **Two-factor sign-in** — the sign-in uses a password only; a second factor would protect the configuration page (source: 0.1.0, business future work).
@@ -105,17 +120,17 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Cached Maven repository grows** — the restored Maven cache keeps old versions of the dependencies, so it grows over time; a periodic cleanup or a fresh key would bound it (source: 0.1.1, CI fix).
 - **Lint the workflow file** — `actionlint` is not run on `.github/workflows/build.yml`, so a broken workflow is found only when it runs; adding it to the checks would catch that earlier (source: 0.1.1, CI review).
 - **Health route** — the broker has no health route for load balancers and orchestrators (source: 0.0.1, known limitation).
-- **Automated test for the page JavaScript** — the scripts of the configuration page and the map drawn in the browser are checked by hand; a browser test would catch regressions (source: 0.1.0 and 0.2.0, architecture quality).
-- **Safari with Secure cookies over loopback HTTP** — Safari may refuse the Secure session cookie on plain loopback HTTP, so sign-in may fail there; test it on Safari and document the result (source: 0.1.0, architecture risk).
+- **JavaScript and browser tests in CI** — the scripts of the configuration page and the map drawn in the browser are checked by hand; a browser test would catch regressions, and the client-side filter logic of the map and the API page has no JavaScript test runner yet, so only served-asset checks cover it. Owner decision: no. (source: 0.1.0, 0.2.0 and 0.4.0, architecture quality).
+- **Safari and Chromium checks** — Safari may refuse the Secure session cookie on plain loopback HTTP, so sign-in may fail there, and Chromium is not checked on it; test both browsers and document the result. Owner decision: no. (source: 0.1.0 and 0.4.0, architecture risk).
 - **Check on a Mac and in browsers before release** — check by hand that Finder opens the macOS executable and that the release notes give the Gatekeeper allow step, that Safari, Chrome and Firefox accept the launcher certificate after the warning, and that the set-up, configuration and map pages work in a browser (source: 0.2.0, architecture risk and manual checks).
 - **Scripted example run** — the end-to-end run of the example producer and consumer is manual; a scripted run would catch breakages in the distribution (source: 0.2.0, architecture quality).
 - **Docker for the Rust coverage gate** — the Rust tests of the database engines run against PostgreSQL, MySQL, Cassandra, DynamoDB Local and Redis containers, so the coverage gate needs Docker on the machine (source: 0.3.0, architecture quality).
 - **Licence and advisory check of the new dependencies** — the dependency trees of the new database drivers are checked for licences by hand; an automated licence and advisory check would keep it current (source: 0.3.0, architecture security).
 - **Size and build time at release** — measure the container image size, the executable size and the build time at each release, since the new database drivers add weight (source: 0.3.0, architecture risk).
 
-- **Real-environment tests of the new engines and TLS** — not tested yet: the real AWS DynamoDB, TLS to MySQL, Redis and Cassandra, TLS conformance tests, and the new page fields and the history page in a real browser (source: 0.3.0, architecture quality).
+- **Real-environment tests of the new engines and TLS** — not tested yet: the real AWS DynamoDB, a multi-node Cassandra cluster, TLS to MySQL, Redis and Cassandra, TLS conformance tests, and the new page fields and the history page in a real browser. Owner decision: no. (source: 0.3.0 and 0.4.0, architecture quality).
 - **Retry for the database images in CI** — the CI pulls five database images with no retry, so one failed pull fails the job (source: 0.3.0, CI review).
 
 ## Not planned
 
-- **Self-signed certificate for local trials** — the broker never generates a certificate, and no option turns the loopback rule off; local trials use plain HTTP on loopback. A generated certificate would teach clients to accept untrusted certificates and let a fake broker pass (source: 0.1.0, user decision).
+- **Self-signed certificate for local trials** — the broker never generates a certificate (the double-click launcher does, for its own loopback address), and local trials use plain HTTP, which the broker serves without a certificate on any address (0.4.0). A generated certificate would teach clients to accept untrusted certificates and let a fake broker pass (source: 0.1.0, user decision).

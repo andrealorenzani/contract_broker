@@ -52,6 +52,8 @@ final class PublishRunner {
     ProjectAnalyzer.Result analysis = build.analyse(settings, log);
     try (BrokerClient broker =
         new BrokerClient(settings.brokerUrl(), settings.token(), settings.timeout())) {
+      // First: only a registration creates a service, and it refuses another team's one.
+      broker.register(settings.service(), analysis.alias());
       broker.publishEndpoints(settings.service(), build.version(), analysis.endpoints());
       // Always sent, so that an alias removed from the code is removed from the broker, and
       // before the calls, so that a refused alias publishes no calls.

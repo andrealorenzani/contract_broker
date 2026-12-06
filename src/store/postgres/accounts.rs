@@ -109,6 +109,22 @@ impl AccountStore for PgStore {
         Ok(())
     }
 
+    async fn add_user(&self, username: &Username, password_hash: &str, role: Role) -> Result<()> {
+        let done = sqlx::query(
+            "INSERT INTO users (username, password_hash, role, must_change_password)
+             VALUES ($1, $2, $3, TRUE) ON CONFLICT (username) DO NOTHING",
+        )
+        .bind(username.as_str())
+        .bind(password_hash)
+        .bind(role.as_str())
+        .execute(&self.pool)
+        .await?;
+        if done.rows_affected() == 0 {
+            return Err(StoreError::Exists("account"));
+        }
+        Ok(())
+    }
+
     async fn credentials(&self, username: &Username) -> Result<Option<Credentials>> {
         sqlx::query(
             "SELECT id, password_hash, role, disabled, must_change_password

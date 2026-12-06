@@ -78,7 +78,8 @@ async fn team_writer<S: Broker>(
         .team_of_token(writer.token_id)
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    Ok((writer, Actor::Team(team)))
+    let actor = Actor::Team(team, writer.token_id);
+    Ok((writer, actor))
 }
 
 /// Sets or clears a fault with a team token that covers the service.
@@ -168,7 +169,7 @@ async fn put_alias<S: Broker>(
         .map_err(|error| ApiError::Invalid(format!("invalid alias: {error}")))?;
     state
         .store
-        .set_alias(&writer.service, alias.as_ref())
+        .set_alias(&writer.service, alias.as_ref(), Some(writer.token_id))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

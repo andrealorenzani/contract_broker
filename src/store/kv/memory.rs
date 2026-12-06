@@ -8,7 +8,7 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use super::{Item, KvBackend};
+use super::{Action, Item, KvBackend, Op};
 use crate::store::Result;
 
 type Collections = HashMap<String, BTreeMap<String, Item>>;
@@ -87,5 +87,40 @@ impl KvBackend for MemoryBackend {
             .flatten()
             .map(|(key, item)| (key.clone(), item.value.clone()))
             .collect())
+    }
+
+    async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
+        // One lock for the conditions and the changes.
+        let mut all = self.lock();
+        let holds = ops.iter().all(|op| {
+            let found = all.get(&op.collection).and_then(|items| items.get(&op.key));
+            match op.action {
+                Action::Check(at) | Action::Replace(at, _) | Action::DeleteAt(at) => {
+                    found.is_some_and(|item| item.version == at)
+                }
+                Action::Create(_) => found.is_none(),
+                Action::Put(_) | Action::Delete => true,
+            }
+        });
+        if !holds {
+            return Ok(false);
+        }
+        for op in ops {
+            let items = all.entry(op.collection).or_default();
+            match op.action {
+                Action::Check(_) => {}
+                Action::Create(value) | Action::Put(value) => {
+                    items.insert(op.key, Item { value, version: 1 });
+                }
+                Action::Replace(at, value) => {
+                    let version = at + 1;
+                    items.insert(op.key, Item { value, version });
+                }
+                Action::Delete | Action::DeleteAt(_) => {
+                    items.remove(&op.key);
+                }
+            }
+        }
+        Ok(true)
     }
 }

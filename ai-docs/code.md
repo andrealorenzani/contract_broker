@@ -4,22 +4,23 @@
 
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
 - docs/code-broker.md § Modules — L5-25 (21 lines)
-- docs/code-broker.md § Running — L26-47 (22 lines)
-- docs/code-broker.md § Transport — L48-53 (6 lines)
-- docs/code-broker.md § Container — L54-63 (10 lines)
-- docs/code-broker.md § Accounts — L64-67 (4 lines)
-- docs/code-broker.md § Administration — L68-87 (20 lines)
-- docs/code-broker.md § REST API — L88-100 (13 lines)
-- docs/code-broker.md § Main patterns — L101-109 (9 lines)
+- docs/code-broker.md § Running — L26-49 (24 lines)
+- docs/code-broker.md § Transport — L50-58 (9 lines)
+- docs/code-broker.md § Container — L59-68 (10 lines)
+- docs/code-broker.md § Accounts — L69-72 (4 lines)
+- docs/code-broker.md § Administration — L73-92 (20 lines)
+- docs/code-broker.md § REST API — L93-117 (25 lines)
+- docs/code-broker.md § Main patterns — L118-127 (10 lines)
 - docs/code-plugin.md § Code: Maven plugin — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-14 (10 lines)
 - docs/code-plugin.md § Using the plugin — L15-62 (48 lines)
 - docs/code-plugin.md § Severity — L63-66 (4 lines)
-- docs/code-plugin.md § Aliases — L67-70 (4 lines)
-- docs/code-plugin.md § What verify checks — L71-80 (10 lines)
-- docs/code-plugin.md § How the analysis works — L81-89 (9 lines)
-- docs/code-plugin.md § Limits of the analysis — L90-96 (7 lines)
-- docs/code-plugin.md § Comparison rules — L97-99 (3 lines)
+- docs/code-plugin.md § Registration — L67-70 (4 lines)
+- docs/code-plugin.md § Aliases — L71-74 (4 lines)
+- docs/code-plugin.md § What verify checks — L75-84 (10 lines)
+- docs/code-plugin.md § How the analysis works — L85-93 (9 lines)
+- docs/code-plugin.md § Limits of the analysis — L94-100 (7 lines)
+- docs/code-plugin.md § Comparison rules — L101-103 (3 lines)
 - docs/code-start.md § Code: start, settings, map and MCP — L1-4 (4 lines)
 - docs/code-start.md § Starting the broker — L5-10 (6 lines)
 - docs/code-start.md § Settings — L11-17 (7 lines)
@@ -29,18 +30,20 @@
 - docs/code-start.md § Example and publishing — L35-38 (4 lines)
 - docs/code-storage.md § Code: database engines, outages and history — L1-4 (4 lines)
 - docs/code-storage.md § Engines — L5-19 (15 lines)
-- docs/code-storage.md § Key-value rules — L20-25 (6 lines)
-- docs/code-storage.md § Settings and addresses — L26-53 (28 lines)
-- docs/code-storage.md § Outages and history — L54-60 (7 lines)
-- docs/code-storage.md § Tests — L61-63 (3 lines)
+- docs/code-storage.md § Owner check, removal and reassignment — L20-26 (7 lines)
+- docs/code-storage.md § Key-value rules — L27-36 (10 lines)
+- docs/code-storage.md § What is not atomic on the key-value engines — L37-52 (16 lines)
+- docs/code-storage.md § Settings and addresses — L53-80 (28 lines)
+- docs/code-storage.md § Outages and history — L81-87 (7 lines)
+- docs/code-storage.md § Tests — L88-90 (3 lines)
 - docs/code.md § Code — L1-4 (4 lines)
 - docs/code.md § Sub-documents — L5-11 (7 lines)
 - docs/code.md § Layout — L12-24 (13 lines)
 - docs/code.md § Requirements to build and test — L25-31 (7 lines)
-- docs/code.md § Commands — L32-46 (15 lines)
-- docs/code.md § Maven downloads in CI — L47-54 (8 lines)
-- docs/code.md § Conventions — L55-62 (8 lines)
-- docs/code.md § Testing approach — L63-68 (6 lines)
+- docs/code.md § Commands — L32-47 (16 lines)
+- docs/code.md § Maven downloads in CI — L48-55 (8 lines)
+- docs/code.md § Conventions — L56-63 (8 lines)
+- docs/code.md § Testing approach — L64-70 (7 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
@@ -171,3 +174,29 @@ REQ -> tests: 062 store_conformance, settings/tests, model, kv/tests, provision.
 Debt: no start-up sweep of orphan KV chunks; KV lists are read whole, SQL KV-style list reads unpaged; the settings page always lists memory (the server refuses it on non-loopback); set-up "test" prepares the Cassandra keyspace and DynamoDB table; DynamoDB with real AWS and TLS to MySQL/Redis/Cassandra untested.
 
 Suite at 0.3.0: green, Rust 128 tests (60 unit, 61 integration, 7 conformance), line coverage 96.6; Java 92.9; features 71/71. Docker image builds (checked locally, then removed).
+
+## 0.4.0 (REQ-015..080 rewritten/new: registration, teams, API page, listeners)
+
+Modules new: api/{teams,endpoints}; templates teams, team, api, account; migrations postgres/0005_owners, {mysql,sqlite}/0002_owners; tests broker/teams.rs, store_conformance/migration.rs.
+Rules:
+- Owner = services.team_id (SQL) / Service.team then Name.team (KV). Set by `Store::register` and `AdminStore::assign_service` only; `remove_team` deletes the services. `auth::authorize` is only a fast refusal: the store re-checks inside the write (StoreError Unknown("token") 401, Unknown("service") 404, NotOwner 403). Writes never create services (`set_alias` without token excepted). KV `Team.grants` exists only for `adopt_grants`.
+- SQL: `writing(tx, token)` locks team then token, then `lock_service`; register/remove also take the namespace lock after the team. Removal archives failed runs into `broken_archive` (migrations 0006/0003).
+- KV: every dependent write is one `KvBackend::transact(Vec<Op>)` guarded by the versions of `meta/teams` and `meta/names` (`permit` returns the guards). Owner lives in `meta/names` only. `remove_team` = one transaction (teams, names marked `removing`, `meta/archived`) then `sweep` (each delete guarded by `while_removing`). New write paths must use `Changes`/`apply`, never `update` after a check.
+- Cassandra: transactional collections share partition `core` (`is_core`, `place`); a conditional batch cannot cross partitions; core deletes are `IF EXISTS`; `adopt_layout` (called by provision::open, not by test) moves 0.3.0 records.
+- DynamoDB: `TransactionCanceled` by condition/conflict -> false (retry); needs `ConditionCheckItem`.
+- Race tests: `kv/tests::Racing` (change slipped in before the transaction), `Stopping`, store_conformance/{behaviour::races,transactions}.
+- Broken-contract history = live runs + archive (`history::merge_runs`), cursor = run id.
+- Rights `RemoveTeams` (writer, admin), `AssignServices` (admin). Team page is scripted only for administrators.
+- A new route must be listed in transport.rs `every_route_of_the_broker_is_classified...` (OPEN / ALSO_OPEN) and, if a remote read, in REMOTE_API.
+- app.js: never set `disabled = false` on all fields (hidden ones get validated and block the submit); `[hidden]` needs the style.css rule because `label`/`form` set display.
+- `auth::authorize`: unknown service 404, not owned 403. `Store::register` -> Registered|Owned|OtherTeam; alias/name clash = NameTaken.
+- transport::plain_router(router, listen address, peer IP): loopback -> Host check; else `open_to_other_machines` allow-list (REMOTE_API + /mcp), 403 https_required, Cookie stripped. A new REST read route must be added to REMOTE_API.
+- app::run_service: second plain listener via try_join + watch; memory store refused if any listener is non-loopback.
+- Dockerfile keeps cert ENV paths; plain in a container = set both variables empty.
+- Menu: every page template has `menu: web::Menu`; app.js element ids are checked by ui.rs tests.
+- Plugin: BrokerClient.register first in VerifyRunner (only with token) and PublishRunner; BrokerAddress.isPlainToAnotherMachine -> warning; allowInsecureHttp deprecated, ignored.
+- Examples have no skip property; CI example job passes -Dcontractbroker.skip=true.
+REQ -> tests: 015 ConfigurationTest, BrokerClientTest; 030,050 broker/{admin,config_page,setup}; 031,072 store_conformance/{behaviour,migration}, kv/tests, broker/{teams,store}, mojo tests; 036,039,078,079 broker/{teams,config_page,setup}; 041,080 broker/delivery; 043-045 transport.rs, broker/{teams,transport}; 051 settings/tests, broker/{setup,transport}; 073 broker/teams; 074,075 ui.rs, broker/teams; 076,077 api/endpoints.rs, broker/teams, ui.rs.
+Browser check (manual): Firefox headless driven over WebDriver BiDi (node WebSocket, profile under ~/snap/firefox/common): sign-in, password change, menu, map filters, click to API, config sections.
+REQ -> tests (removal, assignment): 036 rights.rs, broker/config_page; 081 kv/tests, store_conformance/behaviour (removal_and_reassignment, races), broker/{teams,admin}, ui.rs; 082 same plus config.rs.
+Debt: no JS test runner in CI (ui.rs checks script text); CSP blocks /favicon.ico (console noise); the archive is never deleted and its team name is not exposed; no team event log; KV and SQL grant backfill differ.

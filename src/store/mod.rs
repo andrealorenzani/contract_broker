@@ -47,6 +47,9 @@ pub enum StoreError {
     /// The name or alias belongs to another service.
     #[error("'{0}' is already the name or the alias of another service")]
     NameTaken(String),
+    /// The service belongs to another team than the writer, or to none.
+    #[error("the service belongs to another team")]
+    NotOwner,
     /// An engine other than the SQL ones failed, or a database could not be prepared.
     #[error("database error: {0}")]
     Backend(String),
@@ -175,8 +178,21 @@ pub struct Access {
     pub token_id: i64,
     /// The administrator revoked the token.
     pub revoked: bool,
-    /// The team of the token may write for the requested service.
-    pub granted: bool,
+    /// The requested service is in the broker.
+    pub known: bool,
+    /// The requested service belongs to the team of the token.
+    pub owned: bool,
+}
+
+/// What a registration did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Registration {
+    /// The service is new, or had no team, and now belongs to the team of the token.
+    Registered,
+    /// The team of the token already owned the service.
+    Owned,
+    /// Another team owns the service: nothing changed.
+    OtherTeam,
 }
 
 /// A service in a listing.
@@ -187,6 +203,8 @@ pub struct ServiceInfo {
     pub name: String,
     /// First time the broker heard of it.
     pub created_at: DateTime<Utc>,
+    /// The team that owns it.
+    pub team: Option<String>,
 }
 
 /// A version of a service in a listing.
@@ -383,16 +401,31 @@ pub struct TokenInfo {
 }
 
 /// Definitions, deployments and verification results.
+///
+/// A write that carries a token is checked and made in one step: it fails with
+/// `Unknown("token")` when the token is not active (or its team was removed),
+/// `Unknown("service")` when the service is not in the broker, and [`StoreError::NotOwner`] when
+/// the team of the token does not own it. No write lands after a removal or a reassignment.
 pub trait Store: Send + Sync + 'static {
     /// The database behind the store.
     fn database_status(&self) -> DatabaseStatus;
 
-    /// Looks a token up by its hash and tells whether its team may write for `service`.
+    /// Looks a token up by its hash and tells whether its team owns `service`.
     fn access(
         &self,
         token_hash: &[u8],
         service: &str,
     ) -> impl Future<Output = Result<Option<Access>>> + Send;
+
+    /// Registers a service to the team of an active token, creating it or claiming an unowned
+    /// one, and sets the alias when one is given; all or nothing. Fails with
+    /// `Unknown("token")` when the token is not active.
+    fn register(
+        &self,
+        service: &ServiceName,
+        alias: Option<&ServiceName>,
+        token_id: i64,
+    ) -> impl Future<Output = Result<Registration>> + Send;
 
     /// Stores a document (the last publication wins) and records the publication, in one
     /// transaction.
@@ -505,7 +538,7 @@ pub struct TeamOverview {
     pub name: String,
     /// The team was removed; its name stays reserved.
     pub removed: bool,
-    /// Services it may write for.
+    /// Services registered to it.
     pub services: Vec<String>,
     /// Its active token.
     pub token: Option<ActiveToken>,
@@ -525,25 +558,11 @@ pub trait Broker: Store + AdminStore + AccountStore + MapStore + HistoryStore {}
 
 impl<S: Store + AdminStore + AccountStore + MapStore + HistoryStore> Broker for S {}
 
-/// Teams, grants and tokens, used by the administration commands and the configuration page.
+/// Teams and tokens, used by the administration commands and the configuration page.
 /// A removed team is unknown to every operation except the listings.
 pub trait AdminStore: Send + Sync {
     /// Creates a team.
     fn add_team(&self, team: &TeamName) -> impl Future<Output = Result<()>> + Send;
-
-    /// Lets a team write for a service.
-    fn grant(
-        &self,
-        team: &TeamName,
-        service: &ServiceName,
-    ) -> impl Future<Output = Result<()>> + Send;
-
-    /// Removes a grant; false when there was none.
-    fn remove_grant(
-        &self,
-        team: &TeamName,
-        service: &ServiceName,
-    ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Stores the hash of a new token and returns its identifier. A team has one active token:
     /// it must be revoked before another one is created.
@@ -562,9 +581,19 @@ pub trait AdminStore: Send + Sync {
     /// All teams, by name.
     fn teams(&self) -> impl Future<Output = Result<Vec<TeamOverview>>> + Send;
 
-    /// Revokes the active token of a team, removes its grants and marks it removed, in one
-    /// transaction.
+    /// Removes a team: its token is revoked and every service it owns is deleted with all that
+    /// is stored for it, releasing names and aliases. The failed runs of those services are
+    /// archived first and the outage history is not touched. The team's name stays reserved.
     fn remove_team(&self, team: &TeamName) -> impl Future<Output = Result<()>> + Send;
+
+    /// Gives a service to another team, which is then the only one that may write it. Fails with
+    /// `Unknown("team")` for an unknown or removed team and `Unknown("service")` for an unknown
+    /// service. Everything stored for the service is kept.
+    fn assign_service(
+        &self,
+        service: &ServiceName,
+        team: &TeamName,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// Revokes the active token, if any, and stores a new one, in one transaction; returns the
     /// identifier of the new token.

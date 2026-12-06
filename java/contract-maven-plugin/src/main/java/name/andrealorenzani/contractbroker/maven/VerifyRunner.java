@@ -58,6 +58,10 @@ final class VerifyRunner {
         new BrokerClient(settings.brokerUrl(), settings.token(), settings.timeout())) {
       boolean reached = true;
       try {
+        // First, so that a new service exists before anything is written about it.
+        if (settings.token() != null) {
+          broker.register(settings.service(), analysis.alias());
+        }
         checkConsumers(broker, analysis.endpoints(), analysis.alias());
         checkProviders(broker, analysis.clients().calls());
       } catch (UnreachableBrokerException e) {

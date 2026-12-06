@@ -129,13 +129,28 @@ class ConfigurationTest {
   void wrongSettingsAreExplained() {
     MavenFixture maven = maven();
     assertTrue(refusal(maven.goal(new Probe(), null)).contains("no broker URL"));
-    assertTrue(refusal(maven.goal(new Probe(), "http://broker")).contains("allowInsecureHttp"));
+    assertTrue(refusal(maven.goal(new Probe(), "ftp://broker")).contains("http or https"));
     Probe mode = maven.goal(new Probe(), "https://b");
     mode.brokenContract = "off";
     assertTrue(refusal(mode).contains("fail, warn or ignore"));
-    Probe allowed = maven.goal(new Probe(), "http://broker");
-    allowed.allowInsecureHttp = true;
-    assertTrue(assertDoesRun(allowed));
+  }
+
+  // covers: REQ-015, REQ-045
+  @Test
+  void plainHttpRunsAndWarnsWhenTheTokenLeavesTheMachine() {
+    for (String url : List.of("https://broker", "http://localhost:8080", "http://127.0.0.1")) {
+      MavenFixture local = maven();
+      assertTrue(assertDoesRun(local.goal(new Probe(), url)));
+      assertFalse(local.log.text().contains("without encryption"), local.log.text());
+    }
+    for (boolean allowed : new boolean[] {false, true}) {
+      MavenFixture maven = maven();
+      Probe probe = maven.goal(new Probe(), "http://broker");
+      probe.allowInsecureHttp = allowed;
+      assertTrue(assertDoesRun(probe));
+      assertTrue(maven.log.text().contains("without encryption"), maven.log.text());
+      assertFalse(maven.log.text().contains("cbt_env"), maven.log.text());
+    }
   }
 
   private static boolean assertDoesRun(Probe probe) {

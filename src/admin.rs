@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! Administration: teams, grants, tokens, accounts and faults through the same store as the
+//! Administration: teams, tokens, accounts and faults through the same store as the
 //! service, and the local settings.
 
 use std::io::{Read, Write};
@@ -10,8 +10,8 @@ use crate::{
     account::{self, HashError, PASSWORD_MAX_BYTES, Passwords, PolicyError},
     auth,
     config::{
-        AdminCommand, ConfigCommand, DatabaseArgs, DatabaseCommand, FaultCommand, TeamCommand,
-        TokenCommand, UserCommand,
+        AdminCommand, ConfigCommand, DatabaseArgs, DatabaseCommand, FaultCommand, ServiceCommand,
+        TeamCommand, TokenCommand, UserCommand,
     },
     control, map,
     model::{Engine, Username},
@@ -51,7 +51,7 @@ pub enum AdminError {
     Output(#[from] std::io::Error),
 }
 
-/// Runs one command and writes its report to `out`. Only `user set-password` reads `input`.
+/// Runs one command and writes its report to `out`. Only `user add` and `user set-password` read `input`.
 pub async fn execute<S: AdminStore + AccountStore + MapStore>(
     store: &S,
     command: AdminCommand,
@@ -61,6 +61,12 @@ pub async fn execute<S: AdminStore + AccountStore + MapStore>(
     let report = match command {
         AdminCommand::Team { command } => team(store, command).await?,
         AdminCommand::Token { command } => token(store, command).await?,
+        AdminCommand::Service {
+            command: ServiceCommand::Assign { service, team },
+        } => {
+            store.assign_service(&service, &team).await?;
+            format!("{service} now belongs to the team {team}")
+        }
         AdminCommand::User { command } => user(store, command, input).await?,
         AdminCommand::Fault { command } => fault(store, command).await?,
     };
@@ -74,21 +80,9 @@ async fn team<S: AdminStore>(store: &S, command: TeamCommand) -> Result<String, 
             store.add_team(&team).await?;
             format!("team {team} created")
         }
-        TeamCommand::Grant { team, service } => {
-            store.grant(&team, &service).await?;
-            format!("team {team} may now write for {service}")
-        }
-        TeamCommand::Revoke { team, service } => {
-            if !store.remove_grant(&team, &service).await? {
-                return Err(AdminError::NotFound(format!(
-                    "team {team} had no grant for {service}"
-                )));
-            }
-            format!("team {team} may no longer write for {service}")
-        }
         TeamCommand::Remove { team } => {
             store.remove_team(&team).await?;
-            format!("team {team} removed")
+            format!("team {team} removed, with its services")
         }
     })
 }
@@ -136,6 +130,14 @@ async fn user<S: AccountStore>(
 ) -> Result<String, AdminError> {
     Ok(match command {
         UserCommand::List => user_table(&store.users().await?),
+        UserCommand::Add { username, role } => {
+            let password = read_password(&username, input)?;
+            let hash = Passwords::default().hash(password).await?;
+            store.add_user(&username, &hash, role).await?;
+            format!(
+                "{username} created with the role {role}: the password must be changed at the first sign-in"
+            )
+        }
         UserCommand::Role { username, role } => {
             store.set_role(&username, role).await?;
             format!("{username} now has the role {role}")

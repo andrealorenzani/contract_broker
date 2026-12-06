@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! Read-only web pages: server-rendered HTML, no JavaScript, no forms. They are shown to a
-//! signed-in account whose role may view the data. The sign-in and configuration pages are in
-//! [`crate::ui`].
+//! Read-only web pages: server-rendered HTML, no JavaScript, no forms (but the assignment form an
+//! administrator gets on a team page). They are shown to a
+//! signed-in account whose role may view the data. The pages with a script are in [`crate::ui`].
+//! The menu of every page is made here.
 
 use askama::Template;
 use axum::{
@@ -19,12 +20,13 @@ use serde_json::Value;
 use crate::{
     api::AppState,
     error::ApiError,
-    model::{ServiceName, Severity},
+    model::{ServiceName, Severity, TeamName},
     rights::Right,
     session,
     store::{
         ActiveClients, Broker, DatabaseStatus, DatabaseView, Deployment, EventKind, FailedRun,
-        FaultEvent, HISTORY_DEFAULT, Run, ServiceInfo, Store, StoreError, VersionInfo,
+        FaultEvent, HISTORY_DEFAULT, Run, ServiceInfo, Store, StoreError, TeamOverview,
+        VersionInfo,
     },
     ui,
 };
@@ -36,10 +38,173 @@ const RUNS_SHOWN: i64 = 20;
 const CSP: &str = "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; \
                    frame-ancestors 'none'";
 
+/// What the menu of a page offers to the caller.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Menu {
+    /// The signed-in username.
+    pub user: Option<String>,
+    /// The role may view the data.
+    pub view: bool,
+    /// The role has something to configure.
+    pub manage: bool,
+    /// Names of the teams, for the dropdown.
+    pub teams: Vec<String>,
+}
+
+/// The menu of this request: empty without a session or a database.
+pub(crate) async fn menu<S: Broker>(store: &S, headers: &HeaderMap) -> Menu {
+    let Ok(session) = session::authenticate(store, headers).await else {
+        return Menu::default();
+    };
+    let view = session.require(Right::ViewData).is_ok();
+    let teams = if view {
+        // The menu is an aid: a failure shows on the page that is asked for.
+        let teams = store.teams().await.unwrap_or_default();
+        teams
+            .into_iter()
+            .filter(|team| !team.removed)
+            .map(|team| team.name)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Menu {
+        user: Some(session.username().to_owned()),
+        view,
+        manage: session.require(Right::ManageTeams).is_ok(),
+        teams,
+    }
+}
+
+#[derive(Template)]
+#[template(path = "teams.html")]
+struct TeamsPage {
+    database: DatabaseView,
+    menu: Menu,
+    teams: Vec<TeamOverview>,
+}
+
+/// A service on the page of its team.
+pub(crate) struct TeamService {
+    pub(crate) name: String,
+    pub(crate) latest: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "team.html")]
+pub(crate) struct TeamPage {
+    pub(crate) database: DatabaseView,
+    pub(crate) menu: Menu,
+    pub(crate) team: String,
+    pub(crate) services: Vec<TeamService>,
+    /// For who may assign services: those of other teams or of none, with their owner.
+    pub(crate) others: Option<Vec<(String, Option<String>)>>,
+}
+
+async fn teams_page<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    if let Some(refused) = refusal(&state, &headers).await {
+        return private(refused);
+    }
+    let store = state.store.as_ref();
+    private(match store.teams().await {
+        Ok(mut teams) => {
+            teams.retain(|team| !team.removed);
+            let found = TeamsPage {
+                database: signed_in(store),
+                menu: menu(store, &headers).await,
+                teams,
+            };
+            page(StatusCode::OK, &found)
+        }
+        Err(error) => failure(store, &error),
+    })
+}
+
+/// The services of a team with their latest version; nothing for an unknown or removed team.
+async fn team_services<S: Broker>(
+    store: &S,
+    name: &str,
+) -> Result<Option<Vec<TeamService>>, StoreError> {
+    let Some(team) = store
+        .teams()
+        .await?
+        .into_iter()
+        .find(|team| !team.removed && team.name == name)
+    else {
+        return Ok(None);
+    };
+    let mut services = Vec::new();
+    for name in team.services {
+        let latest = match ServiceName::new(name.as_str()) {
+            Ok(service) => store.versions(&service).await?.into_iter().next(),
+            Err(_) => None,
+        };
+        services.push(TeamService {
+            name,
+            latest: latest.map(|version| version.version),
+        });
+    }
+    Ok(Some(services))
+}
+
+async fn team_page<S: Broker>(
+    State(state): State<AppState<S>>,
+    Path(team): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(refused) = refusal(&state, &headers).await {
+        return private(refused);
+    }
+    let store = state.store.as_ref();
+    let loaded = match TeamName::new(team.as_str()) {
+        Ok(_) => team_services(store, &team).await,
+        Err(_) => Ok(None),
+    };
+    let assigns = session::authenticate(store, &headers)
+        .await
+        .is_ok_and(|session| session.require(Right::AssignServices).is_ok());
+    let others = match &loaded {
+        Ok(Some(_)) if assigns => store.services().await.map(|all| {
+            Some(
+                all.into_iter()
+                    .filter(|service| service.team.as_deref() != Some(team.as_str()))
+                    .map(|service| (service.name, service.team))
+                    .collect(),
+            )
+        }),
+        _ => Ok(None),
+    };
+    private(match loaded.and_then(|services| Ok((services, others?))) {
+        Ok((Some(services), others)) => {
+            let found = TeamPage {
+                database: signed_in(store),
+                menu: menu(store, &headers).await,
+                team,
+                services,
+                others,
+            };
+            // Only this page of a team has a script.
+            if found.others.is_some() {
+                ui::scripted(&found)
+            } else {
+                page(StatusCode::OK, &found)
+            }
+        }
+        Ok((None, _)) => message(
+            signed_in(store),
+            menu(store, &headers).await,
+            StatusCode::NOT_FOUND,
+            "Unknown team",
+        ),
+        Err(error) => failure(store, &error),
+    })
+}
+
 #[derive(Template)]
 #[template(path = "index.html")]
 struct IndexPage {
     database: DatabaseView,
+    menu: Menu,
     services: Vec<ServiceInfo>,
 }
 
@@ -47,6 +212,7 @@ struct IndexPage {
 #[template(path = "service.html")]
 struct ServicePage {
     database: DatabaseView,
+    menu: Menu,
     service: String,
     versions: Vec<VersionInfo>,
     deployments: Vec<Deployment>,
@@ -59,11 +225,24 @@ struct ServicePage {
 #[template(path = "message.html")]
 struct MessagePage {
     database: DatabaseView,
+    menu: Menu,
     title: &'static str,
 }
 
-fn message(database: DatabaseView, status: StatusCode, title: &'static str) -> Response {
-    page(status, &MessagePage { database, title })
+fn message(
+    database: DatabaseView,
+    menu: Menu,
+    status: StatusCode,
+    title: &'static str,
+) -> Response {
+    page(
+        status,
+        &MessagePage {
+            database,
+            menu,
+            title,
+        },
+    )
 }
 
 /// The view of a reader whose session was already checked.
@@ -150,6 +329,7 @@ impl From<FaultEvent> for OutageRow {
 #[template(path = "history.html")]
 struct HistoryPage {
     database: DatabaseView,
+    menu: Menu,
     outages: Vec<OutageRow>,
     runs: Vec<FailedRun>,
 }
@@ -159,11 +339,13 @@ async fn history_page<S: Broker>(State(state): State<AppState<S>>, headers: Head
         return private(refused);
     }
     let store = state.store.as_ref();
+    let menu = menu(store, &headers).await;
     let loaded = async {
         let outages = store.fault_events(None, None, HISTORY_DEFAULT).await?;
         let runs = store.failed_runs(None, None, HISTORY_DEFAULT).await?;
         Ok::<_, StoreError>(HistoryPage {
             database: signed_in(store),
+            menu,
             outages: outages.into_iter().map(OutageRow::from).collect(),
             runs,
         })
@@ -180,6 +362,8 @@ pub fn routes<S: Broker>() -> Router<AppState<S>> {
         .route("/", get(index::<S>))
         .route("/services/{service}", get(service_page::<S>))
         .route("/history", get(history_page::<S>))
+        .route("/teams", get(teams_page::<S>))
+        .route("/teams/{team}", get(team_page::<S>))
         .merge(ui::routes())
         .layer(middleware::map_response(security_headers))
 }
@@ -215,6 +399,7 @@ fn failure<S: Store>(store: &S, error: &StoreError) -> Response {
     tracing::error!(%error, "page failed");
     message(
         signed_in(store),
+        Menu::default(),
         StatusCode::INTERNAL_SERVER_ERROR,
         "Internal error",
     )
@@ -230,6 +415,7 @@ pub(crate) async fn refusal<S: Broker>(
     if matches!(store.database_status(), DatabaseStatus::NotConnected { .. }) {
         return Some(message(
             DatabaseView::of(store.database_status(), false),
+            Menu::default(),
             StatusCode::SERVICE_UNAVAILABLE,
             "No database is connected",
         ));
@@ -237,11 +423,14 @@ pub(crate) async fn refusal<S: Broker>(
     let checked = session::authenticate(store, headers)
         .await
         .and_then(|session| session.require(Right::ViewData));
-    Some(match checked.err()? {
+    let refused = checked.err()?;
+    let menu = menu(store, headers).await;
+    Some(match refused {
         ApiError::Unauthenticated => Redirect::to("/login").into_response(),
-        ApiError::PasswordChangeRequired => Redirect::to("/config").into_response(),
+        ApiError::PasswordChangeRequired => Redirect::to("/account").into_response(),
         ApiError::RoleForbidden => message(
             signed_in(store),
+            menu,
             StatusCode::FORBIDDEN,
             "Your account has no role yet: ask an administrator",
         ),
@@ -251,6 +440,7 @@ pub(crate) async fn refusal<S: Broker>(
             // The session was not confirmed, so no database detail.
             message(
                 DatabaseView::of(store.database_status(), false),
+                Menu::default(),
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Internal error",
             )
@@ -275,11 +465,13 @@ async fn index<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) 
     if let Some(refused) = refusal(&state, &headers).await {
         return private(refused);
     }
+    let menu = menu(store, &headers).await;
     private(match store.services().await {
         Ok(services) => page(
             StatusCode::OK,
             &IndexPage {
                 database: signed_in(store),
+                menu,
                 services,
             },
         ),
@@ -289,6 +481,7 @@ async fn index<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) 
 
 async fn load<S: Broker>(
     store: &S,
+    menu: Menu,
     service: &ServiceName,
 ) -> Result<Option<ServicePage>, StoreError> {
     if !store.service_exists(service).await? {
@@ -306,6 +499,7 @@ async fn load<S: Broker>(
     names.extend(alias.as_deref());
     Ok(Some(ServicePage {
         database: signed_in(store),
+        menu,
         service: service.to_string(),
         versions: store.versions(service).await?,
         deployments: store.deployments(service).await?,
@@ -323,14 +517,20 @@ async fn service_page<S: Broker>(
     if let Some(refused) = refusal(&state, &headers).await {
         return private(refused);
     }
+    let menu = menu(state.store.as_ref(), &headers).await;
     let loaded = match ServiceName::new(service) {
-        Ok(service) => load(state.store.as_ref(), &service).await,
+        Ok(service) => load(state.store.as_ref(), menu.clone(), &service).await,
         Err(_) => Ok(None),
     };
     let store = state.store.as_ref();
     private(match loaded {
         Ok(Some(found)) => page(StatusCode::OK, &found),
-        Ok(None) => message(signed_in(store), StatusCode::NOT_FOUND, "Unknown service"),
+        Ok(None) => message(
+            signed_in(store),
+            menu,
+            StatusCode::NOT_FOUND,
+            "Unknown service",
+        ),
         Err(error) => failure(store, &error),
     })
 }
@@ -356,7 +556,9 @@ mod tests {
                 }),
                 true,
             ),
+            menu: Menu::default(),
             services: vec![ServiceInfo {
+                team: None,
                 name: "<script>alert(1)</script>\"".into(),
                 created_at: chrono::Utc::now(),
             }],

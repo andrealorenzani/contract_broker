@@ -227,3 +227,38 @@ fn the_example_holds_a_producer_and_a_consumer_by_alias_and_is_built_by_ci() {
         assert!(workflow.contains(&build), "{build}");
     }
 }
+
+// covers: REQ-080
+#[test]
+fn the_examples_run_their_checks_without_any_setting_to_switch_them_on() {
+    for example in ["producer", "consumer"] {
+        let pom = read(&format!("example/{example}/pom.xml"));
+        assert!(!pom.contains("contractbroker.skip"), "{example}");
+        assert!(pom.contains("<goal>verify</goal>"), "{example}");
+        assert!(pom.contains("<goal>publish</goal>"), "{example}");
+    }
+    let readme = read("example/README.md");
+    assert!(!readme.contains("contractbroker.skip=false"));
+    assert!(readme.contains("-Dcontractbroker.skip=true"));
+}
+
+// covers: REQ-041, REQ-044
+#[test]
+fn empty_certificate_variables_make_the_container_serve_plain_http() {
+    use contract_broker::settings::{Context, Settings, resolve};
+    let env = [
+        ("CONTRACTBROKER_LISTEN", "0.0.0.0:8443"),
+        ("CONTRACTBROKER_TLS_CERT", ""),
+        ("CONTRACTBROKER_TLS_KEY", ""),
+    ];
+    let context = Context {
+        env: env
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        ..Context::default()
+    };
+    let effective = resolve(&context, &Settings::default()).unwrap();
+    assert!(effective.tls_cert.is_none());
+    assert!(effective.tls_key.is_none());
+}

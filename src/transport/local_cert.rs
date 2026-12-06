@@ -5,7 +5,7 @@
 //! added to no trust store. `serve` never calls this module.
 
 use std::{
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     path::{Path, PathBuf},
 };
 
@@ -100,8 +100,7 @@ fn usable(certificate: &Path, key: &Path, now: OffsetDateTime) -> bool {
             _ => false,
         });
     // The pair must also load: a key of another certificate or one that others can read is not.
-    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-    loopback_only && super::prepare(address, Some(certificate), Some(key)).is_ok()
+    loopback_only && super::prepare(Some(certificate), Some(key)).is_ok()
 }
 
 #[cfg(test)]

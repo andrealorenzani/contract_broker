@@ -1,15 +1,26 @@
 body { font-family: system-ui, sans-serif; margin: 0; color: #1c2430; }
-header { background: #1c2430; padding: 0.75rem 1.5rem; }
-header a { color: #fff; text-decoration: none; font-weight: 600; }
+header { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; background: #1c2430; color: #fff; padding: 0.75rem 1.5rem; }
+header a, header summary { color: #fff; text-decoration: none; }
+header .brand { font-weight: 600; }
+header nav { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; }
+header .user { margin-left: auto; font-weight: 600; }
+header .teams { position: relative; }
+header .teams summary { cursor: pointer; }
+header .teams ul { position: absolute; z-index: 1; margin: 0.4rem 0 0; padding: 0.5rem 1rem; list-style: none; min-width: 12rem; max-height: 60vh; overflow: auto; background: #1c2430; border: 1px solid #57606a; }
 main { padding: 0 1.5rem 2rem; }
 table { border-collapse: collapse; margin-bottom: 1rem; }
+table.wide { width: 100%; }
 th, td { border: 1px solid #d0d7de; padding: 0.3rem 0.6rem; text-align: left; vertical-align: top; }
 h3.pass, tr.pass td:first-child { color: #116329; }
 h3.warn, tr.warn td:first-child { color: #7d4e00; }
 h3.fail, tr.fail td:first-child { color: #a40e26; }
-header a + a { margin-left: 1.5rem; font-weight: 400; }
+.panel { box-sizing: border-box; width: 100%; margin: 0 0 1.5rem; padding: 0 1rem 0.5rem; border: 1px solid #d0d7de; border-radius: 6px; background: #fafbfc; }
 form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin-bottom: 1rem; }
+/* A display rule would otherwise show what the script hides. */
+[hidden] { display: none !important; }
 label { display: flex; flex-direction: column; font-size: 0.9rem; }
+label.check { display: inline-flex; flex-direction: row; gap: 0.3rem; margin-right: 0.75rem; }
+fieldset { border: 1px solid #d0d7de; padding: 0.2rem 0.75rem; }
 input, select, button { font: inherit; padding: 0.25rem 0.5rem; }
 td form { margin: 0.3rem 0 0; }
 td button { margin-right: 0.3rem; }
@@ -20,10 +31,13 @@ code { overflow-wrap: anywhere; }
 .database { margin: 0; padding: 0.2rem 1.5rem; font-size: 0.85rem; background: #f2f4f7; }
 .no-database { margin: 0; padding: 0.5rem 1.5rem; background: #a40e26; color: #fff; }
 .map-layout { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
-#map { overflow: auto; max-width: 100%; }
+#map { flex: 1 1 40rem; min-width: 0; overflow: auto; }
+.map-layout aside { flex: 0 1 18rem; }
 #map line { stroke-width: 3; }
 #map line.caller { stroke: #e3b007; }
 #map line.callee { stroke: #2da44e; }
+#map .group circle { fill: #f2f4f7; stroke: #8c959f; stroke-dasharray: 6 4; }
+#map .group text { font-weight: 600; }
 #map .node { cursor: pointer; }
 #map .node circle { fill: #fff; stroke: #1c2430; stroke-width: 2; }
 #map .node.faulty circle { fill: #1c2430; }

@@ -19,6 +19,7 @@ The database tables are created or updated at start-up. The other options are li
 | `--database-url` | `CONTRACTBROKER_DATABASE_URL` | required; prefer the variable, which other users cannot see |
 | `--database-allow-unencrypted` | `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED` | `false`; `true` accepts a database address of another machine without TLS, see [database engines](#database-engines) |
 | `--listen` | `CONTRACTBROKER_LISTEN` | `127.0.0.1:8080`; an IP address and a port, host names are refused |
+| `--http-listen` | `CONTRACTBROKER_HTTP_LISTEN` | none; a further plain HTTP address next to the HTTPS main listener, for team token calls and reads from other machines (see [plain HTTP](#plain-http)) |
 | `--tls-cert` | `CONTRACTBROKER_TLS_CERT` | none; PEM certificate chain, leaf first |
 | `--tls-key` | `CONTRACTBROKER_TLS_KEY` | none; PEM private key, not readable by group or others (`chmod 0400`) |
 | `--body-limit` (bytes) | `CONTRACTBROKER_BODY_LIMIT` | 10485760 (10 MiB) |
@@ -35,7 +36,7 @@ With no database configured, the set-up page asks for the host, port, database n
 
 ## HTTPS and certificates
 
-- With a certificate and a key the broker serves HTTPS only, on the address it is given. Without them it serves plain HTTP on a loopback address only (`127.0.0.1`, `127.0.0.2`, `::1`), and refuses to start on any other address.
+- With a certificate and a key the broker serves HTTPS only, on the address it is given. Without them it serves plain HTTP on the address it is given, which may be any address; see [plain HTTP](#plain-http).
 - Giving only one of the certificate and the key refuses the start-up.
 - The key file must not be readable by its group or by others on Unix; otherwise the broker refuses to start (`chmod 0400`, owned by the broker's user). Docker Desktop bind mounts may show other owners or modes, so this check may refuse a valid key: fix the owner and mode of the file.
 - Only TLS 1.3 is accepted. Clients that cannot speak TLS 1.3 cannot connect. Client certificates are not used.
@@ -43,6 +44,14 @@ With no database configured, the set-up page asks for the host, port, database n
 - A connection has 10 seconds to finish its TLS handshake, and a client has 30 seconds to send the request headers (also while an idle kept connection waits for its next request). At most 1024 connections are open at once.
 - Every HTTPS response carries `Strict-Transport-Security: max-age=31536000`: a browser that has seen it keeps using HTTPS for that site for a year after the last HTTPS response.
 - The Maven plugin uses the JDK trust store: a certificate from an internal certificate authority must be added to it by hand.
+
+## Plain HTTP
+
+- Without a certificate and key, the broker serves plain HTTP on its address, from any machine. A `--http-listen` address (`CONTRACTBROKER_HTTP_LISTEN`) adds a plain listener next to an HTTPS main listener, so that team token calls work over HTTP too. It must differ from the main address.
+- Team write tokens and reads travel in clear: a team token sent over plain HTTP can be read on the network. The broker writes one warning line for each plain listener that accepts other machines.
+- A connection from the local machine gets every route. A connection from another machine gets only the team write tokens for services and the registration route, the REST reads (services, teams, endpoints, map, faults, history, status) and the MCP endpoint. Sign-in, passwords, accounts, the configuration page, the set-up and the session cookie are never served to it, so they never cross the network in clear.
+- The double-click launcher stays HTTPS on loopback and has no plain listener.
+- The container serves plain HTTP only when its two TLS variables are set empty (see [container](#container)).
 
 ## Accounts and roles
 
@@ -52,8 +61,8 @@ Anyone who can reach the broker can register an account through the API (`POST /
 |---|---|
 | `untrusted` | its own account and password only |
 | `reader` | views the broker data on the web pages |
-| `writer` | also manages teams, write tokens and service grants |
-| `admin` | also manages users and roles, resets passwords, views the settings |
+| `writer` | also adds and removes teams and manages write tokens |
+| `admin` | also manages users and roles, resets passwords, views the settings, and moves a service to another team |
 
 - Passwords have at least 12 characters, at most 1024 bytes, differ from the username, and differ from the current password when changed. There are no other composition rules.
 - Sessions end after 30 minutes unused or 12 hours after sign-in. Changing a password ends the other sessions of the account; disabling an account ends all its sessions.
@@ -78,6 +87,7 @@ The image `ghcr.io/andrealorenzani/contract_broker` (once published) runs `contr
 - The image holds no certificate, no key, no database address and no token. Mount a directory holding `tls.crt` and `tls.key` at `/run/contract-broker/tls`, read-only.
 - The key must be readable by UID 65532 (the non-root user of the image) and by no other account, for example `chown 65532 tls.key` and `chmod 0400 tls.key` on the host.
 - Without the mounted files the container stops at start-up and names the missing file.
+- With the two TLS variables set empty, the container serves plain HTTP instead and never generates a certificate (0.4.0; see [plain HTTP](#plain-http)).
 - The image is built for `linux/amd64` only. Its base image is pinned by tag, not by digest.
 - Renewal: replace the two files and restart the container.
 - A release publishes the image with the version and `latest` tags. A new package may be private by default: its owner sets it public once in the package settings.
@@ -88,29 +98,31 @@ The administration commands act on the same data as the configuration page and n
 
 ```sh
 contract_broker admin team add payments-team
-contract_broker admin team grant payments-team billing
-contract_broker admin team revoke payments-team billing
-contract_broker admin team remove payments-team      # the name stays reserved
+contract_broker admin service assign billing payments-team   # administrator: moves the service to the team
+contract_broker admin team remove payments-team      # deletes its services and data; the name stays reserved
 contract_broker admin token issue payments-team      # prints the token once
 contract_broker admin token list
 contract_broker admin token revoke 3
 contract_broker admin user list
+printf '%s\n' "$TEMPORARY" | contract_broker admin user add ada reader
 contract_broker admin user role ada admin
 contract_broker admin user disable ada               # or: enable
 printf '%s\n' "$TEMPORARY" | contract_broker admin user set-password ada
 ```
 
-`set-password` reads the first line of standard input and sets a temporary password, which the user must change at the next sign-in. The typed input is not hidden.
+`user add` and `set-password` read the first line of standard input and set a temporary password, which the user must change at the next sign-in. The typed input is not hidden.
 
 ## Teams and tokens
 
 A team has one active write token. To replace it on the command line, revoke it and issue a new one; the old token gets 401 at once. The token is never written in a POM: the plugin reads it from `CONTRACTBROKER_TOKEN` or `-Dcontractbroker.token`.
 
+**Ownership.** A service has one owner team. Its first `verify` or `publish` registers it to the team of the token (`PUT /api/v1/services/{service}/registration`); after that only that team's token writes it, and a token of another team is refused. Removing a team revokes its token at once, deletes its services with their data and keeps its name reserved. An administrator moves a service to another team on the configuration page or with `admin service assign`. A writer cannot yet move or delete a single service (see the roadmap). Ownership set by the upgrade is described in [upgrading to 0.4.0](#upgrading-to-040).
+
 ## Using the API from scripts
 
 Reads of the REST API need no account. Writes need one of two credentials:
 
-- A team write token, sent as `Authorization: Bearer <token>`, for a service the team is granted (the plugin does this).
+- A team write token, sent as `Authorization: Bearer <token>`, for a service the team owns (the plugin registers it first).
 - A session of an account with the right, from a sign-in. Every write sends the session cookie, `Content-Type: application/json` and the `X-CSRF-Token` returned at sign-in. Sign-in and registration send `Content-Type: application/json` too.
 
 ```sh
@@ -122,7 +134,7 @@ curl -b jar -H 'Content-Type: application/json' -H "X-CSRF-Token: $TOKEN" \
 
 ## Maven plugin
 
-Add `contract-annotations` and `contract-maven-plugin` (group `name.andrealorenzani.contractbroker`, version `0.1.0`, installed locally as described in the [README](../README.md#installation)) to a Spring Boot 3.x or later project, and set `brokerUrl` and `environment` in the plugin configuration. The goal `verify` (test phase) checks the project's contracts against the broker in both directions; `publish` (package phase) sends them, from the main branch by default. Builds fail on broken contracts by default; each check can be set to `fail`, `warn` or `ignore`. The plugin refuses `http://` to a broker that is not on loopback, unless `contractbroker.allowInsecureHttp=true` is set. All settings are listed in [plugin settings](code-plugin.md#using-the-plugin).
+Add `contract-annotations` and `contract-maven-plugin` (group `name.andrealorenzani.contractbroker`, version `0.4.0`, installed locally as described in the [README](../README.md#installation)) to a Spring Boot 3.x or later project, and set `brokerUrl` and `environment` in the plugin configuration. The goal `verify` (test phase) checks the project's contracts against the broker in both directions; `publish` (package phase) sends them, from the main branch by default. Builds fail on broken contracts by default; each check can be set to `fail`, `warn` or `ignore`. The plugin warns in the build log about `http://` to a broker that is not on loopback, because the token travels without encryption; the property `contractbroker.allowInsecureHttp` is ignored since 0.4.0. `verify` and `publish` first register the service to the team of the token. All settings are listed in [plugin settings](code-plugin.md#using-the-plugin).
 
 ## Service aliases
 
@@ -190,6 +202,15 @@ The audit history keeps every outage declaration, every fault set or cleared (on
 
 Entries are newest first. `limit` defaults to 100 and is at most 500; `before` is the cursor of the last entry of the previous page.
 
+## Upgrading to 0.4.0
+
+- Service grants become ownership on the first start. On SQL databases each service goes to the team with the lowest id among the teams granted to it; on key-value databases (Redis, DynamoDB, Cassandra) to the team with the first name in byte order. A service with no grant stays unowned until a team registers it.
+- The grant commands and routes are gone: `admin team grant`, `admin team revoke`, and `PUT` and `DELETE /api/v1/admin/teams/{team}/services/{service}`. A token is revoked with `admin token revoke`.
+- A plugin of 0.3.0 cannot write a new or an unowned service: upgrade the plugin with the broker, so that its first `verify` or `publish` registers the service.
+- Cassandra: on the first open the records of the earlier release move into one partition, `core`. Stop the older broker first; the move is not atomic and is safe to run again.
+- DynamoDB: the database role needs `dynamodb:ConditionCheckItem`, besides the table rights.
+- Without a certificate the broker now serves plain HTTP on any address: check the network before starting it that way (see [plain HTTP](#plain-http)).
+
 ## Known limitations
 
 Database and outages:
@@ -210,10 +231,10 @@ Transport and accounts:
 - Certificate renewal needs a restart; there is no reload and no automatic issuance.
 - TLS 1.3 only; no client certificates; no OCSP stapling.
 - HSTS keeps browsers on HTTPS for a year after the last HTTPS response.
-- Plain HTTP works only on loopback; Safari may refuse the session cookie there.
+- Plain HTTP carries team tokens and reads without encryption from any address; Safari may refuse the session cookie on loopback plain HTTP.
 - The key file check may refuse a valid key on Docker Desktop bind mounts.
 - The initial password `password` is public until it is changed; whoever reaches the broker first can take the `admin` account.
-- Passwords and session cookies are accepted only over HTTPS or on loopback.
+- Passwords and session cookies are accepted only over HTTPS or from loopback; plain HTTP from another machine never carries them.
 - Registration answers 409 for a taken name, so it reveals which names exist.
 - Reads of the REST API need no account, so an untrusted account can read everything the REST API shows.
 - The four roles are fixed; there is no custom role.
@@ -222,6 +243,13 @@ Transport and accounts:
 - Accounts cannot be deleted, only disabled; the user and team lists are not paginated.
 - `set-password` on the command line does not hide the typed password.
 - Changes on the configuration page take effect at once, without review; settings need a restart.
+
+Teams and ownership:
+
+- A writer cannot move or delete a single service; an administrator moves a service with `admin service assign`, and a single service cannot be deleted yet.
+- Removing a team deletes its services and their data, but keeps the broken-contract archive and the outage history; neither can be edited or deleted.
+- Moves, removals and assignments are not written to a history: only the logs show who made them.
+- Each service has one owner, so a second team cannot publish under the same service name.
 
 Container:
 
@@ -265,8 +293,7 @@ Distribution:
 
 ## Latest changes
 
+- **0.4.0** — teams own their services: the first verify or publish registers a service to the team of the token, service grants are gone (grants become ownership on upgrade), an administrator moves a service to another team, and removing a team deletes its services; without a certificate the broker serves plain HTTP on any address, team tokens and reads travel in clear, and `--http-listen` adds a plain address for token calls next to an HTTPS broker; a Teams menu, a map wrapped per team with filters, an API page, a five-section configuration page and an account page.
 - **0.3.0** — six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and an in-memory store on loopback only; a database on another machine must use TLS, with an explicit opt-out; an outage endpoint that answers with the affected services and their severity, and a `severity` on `@ContractProvider`; an audit history of outages and broken contracts.
 - **0.2.0** — double-click start that opens the user interface in the browser, with a set-up screen for the database when none is configured and a broker that starts without a database; service aliases with `@ContractServiceName`; an interaction map on the broker page, with faulty services and notifications on the page, in the REST API and in the MCP endpoint; example projects in `example/`; publication of the Java library to Maven Central from releases (not yet run).
-- **0.1.0** — accounts with four roles and a sign-in, a configuration page for teams, tokens, users and settings, HTTPS served by the broker with a certificate and key, plain HTTP only on loopback, a container image, and new administration commands for users.
-
 Older changes: [changelog](changelog.md) and the release notes in [releases](../releases/).

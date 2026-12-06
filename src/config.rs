@@ -68,7 +68,7 @@ pub struct Cli {
 pub enum Command {
     /// Run the HTTP service.
     Serve(ServeArgs),
-    /// Administer teams, grants, tokens, accounts and faulty services.
+    /// Administer teams, tokens, accounts and faulty services.
     Admin {
         /// Administration command.
         #[command(subcommand)]
@@ -87,9 +87,13 @@ pub enum Command {
 #[derive(Debug, Clone, Default, Args)]
 pub struct ServeArgs {
     /// IP address and port to listen on (CONTRACTBROKER_LISTEN, default 127.0.0.1:8080); without
-    /// a certificate and key it must be a loopback address.
+    /// a certificate and key it is plain HTTP, and other machines get token calls and reads only.
     #[arg(long, value_parser = listen_address)]
     pub listen: Option<SocketAddr>,
+    /// Further IP address and port for plain HTTP (CONTRACTBROKER_HTTP_LISTEN, off by default):
+    /// token calls and reads for other machines.
+    #[arg(long, value_parser = listen_address)]
+    pub http_listen: Option<SocketAddr>,
     /// PEM file of the TLS certificate chain, leaf first (CONTRACTBROKER_TLS_CERT); with the key,
     /// the broker serves HTTPS.
     #[arg(long)]
@@ -178,7 +182,9 @@ pub struct DatabaseArgs {
 pub struct RuntimeSettings {
     /// Listen address.
     pub listen: String,
-    /// `https` or `plain_loopback`.
+    /// Plain HTTP address for token calls.
+    pub http_listen: Option<String>,
+    /// `https` or `plain`.
     pub transport: &'static str,
     /// Path of the certificate file; the key is not shown.
     pub tls_certificate: Option<String>,
@@ -205,10 +211,14 @@ impl RuntimeSettings {
             .and_then(|database| database.value.info());
         Self {
             listen: effective.listen.value.to_string(),
+            http_listen: effective
+                .http_listen
+                .as_ref()
+                .map(|address| address.value.to_string()),
             transport: if effective.tls_cert.is_some() {
                 "https"
             } else {
-                "plain_loopback"
+                "plain"
             },
             tls_certificate: effective
                 .certificate()
@@ -232,7 +242,7 @@ impl RuntimeSettings {
 /// Administration commands.
 #[derive(Debug, Subcommand)]
 pub enum AdminCommand {
-    /// Teams and the services they may write for.
+    /// Teams.
     Team {
         /// Team command.
         #[command(subcommand)]
@@ -243,6 +253,12 @@ pub enum AdminCommand {
         /// Token command.
         #[command(subcommand)]
         command: TokenCommand,
+    },
+    /// Services and their owners.
+    Service {
+        /// Service command.
+        #[command(subcommand)]
+        command: ServiceCommand,
     },
     /// Accounts of the web page, for recovery.
     User {
@@ -280,6 +296,13 @@ pub enum FaultCommand {
 pub enum UserCommand {
     /// List the accounts.
     List,
+    /// Create an account with a temporary password, read from the first line of standard input.
+    Add {
+        /// Username.
+        username: Username,
+        /// untrusted, reader, writer or admin.
+        role: Role,
+    },
     /// Set the role of an account.
     Role {
         /// Username.
@@ -312,23 +335,22 @@ pub enum TeamCommand {
         /// Team name.
         team: TeamName,
     },
-    /// Let a team write for a service.
-    Grant {
-        /// Team name.
-        team: TeamName,
-        /// Service name.
-        service: ServiceName,
-    },
-    /// Stop a team from writing for a service.
-    Revoke {
-        /// Team name.
-        team: TeamName,
-        /// Service name.
-        service: ServiceName,
-    },
-    /// Remove a team: its token is revoked and its grants are deleted; the name stays reserved.
+    /// Remove a team and its services with everything stored for them; the outage and
+    /// broken-contract histories are kept and the team name stays reserved.
     Remove {
         /// Team name.
+        team: TeamName,
+    },
+}
+
+/// Service commands.
+#[derive(Debug, Subcommand)]
+pub enum ServiceCommand {
+    /// Give a service to another team, which is then the only one that may write it.
+    Assign {
+        /// Service name.
+        service: ServiceName,
+        /// The team that gets it.
         team: TeamName,
     },
 }
@@ -400,7 +422,12 @@ mod tests {
         let parse = |args: &[&str]| {
             Cli::try_parse_from([&["contract_broker", "admin"], args].concat()).map(drop)
         };
-        assert!(parse(&["team", "grant", "red", "billing"]).is_ok());
+        assert!(parse(&["team", "add", "red"]).is_ok());
+        assert!(parse(&["team", "grant", "red", "billing"]).is_err());
+        // covers: REQ-050, REQ-082
+        assert!(parse(&["team", "revoke", "red", "billing"]).is_err());
+        assert!(parse(&["service", "assign", "billing", "red"]).is_ok());
+        assert!(parse(&["user", "add", "ada", "reader"]).is_ok());
         assert!(parse(&["token", "revoke", "7"]).is_ok());
         assert!(parse(&["team", "add", "no spaces"]).is_err());
         assert!(parse(&["token", "revoke", "x"]).is_err());

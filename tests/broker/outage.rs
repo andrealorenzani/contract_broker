@@ -87,7 +87,7 @@ async fn a_service_declares_its_outage_and_learns_who_is_affected() {
         (Some(blue.as_str()), path, "", StatusCode::FORBIDDEN),
         (
             Some(red.as_str()),
-            "/api/v1/services/ghost/outage",
+            "/api/v1/services/never-registered/outage",
             "",
             StatusCode::NOT_FOUND,
         ),

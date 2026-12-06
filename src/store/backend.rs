@@ -14,8 +14,8 @@ use serde_json::Value;
 use super::{
     Access, AccountStore, ActiveClients, Actor, AdminStore, AnyStore, Consumer, Credentials,
     DatabaseStatus, Deployment, DocumentKind, FailedRun, FaultEvent, HistoryStore, MapStore,
-    NewRun, NewSession, Publication, Result, Run, ServiceInfo, SessionRecord, Store, StoreError,
-    TeamOverview, TokenInfo, User, VersionInfo,
+    NewRun, NewSession, Publication, Registration, Result, Run, ServiceInfo, SessionRecord, Store,
+    StoreError, TeamOverview, TokenInfo, User, VersionInfo,
 };
 use crate::{
     map::{AffectedComponent, Fault, MapData},
@@ -104,6 +104,11 @@ impl Store for Backend {
         fn access(token_hash: &[u8], service: &str) -> Option<Access>;
         fn deploy(service: &ServiceName, environment: &Environment, version: &Version,
                   token_id: i64) -> ();
+        fn register(
+            service: &ServiceName,
+            alias: Option<&ServiceName>,
+            token_id: i64
+        ) -> Registration;
         fn services() -> Vec<ServiceInfo>;
         fn service_exists(service: &ServiceName) -> bool;
         fn versions(service: &ServiceName) -> Vec<VersionInfo>;
@@ -124,13 +129,12 @@ impl Store for Backend {
 impl AdminStore for Backend {
     forward!(AdminStore {
         fn add_team(team: &TeamName) -> ();
-        fn grant(team: &TeamName, service: &ServiceName) -> ();
-        fn remove_grant(team: &TeamName, service: &ServiceName) -> bool;
         fn add_token(team: &TeamName, token_hash: &[u8]) -> i64;
         fn revoke_token(id: i64) -> bool;
         fn tokens() -> Vec<TokenInfo>;
         fn teams() -> Vec<TeamOverview>;
         fn remove_team(team: &TeamName) -> ();
+        fn assign_service(service: &ServiceName, team: &TeamName) -> ();
         fn replace_token(team: &TeamName, token_hash: &[u8]) -> i64;
         fn revoke_team_token(team: &TeamName) -> bool;
         fn team_of_token(token_id: i64) -> Option<String>;
@@ -144,6 +148,7 @@ impl AccountStore for Backend {
 
     forward!(AccountStore {
         fn create_user(username: &Username, password_hash: &str, role: Role) -> ();
+        fn add_user(username: &Username, password_hash: &str, role: Role) -> ();
         fn credentials(username: &Username) -> Option<Credentials>;
         fn users() -> Vec<User>;
         fn set_role(username: &Username, role: Role) -> ();
@@ -169,7 +174,7 @@ impl MapStore for Backend {
     }
 
     forward!(MapStore {
-        fn set_alias(service: &ServiceName, alias: Option<&ServiceName>) -> ();
+        fn set_alias(service: &ServiceName, alias: Option<&ServiceName>, token_id: Option<i64>) -> ();
         fn resolve_name(name: &ServiceName) -> Option<ServiceName>;
         fn map_data() -> MapData;
         fn faults() -> Vec<Fault>;

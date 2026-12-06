@@ -37,9 +37,9 @@ async fn admin_with_input(db: &Db, args: &[&str], input: &str) -> Result<String,
     Ok(String::from_utf8(out).unwrap())
 }
 
-// covers: REQ-030, REQ-031
+// covers: REQ-030, REQ-031, REQ-050
 #[tokio::test]
-async fn the_administrator_creates_grants_and_revokes() {
+async fn the_administrator_creates_teams_and_issues_and_revokes_tokens() {
     let db = Db::new().await;
     assert!(
         admin(&db, &["team", "add", "red"])
@@ -49,26 +49,12 @@ async fn the_administrator_creates_grants_and_revokes() {
     );
     let again = admin(&db, &["team", "add", "red"]).await.unwrap_err();
     assert_eq!(again.to_string(), "team already exists");
-    admin(&db, &["team", "grant", "red", "billing"])
-        .await
-        .unwrap();
-    admin(&db, &["team", "grant", "red", "billing"])
-        .await
-        .unwrap();
     let report = admin(&db, &["token", "issue", "red"]).await.unwrap();
     let token = report.lines().last().unwrap();
     assert!(token.starts_with("cbt_"), "{report}");
     let hash = contract_broker::auth::hash(token);
     let access = db.store.access(&hash, "billing").await.unwrap().unwrap();
-    assert!(access.granted && !access.revoked);
-    assert!(
-        !db.store
-            .access(&hash, "shop")
-            .await
-            .unwrap()
-            .unwrap()
-            .granted
-    );
+    assert!(!access.known && !access.owned && !access.revoked);
 
     let listed = admin(&db, &["token", "list"]).await.unwrap();
     assert!(listed.contains("red") && listed.contains(&access.token_id.to_string()));
@@ -79,17 +65,6 @@ async fn the_administrator_creates_grants_and_revokes() {
         "active token for this team already exists"
     );
 
-    admin(&db, &["team", "revoke", "red", "billing"])
-        .await
-        .unwrap();
-    assert!(
-        !db.store
-            .access(&hash, "billing")
-            .await
-            .unwrap()
-            .unwrap()
-            .granted
-    );
     let id = access.token_id.to_string();
     admin(&db, &["token", "revoke", &id]).await.unwrap();
     assert!(
@@ -109,8 +84,7 @@ async fn the_administrator_creates_grants_and_revokes() {
 
     for (args, expected) in [
         (&["token", "revoke", id.as_str()][..], "no active token"),
-        (&["team", "revoke", "red", "billing"], "had no grant"),
-        (&["team", "grant", "blue", "billing"], "unknown team"),
+        (&["team", "remove", "blue"], "unknown team"),
         (&["token", "issue", "blue"], "unknown team"),
     ] {
         let error = admin(&db, args).await.unwrap_err().to_string();
@@ -182,11 +156,37 @@ async fn the_command_line_recovers_accounts_and_removes_teams() {
         assert!(error.contains(expected), "{args:?}: {error}");
     }
 
+    // covers: REQ-050, REQ-081, REQ-082
+    let (_, _) = db.team("blue", &["shop", "billing"]).await;
+    admin(&db, &["team", "add", "green"]).await.unwrap();
+    let moved = admin(&db, &["service", "assign", "shop", "green"])
+        .await
+        .unwrap();
+    assert!(
+        moved.contains("shop now belongs to the team green"),
+        "{moved}"
+    );
+    for (args, expected) in [
+        (["service", "assign", "nothing", "green"], "unknown service"),
+        (["service", "assign", "shop", "nobody"], "unknown team"),
+    ] {
+        let error = admin(&db, &args).await.unwrap_err().to_string();
+        assert!(error.contains(expected), "{args:?}: {error}");
+    }
+    admin(&db, &["team", "remove", "blue"]).await.unwrap();
+    let left: Vec<_> = db.store.services().await.unwrap();
+    let left: Vec<_> = left
+        .iter()
+        .map(|s| (s.name.as_str(), s.team.as_deref()))
+        .collect();
+    assert_eq!(left, [("shop", Some("green"))]);
+
     admin(&db, &["team", "add", "red"]).await.unwrap();
     admin(&db, &["token", "issue", "red"]).await.unwrap();
     let removed = admin(&db, &["team", "remove", "red"]).await.unwrap();
     assert!(removed.contains("removed"), "{removed}");
-    assert!(db.store.tokens().await.unwrap()[0].revoked_at.is_some());
+    let tokens = db.store.tokens().await.unwrap();
+    assert!(tokens.iter().all(|token| token.revoked_at.is_some()));
     let again = admin(&db, &["team", "add", "red"]).await.unwrap_err();
     assert_eq!(again.to_string(), "team already exists");
     let gone = admin(&db, &["token", "issue", "red"]).await.unwrap_err();

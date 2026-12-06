@@ -59,7 +59,10 @@ async fn the_data_pages_need_a_signed_in_account_that_may_view_them() {
 #[tokio::test]
 async fn the_sign_in_and_configuration_pages_load_one_own_script() {
     let app = App::new().await;
-    for (path, marker) in [("/login", "id=\"sign-in\""), ("/config", "id=\"account\"")] {
+    for (path, marker) in [
+        ("/login", "id=\"sign-in\""),
+        ("/config", "id=\"team-rows\""),
+    ] {
         let page = app.get(path).await;
         assert_eq!(page.status, StatusCode::OK, "{path}");
         assert!(page.text.contains(marker), "{}", page.text);

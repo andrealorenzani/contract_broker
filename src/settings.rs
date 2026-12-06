@@ -24,6 +24,8 @@ use serde_json::{Value, json};
 pub const SETTINGS_ENV: &str = "CONTRACTBROKER_SETTINGS";
 /// Environment variable of the database URL.
 pub const DATABASE_URL_ENV: &str = "CONTRACTBROKER_DATABASE_URL";
+/// Environment variable of the plain HTTP address for token calls.
+pub const HTTP_LISTEN_ENV: &str = "CONTRACTBROKER_HTTP_LISTEN";
 /// `true` lets a database URL reach another machine without TLS.
 pub const DATABASE_ALLOW_UNENCRYPTED_ENV: &str = "CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED";
 /// Default listen address.
@@ -108,6 +110,9 @@ pub struct ServerSettings {
     /// IP address and port.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub listen: Option<String>,
+    /// IP address and port of the plain HTTP listener for token calls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_listen: Option<String>,
     /// Largest request body, in bytes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_limit: Option<usize>,
@@ -268,6 +273,8 @@ pub struct Context {
 pub struct Effective {
     /// Listen address.
     pub listen: Sourced<SocketAddr>,
+    /// Plain HTTP address for token calls, when set.
+    pub http_listen: Option<Sourced<SocketAddr>>,
     /// Certificate file.
     pub tls_cert: Option<Sourced<PathBuf>>,
     /// Key file.
@@ -320,6 +327,10 @@ impl Effective {
     /// What `config show` and the settings page present: values and sources, no secret.
     pub fn masked_view(&self) -> Value {
         let listen = self.listen.value.to_string();
+        let http_listen = self
+            .http_listen
+            .as_ref()
+            .map(|address| (address.value.to_string(), address.source));
         let database = self.database.as_ref().map_or(Value::Null, |database| {
             let password_set = match &database.value {
                 DatabaseConfig::Fields(fields) => !fields.password.is_empty(),
@@ -335,6 +346,9 @@ impl Effective {
         });
         json!({
             "listen": entry(Some((&listen, self.listen.source))),
+            "http_listen": entry(
+                http_listen.as_ref().map(|(address, source)| (address, *source))
+            ),
             "tls_certificate": entry(self.tls_cert.as_ref().map(|p| (&p.value, p.source))),
             "tls_key": entry(self.tls_key.as_ref().map(|p| (&p.value, p.source))),
             "body_limit": shown(&self.body_limit),
@@ -389,6 +403,13 @@ pub fn resolve(context: &Context, file: &Settings) -> Result<Effective, Settings
         }
         _ => None,
     };
+    let http_overridden = flags.http_listen.is_some() || variable(env, HTTP_LISTEN_ENV).is_some();
+    let file_http_listen = match &file.server.http_listen {
+        Some(text) if !http_overridden => {
+            Some(listen_address(text).map_err(|reason| invalid("plain HTTP address", &reason))?)
+        }
+        _ => None,
+    };
     let path = |text: &str| Some(PathBuf::from(text));
     let allowed_by_env = match variable(env, DATABASE_ALLOW_UNENCRYPTED_ENV) {
         None | Some("false") => false,
@@ -427,6 +448,13 @@ pub fn resolve(context: &Context, file: &Settings) -> Result<Effective, Settings
             )?,
             DEFAULT_LISTEN,
         ),
+        http_listen: pick(
+            flags.http_listen,
+            env,
+            HTTP_LISTEN_ENV,
+            |text| listen_address(text).ok(),
+            file_http_listen,
+        )?,
         tls_cert: pick(
             flags.tls_cert.clone(),
             env,
@@ -534,13 +562,72 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-/// A change of the start-up settings: an absent field stays, `null` removes it from the file.
+/// A change of the running settings: an absent field stays, `null` removes it from the file.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunningChange {
+    /// Largest request body.
+    #[serde(default, deserialize_with = "present")]
+    pub body_limit: Option<Option<usize>>,
+    /// Pool size.
+    #[serde(default, deserialize_with = "present")]
+    pub pool_size: Option<Option<u32>>,
+    /// Request timeout, seconds.
+    #[serde(default, deserialize_with = "present")]
+    pub request_timeout: Option<Option<u64>>,
+}
+
+/// A change of the listeners and certificate: absent and `null` as in [`RunningChange`].
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartupChange {
+    /// Listen address.
+    #[serde(default, deserialize_with = "present")]
+    pub listen: Option<Option<String>>,
+    /// Plain HTTP address for token calls.
+    #[serde(default, deserialize_with = "present")]
+    pub http_listen: Option<Option<String>>,
+    /// Certificate file.
+    #[serde(default, deserialize_with = "present")]
+    pub tls_certificate: Option<Option<PathBuf>>,
+    /// Key file.
+    #[serde(default, deserialize_with = "present")]
+    pub tls_key: Option<Option<PathBuf>>,
+}
+
+impl From<RunningChange> for Change {
+    fn from(change: RunningChange) -> Self {
+        Self {
+            body_limit: change.body_limit,
+            pool_size: change.pool_size,
+            request_timeout: change.request_timeout,
+            ..Self::default()
+        }
+    }
+}
+
+impl From<StartupChange> for Change {
+    fn from(change: StartupChange) -> Self {
+        Self {
+            listen: change.listen,
+            http_listen: change.http_listen,
+            tls_certificate: change.tls_certificate,
+            tls_key: change.tls_key,
+            ..Self::default()
+        }
+    }
+}
+
+/// A change of any start-up setting.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Change {
     /// Listen address.
     #[serde(default, deserialize_with = "present")]
     pub listen: Option<Option<String>>,
+    /// Plain HTTP address for token calls.
+    #[serde(default, deserialize_with = "present")]
+    pub http_listen: Option<Option<String>>,
     /// Certificate file.
     #[serde(default, deserialize_with = "present")]
     pub tls_certificate: Option<Option<PathBuf>>,
@@ -576,6 +663,11 @@ pub fn apply(context: &Context, change: Change) -> Result<(), SettingsError> {
             Some(before.listen.source),
         ),
         (
+            "http_listen",
+            change.http_listen.is_some(),
+            before.http_listen.as_ref().map(|a| a.source),
+        ),
+        (
             "tls_certificate",
             change.tls_certificate.is_some(),
             before.tls_cert.as_ref().map(|p| p.source),
@@ -606,6 +698,7 @@ pub fn apply(context: &Context, change: Change) -> Result<(), SettingsError> {
         }
     }
     set(&mut file.server.listen, change.listen);
+    set(&mut file.server.http_listen, change.http_listen);
     set(&mut file.tls.certificate, change.tls_certificate);
     set(&mut file.tls.key, change.tls_key);
     set(&mut file.server.body_limit, change.body_limit);
@@ -618,7 +711,16 @@ pub fn apply(context: &Context, change: Change) -> Result<(), SettingsError> {
         return Err(invalid("request timeout", "it must be at least 1"));
     }
     let after = resolve(context, &file)?;
-    transport::prepare(after.listen.value, after.certificate(), after.key())?;
+    if let Some(http) = &after.http_listen
+        && http.value == after.listen.value
+        && http.value.port() != 0
+    {
+        return Err(invalid(
+            "plain HTTP address",
+            "it must differ from the listen address",
+        ));
+    }
+    transport::prepare(after.certificate(), after.key())?;
     context.save(&file)
 }
 

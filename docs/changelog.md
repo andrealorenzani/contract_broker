@@ -2,6 +2,40 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.4.0 — 2026-12-05 23:45 +0000
+### Added
+- Business requirements for the fifth version (REQ-072 to REQ-082, implemented): services are registered by the team's write token on the first verify or publish, with no service grants, and team removal and service reassignment by an administrator (REQ-081, REQ-082) (`docs/business-broker.md`); a Teams menu, a map wrapped per team with filters, an API page with filters, a Configuration menu with five full-width sections and an account page (`docs/business-ui.md`, `docs/business-map.md`); example and README commands that run the checks as written (`docs/business-distribution.md`).
+- Architecture: teams and ownership, the registration route `PUT /api/v1/services/{service}/registration`, the team pages and the endpoint listing, the configuration sections and the account page, and the plain-HTTP listener rules (ADR-100 to ADR-120; `docs/architecture-teams.md`, `docs/architecture-ui.md`, `docs/architecture-listeners.md`, `docs/architecture-removal.md`), built.
+- Code for the fifth version (REQ-072 to REQ-082, implemented): the registration route and the first-use registration of the plugin, team removal with the archive of broken contracts, the reassignment of a service, the Teams, Map, API, History and Configuration pages and the account page, the endpoint listing, the plain-HTTP token listener (`--http-listen`, `CONTRACTBROKER_HTTP_LISTEN`) with the peer rule, and the commands `admin user add`, `admin team remove` and `admin service assign`.
+
+### Changed
+- Business: only writes need a team write token; reads stay open, also over plain HTTP. HTTPS for the interface and sign-in, and write tokens accepted over plain HTTP too (`docs/business-access.md`, `docs/business-start.md`). The configuration page sets the running settings: body limit, pool size and request timeout (REQ-051).
+- Architecture: a token writes only the services its team owns; service grants are removed. Migration from grants to ownership: each service goes to the team with the lowest id among the teams granted to it on SQL databases, and to the team with the first name in byte order on key-value databases (ADR-119); a service with no grant stays unowned until a team registers it. Removing a team deletes its services (ADR-102, ADR-104, ADR-105, ADR-113).
+- Architecture: without a certificate and key the broker serves plain HTTP on any address, not only on loopback; the plugin registers each service on its first verify or publish and no longer refuses `http://` (ADR-100, ADR-112).
+- Quality: feature coverage 82/82, line coverage 96.4% (Rust) and 92.9% (Java).
+- Upgrade from 0.3.0: service grants become ownership on the first start (lowest team id on SQL, first team name on key-value engines); a plugin of 0.3.0 cannot write a new or an unowned service; Cassandra records move to one partition `core` on the first open (stop the older broker first); DynamoDB needs `dynamodb:ConditionCheckItem`; without a certificate the broker serves plain HTTP on any address (`docs/usage.md`, "Upgrading to 0.4.0").
+- Departures from the plan, as built (each is in the architecture documents, decision numbers in brackets):
+  - the early owner check stays in `auth` as a fast refusal, and the store checks the owner again inside each write (ADR-115);
+  - on key-value engines the owner lives only in `meta/names`; the copy in `services/<name>` and its start-up repair were not built (ADR-117);
+  - the broken-contract cursor is the run id, not (time, run id) (ADR-116);
+  - the owner migrations are `0005_owners` (PostgreSQL) and `0002_owners` (MySQL, SQLite), not `0004` (`docs/architecture-broker.md`);
+  - the team revoke command is removed; a token is revoked with `admin token revoke` (ADR-119);
+  - the Teams menu reads the list from `GET /api/v1/teams`, the History menu is kept, and the map stays at `/map` with faults marked in its side panel (`docs/architecture-ui.md`, `docs/business-ui.md`, `docs/business-map.md`);
+  - the memory engine is refused also when the token listener is not on loopback (ADR-119);
+  - a remote plain HTTP address refuses the set-up and administration routes too, through an allow-list of routes that amends the peer rule (ADR-118, ADR-101);
+  - the container uses plain HTTP only with empty TLS variables, and never generates a certificate (ADR-119);
+  - the plugin no longer refuses `http://`; `contractbroker.allowInsecureHttp` is ignored (ADR-112);
+  - a crash can leave documents that no sweep removes at start-up, so the sweep is still open (ADR-099, roadmap).
+
+### Security
+- Business: calls over plain HTTP are not encrypted; the risk is accepted for 0.4.0 and listed in the roadmap (`docs/business.md`).
+- Architecture: on a plain listener, a non-loopback peer gets only team-token calls and reads; sign-in, passwords, session cookies and the web pages stay on loopback (ADR-101).
+- Architecture: team tokens travel in clear over plain HTTP when no certificate is set, and no option encrypts them; the risk is listed in the roadmap (ADR-100, `docs/architecture-security.md`).
+
+### Removed
+- Service grants: the `admin team grant` and `admin team revoke` commands, the grant routes `PUT` and `DELETE /api/v1/admin/teams/{team}/services/{service}`, and the grant table `team_services` (ADR-102).
+- The loopback-only rule for plain HTTP (ADR-060, replaced by ADR-100 and ADR-101), and the plugin's refusal of `http://`.
+
 ## 0.3.0 — 2026-12-05 19:20 +0000
 ### Added
 - Business requirements for the fourth version (REQ-062 to REQ-071, implemented): six database engines (MySQL, PostgreSQL, Cassandra, DynamoDB, Redis, SQLite) and an in-memory store, with the database created when missing (`docs/business-storage.md`); an endpoint for a service that goes down, with the affected services and their severity, and a `severity` on `@ContractProvider` (`docs/business-map.md`, `docs/business-plugin.md`); an audit history of declared outages and broken contracts (`docs/business-history.md`).

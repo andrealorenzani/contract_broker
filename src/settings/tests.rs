@@ -55,6 +55,7 @@ fn flag_wins_over_environment_over_file_over_default() {
     let file = Settings {
         database: Some(database()),
         server: ServerSettings {
+            http_listen: Some("0.0.0.0:9100".into()),
             listen: Some("127.0.0.1:9001".into()),
             body_limit: Some(100),
             pool_size: Some(3),
@@ -66,6 +67,17 @@ fn flag_wins_over_environment_over_file_over_default() {
     let effective = resolve(&context, &file).unwrap();
     assert_eq!(effective.listen.value.port(), 9001);
     assert_eq!(effective.listen.source, Source::File);
+    let http = effective.http_listen.as_ref().unwrap();
+    assert_eq!((http.value.port(), http.source), (9100, Source::File));
+    let from_env = Context {
+        env: env(&[("CONTRACTBROKER_HTTP_LISTEN", "127.0.0.1:9200")]),
+        ..Context::default()
+    };
+    let http = resolve(&from_env, &file).unwrap().http_listen.unwrap();
+    assert_eq!(
+        (http.value.port(), http.source),
+        (9200, Source::Environment)
+    );
     assert_eq!(effective.request_timeout.source, Source::Default);
     assert_eq!(effective.timeout(), Duration::from_secs(60));
     assert_eq!(effective.database.as_ref().unwrap().source, Source::File);
@@ -211,7 +223,8 @@ fn changes_are_checked_before_they_are_saved() {
     )
     .unwrap();
     for refused in [
-        r#"{"listen": "0.0.0.0:80"}"#,
+        r#"{"http_listen": "localhost:80"}"#,
+        r#"{"http_listen": "127.0.0.1:9000"}"#,
         r#"{"listen": "localhost:80"}"#,
         r#"{"pool_size": 0}"#,
         r#"{"body_limit": 0}"#,

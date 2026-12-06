@@ -2,10 +2,10 @@
 
 ## Assets
 
-- **Team write tokens**: allow writes for the services granted to one team.
+- **Team write tokens**: allow writes for the services owned by one team (0.4.0: owned by registration, no grants).
 - **Accounts and sessions** (0.1.0): password hashes, the roles, and the session cookies that act as a signed-in user.
 - **Definitions and verification results**: contracts of the organisation's services; reads are open by design (business rule), so they are confidential only through the network.
-- **Broker database**: holds the token and session hashes, the password hashes, the grants and all definitions.
+- **Broker database**: holds the token and session hashes, the password hashes, the service owners and all definitions.
 - **TLS private key** (0.1.0): the key file of the broker's certificate, on the host or in the mounted container directory; readable by the broker's user only.
 - **Launcher key** (0.2.0): the key of the launcher's local certificate in the user's configuration folder, mode `0600` (ADR-083).
 - **Settings file** (0.2.0): start-up settings and the database password, in the user's configuration folder.
@@ -15,7 +15,7 @@
 
 | Threat | Control |
 |---|---|
-| Spoofing: a stolen team token writes for the team's services | token limited to the team's grants (REQ-031); revocation at once (REQ-030); revocation checked on every request |
+| Spoofing: a stolen team token writes for the team's services | token limited to the owned services of the team (REQ-031, REQ-072); revocation at once (REQ-030); revocation checked on every request |
 | Spoofing: a forged token or session | 256-bit random values; only SHA-256 hashes stored; lookup by hash |
 | Spoofing: guessing a password | Argon2id (cost per attempt, about 50 to 100 ms per try on the reference server); at most 4 hashes at a time; no login rate limit in 0.1.0 (residual, future work) |
 | Spoofing: an account name is probed | sign-in gives the same 401 for unknown, wrong and disabled; a dummy hash equalises the time (registration still reveals a taken name, 409) |
@@ -84,9 +84,19 @@
 - Database names: one rule for every engine (letters, digits, underscore, at most 48 characters, starting with a letter), checked before any statement; quoted per dialect; values are always bound or prepared; no `KEYS` or user patterns in Redis.
 - Database connections: TLS by default for hosts that are not on loopback, certificates always verified, for every way the database is given (set-up form, settings file, flag or environment: PostgreSQL and MySQL TLS forced, `redis://` refused off loopback, DynamoDB refuses plain HTTP to a named endpoint); a plain connection to another host needs an explicit opt-out: the saved checkbox `allowUnencrypted` on the form or the file, or `--database-allow-unencrypted` / `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true` for an address (ADR-090).
 - Secrets: database passwords stay in the settings file (0600); the broker stores no cloud secret (DynamoDB uses the AWS default credential chain, ADR-092); driver error texts are cleaned before display.
-- Outage declaration: team token and grant (the same scope as the mark); the body is not used; history is append-only, with no route that changes or removes an entry.
+- Outage declaration: team token and ownership (the same scope as the mark); the body is not used; history is append-only, with no route that changes or removes an entry.
 - Memory engine: the initial administrator returns after each start; the engine is refused on any non-loopback address (ADR-091).
 - New dependency trees (`aws-sdk-dynamodb`, `scylla`, `redis`) are checked for licences at coding time; no RUSTSEC check in the suite yet (roadmap).
+
+## Additions in 0.4.0
+
+- **Tampering with ownership**: a write checks the team state, the token and the owner in its own atomic step, so a removed or reassigned team cannot write after the change (ADR-115); the check is in the store, not in the route.
+- **Elevation**: reassignment is for administrators only (REQ-082); removal for writers and administrators (REQ-036, a residual risk below).
+- **Information disclosure**: the broken-contract archive keeps the findings of a removed team's services, on purpose (ADR-116); the team's token is revoked at once.
+- **Plain connections**: remote plain connections get an allow-list of routes and no cookie (ADR-118); a team token sent over them can be read on the network (accepted, ADR-100).
+- **Container**: plain HTTP only with empty TLS variables (ADR-119); the mounted certificate is then not used.
+- **Denial of service**: a removal deletes a team's data in one step on SQL; the key-value sweep runs in batches (ADR-117).
+- **Repudiation**: removals and reassignments are not in the history; they are in the logs only (risk, see [removal](architecture-removal.md)).
 
 ## Residual risks
 
@@ -94,7 +104,7 @@
 
 - A leaked team token writes for that team until revoked (accepted, business known limitation).
 - Reads are open to anyone who reaches the broker: a network control is required.
-- Plain HTTP exists only on a loopback address without a certificate (ADR-060): credentials then cross only the local machine. A network deployment needs a certificate.
+- (0.4.0) Plain HTTP carries team tokens and reads from any address (ADR-100, ADR-101): a token sent over it can be read on the network; passwords and session cookies never cross it from a non-loopback address.
 - The launcher's certificate is self-signed: a user who accepts its warning for another program on the same loopback port trusts that program for the session (accepted; the address is printed in the console).
 - No login rate limit in 0.1.0 (see above); the certificate is renewed by a restart (ADR-061); a Safari user may be unable to sign in over `serve`'s plain loopback HTTP (ADR-062, to verify at release; the launcher is HTTPS, ADR-082).
 - Unsigned executables (ADR-084): Gatekeeper and SmartScreen may refuse or warn on the first run; no signing until the owner has a membership or certificate.

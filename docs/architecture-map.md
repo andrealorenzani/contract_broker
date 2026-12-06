@@ -22,7 +22,7 @@ Business rules: [interaction map and faulty services](business-map.md) (REQ-053 
  "notifications":[{"service":"web","level":"red","fault":"BookingEngine"}]}
 ```
 
-- The page `/map` (reader, writer or admin, as the other read pages) draws an SVG in `static/app.js`: one circle layout, services sorted by name, one node per service. Each line is two segments meeting at the middle: yellow near the caller, green near the callee. When two services call each other, the two lines are offset to the side so both show. A legend sits beside the map. Text comes with `textContent`, no server data in `innerHTML`.
+- The page `/map` (reader, writer or admin, as the other read pages) draws an SVG in `static/app.js`: one circle layout, services sorted by name, one node per service. Each line is two segments meeting at the middle: yellow near the caller, green near the callee. When two services call each other, the two lines are offset to the side so both show. A legend sits beside the map. Faults are marked in the map's side panel (0.4.0 departure, ADR-119). Text comes with `textContent`, no server data in `innerHTML`.
 - Layout is computed in the browser, not stored: positions are stable for the same service names. No physics layout (positions would move between reloads).
 
 ## Faulty services (REQ-056, REQ-057, REQ-058)

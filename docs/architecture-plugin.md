@@ -62,7 +62,7 @@ Breaking: a path, method, parameter or header used by a consumer is removed or r
 
 ## Configuration in the POM (REQ-015)
 
-Properties in the plugin `<configuration>`: broker URL, service name, environment, the five check modes, the branch, the publication switch and the external API files (`externalSwaggers`: provider name to file path, REQ-009). The team token is never in the POM: it is read from the environment variable `CONTRACTBROKER_TOKEN` by default, or from the property `contractbroker.token` (REQ-015).
+From 0.4.0 the verify and publish phases first call the registration route, so a new service is registered to the token team (ADR-112, [teams](architecture-teams.md)). Properties in the plugin `<configuration>`: broker URL, service name, environment, the five check modes, the branch, the publication switch and the external API files (`externalSwaggers`: provider name to file path, REQ-009). The team token is never in the POM: it is read from the environment variable `CONTRACTBROKER_TOKEN` by default, or from the property `contractbroker.token` (REQ-015).
 
 ## Decisions
 
@@ -70,7 +70,7 @@ Properties in the plugin `<configuration>`: broker URL, service name, environmen
 - **No class loading** of the analysed project: ASM only. Safe against static initialisers and against code execution from the analysed project.
 - **Symbolic evaluation limited to one method and three helper levels**: keeps the analysis predictable; anything beyond is reported as unresolved, not guessed (REQ-028).
 - **Java HTTP client from the JDK**: no HTTP library dependency; TLS and proxies come from the JDK; the JDK trust store decides which broker certificates are trusted, so a broker certificate from an internal authority needs that authority in the trust store (a plugin property for a CA file is future work).
-- **Refuse plain HTTP to a non-loopback broker by default** (REQ-015, kept at 0.1.0; the one exception to REQ-045, ADR-026): the token would travel without encryption. Override: `contractbroker.allowInsecureHttp=true`. The broker serves plain HTTP only on a loopback address (ADR-060), so the opt-in matters only for an intermediary the operator places in front; see [transport](architecture-transport.md).
+- **Warn about plain HTTP to a non-loopback broker** (REQ-015; 0.4.0: no refusal, ADR-112): the token travels without encryption, so the build log warns. The property `contractbroker.allowInsecureHttp` is ignored. The broker serves plain HTTP for token calls from any address (ADR-100); see [listeners](architecture-listeners.md).
 - **Path parameters compared by position** (see the breaking rules).
 - **Spring Boot version read from the resolved `spring-boot` artefact** of the project's classpath, never by loading classes; major version 3 or later passes.
 - **Maven goals bound to `package` and `test`**: the two moments of REQ-010 and REQ-018.
@@ -85,7 +85,7 @@ Properties in the plugin `<configuration>`: broker URL, service name, environmen
 - The publish goal sends the alias before the clients (`PUT .../alias`, `null` when the class has no annotation). The verify goal is unchanged: the broker resolves a provider given by name or by alias.
 - Detail and the broker rules: [aliases and map](architecture-map.md).
 
-## Severity (0.3.0, planned; REQ-068)
+## Severity (0.3.0; REQ-068)
 
 - `@ContractProvider` takes `severity` (`WARNING`, `HIGH` default, `CRITICAL`) in `contract-annotations`; the enum `Severity` is in the same jar, with no dependency.
 - `contract-analysis` gives each call the severity of its nearest `@ContractProvider` (the nearest-wins rule of REQ-014); no annotation gives `HIGH`.

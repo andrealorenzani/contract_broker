@@ -9,14 +9,15 @@ use std::{collections::HashMap, time::Duration};
 use aws_sdk_dynamodb::{
     Client, Config,
     error::{ProvideErrorMetadata, SdkError},
+    operation::transact_write_items::TransactWriteItemsError,
     primitives::Blob,
     types::{
-        AttributeDefinition, AttributeValue, BillingMode, KeySchemaElement, KeyType,
-        ScalarAttributeType, TableStatus,
+        AttributeDefinition, AttributeValue, BillingMode, ConditionCheck, Delete, KeySchemaElement,
+        KeyType, Put, ScalarAttributeType, TableStatus, TransactWriteItem,
     },
 };
 
-use super::{Item, KvBackend};
+use super::{Action, Item, KvBackend, Op};
 use crate::store::{Result, StoreError};
 
 /// Records in a DynamoDB table.
@@ -34,7 +35,7 @@ where
     let text = match error.code() {
         Some("AccessDeniedException") => {
             "the AWS account has no permission: it needs dynamodb:DescribeTable, CreateTable, \
-             GetItem, PutItem, DeleteItem and Query"
+             GetItem, PutItem, DeleteItem, ConditionCheckItem and Query"
                 .to_owned()
         }
         Some(code) => format!("DynamoDB: {code}"),
@@ -69,7 +70,91 @@ fn record(
     ])
 }
 
+fn built(error: aws_sdk_dynamodb::error::BuildError) -> StoreError {
+    StoreError::Backend(format!("DynamoDB: {error}"))
+}
+
+/// The condition of a version: expression, names and values.
+fn at_version(
+    version: u64,
+) -> (
+    &'static str,
+    HashMap<String, String>,
+    HashMap<String, AttributeValue>,
+) {
+    (
+        "#n = :n",
+        HashMap::from([("#n".to_owned(), "n".to_owned())]),
+        HashMap::from([(":n".to_owned(), AttributeValue::N(version.to_string()))]),
+    )
+}
+
 impl DynamoBackend {
+    fn step(&self, op: Op) -> Result<TransactWriteItem> {
+        let key = HashMap::from([
+            ("c".to_owned(), text(&op.collection)),
+            ("k".to_owned(), text(&op.key)),
+        ]);
+        let put = |value, version| {
+            Put::builder().table_name(&self.table).set_item(Some(record(
+                &op.collection,
+                &op.key,
+                value,
+                version,
+            )))
+        };
+        let delete = || {
+            Delete::builder()
+                .table_name(&self.table)
+                .set_key(Some(key.clone()))
+        };
+        let step = TransactWriteItem::builder();
+        Ok(match op.action {
+            Action::Check(at) => {
+                let (condition, names, values) = at_version(at);
+                let check = ConditionCheck::builder()
+                    .table_name(&self.table)
+                    .set_key(Some(key.clone()))
+                    .condition_expression(condition)
+                    .set_expression_attribute_names(Some(names))
+                    .set_expression_attribute_values(Some(values));
+                step.condition_check(check.build().map_err(built)?)
+            }
+            Action::Create(value) => step.put(
+                put(value, 1)
+                    .condition_expression("attribute_not_exists(#c)")
+                    .expression_attribute_names("#c", "c")
+                    .build()
+                    .map_err(built)?,
+            ),
+            Action::Replace(at, value) => {
+                let (condition, names, values) = at_version(at);
+                step.put(
+                    put(value, at + 1)
+                        .condition_expression(condition)
+                        .set_expression_attribute_names(Some(names))
+                        .set_expression_attribute_values(Some(values))
+                        .build()
+                        .map_err(built)?,
+                )
+            }
+            Action::Put(value) => step.put(put(value, 1).build().map_err(built)?),
+            Action::Delete => step.delete(delete().build().map_err(built)?),
+            Action::DeleteAt(at) => {
+                let (condition, names, values) = at_version(at);
+                step.delete(
+                    delete()
+                        .condition_expression(condition)
+                        .set_expression_attribute_names(Some(names))
+                        .set_expression_attribute_values(Some(values))
+                        .build()
+                        .map_err(built)?,
+                )
+            }
+        }
+        .build())
+    }
+
     /// The client configuration of the AWS default chain for a region and, for DynamoDB Local,
     /// an endpoint.
     pub async fn default_config(region: &str, endpoint: Option<&str>) -> Config {
@@ -106,9 +191,6 @@ impl DynamoBackend {
     }
 
     async fn ensure_table(&self) -> Result<()> {
-        let invalid = |error: aws_sdk_dynamodb::error::BuildError| {
-            StoreError::Backend(format!("DynamoDB: {error}"))
-        };
         if self.status().await?.is_none() {
             let attribute = |name: &str| {
                 AttributeDefinition::builder()
@@ -126,10 +208,10 @@ impl DynamoBackend {
                 .client
                 .create_table()
                 .table_name(&self.table)
-                .attribute_definitions(attribute("c").map_err(invalid)?)
-                .attribute_definitions(attribute("k").map_err(invalid)?)
-                .key_schema(key("c", KeyType::Hash).map_err(invalid)?)
-                .key_schema(key("k", KeyType::Range).map_err(invalid)?)
+                .attribute_definitions(attribute("c").map_err(built)?)
+                .attribute_definitions(attribute("k").map_err(built)?)
+                .key_schema(key("c", KeyType::Hash).map_err(built)?)
+                .key_schema(key("k", KeyType::Range).map_err(built)?)
                 .billing_mode(BillingMode::PayPerRequest)
                 .send()
                 .await;
@@ -190,7 +272,14 @@ impl KvBackend for DynamoBackend {
             .await;
         match done {
             Ok(_) => Ok(true),
-            Err(error) if error.code() == Some("ConditionalCheckFailedException") => Ok(false),
+            Err(error)
+                if matches!(
+                    error.code(),
+                    Some("ConditionalCheckFailedException" | "TransactionConflictException")
+                ) =>
+            {
+                Ok(false)
+            }
             Err(error) => Err(failure(&error)),
         }
     }
@@ -214,7 +303,14 @@ impl KvBackend for DynamoBackend {
             .await;
         match done {
             Ok(_) => Ok(true),
-            Err(error) if error.code() == Some("ConditionalCheckFailedException") => Ok(false),
+            Err(error)
+                if matches!(
+                    error.code(),
+                    Some("ConditionalCheckFailedException" | "TransactionConflictException")
+                ) =>
+            {
+                Ok(false)
+            }
             Err(error) => Err(failure(&error)),
         }
     }
@@ -253,5 +349,38 @@ impl KvBackend for DynamoBackend {
             }
         }
         Ok(found)
+    }
+
+    async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
+        let steps = ops
+            .into_iter()
+            .map(|op| self.step(op))
+            .collect::<Result<Vec<_>>>()?;
+        let done = self
+            .client
+            .transact_write_items()
+            .set_transact_items(Some(steps))
+            .send()
+            .await;
+        let Err(error) = done else { return Ok(true) };
+        // Cancelled by a condition or by another transaction: the caller reads again. Any
+        // other reason (throttling, size) is an error.
+        let retry = match error.as_service_error() {
+            Some(TransactWriteItemsError::TransactionCanceledException(cancelled)) => {
+                cancelled.cancellation_reasons().iter().all(|reason| {
+                    matches!(
+                        reason.code(),
+                        None | Some("None" | "ConditionalCheckFailed" | "TransactionConflict")
+                    )
+                })
+            }
+            Some(TransactWriteItemsError::TransactionInProgressException(_)) => true,
+            _ => false,
+        };
+        if retry {
+            Ok(false)
+        } else {
+            Err(failure(&error))
+        }
     }
 }

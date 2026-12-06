@@ -4,6 +4,7 @@
 package name.andrealorenzani.contractbroker.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import name.andrealorenzani.contractbroker.core.Json;
 import name.andrealorenzani.contractbroker.core.check.VerificationRun;
 import name.andrealorenzani.contractbroker.core.model.ClientDefinition;
@@ -60,6 +61,19 @@ public final class BrokerClient implements AutoCloseable {
         "PUT",
         versionPath(definition.service(), definition.version()) + "/clients",
         definition);
+  }
+
+  /**
+   * Registers the service to the team of the token, creating it when the broker does not know it.
+   * A null alias leaves the alias as it is.
+   */
+  public void register(String service, String alias)
+      throws BrokerException, UnreachableBrokerException {
+    ObjectNode body = Json.mapper().createObjectNode();
+    if (alias != null) {
+      body.put("alias", alias);
+    }
+    write("PUT", "/services/" + segment(service) + "/registration", body);
   }
 
   /** Sets the alias of the service; null removes it. */

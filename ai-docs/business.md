@@ -10,18 +10,20 @@
 - docs/business.md § Scope of 0.1.0 — L48-55 (8 lines)
 - docs/business.md § Scope of 0.2.0 — L56-64 (9 lines)
 - docs/business.md § Scope of 0.3.0 — L65-71 (7 lines)
-- docs/business.md § Out of scope (0.3.0) — L72-78 (7 lines)
-- docs/business.md § Key decisions — L79-93 (15 lines)
-- docs/business.md § Out of scope (0.0.1) — L94-101 (8 lines)
-- docs/business.md § Out of scope (0.2.0) — L102-109 (8 lines)
-- docs/business.md § Known limitations (expected) — L110-118 (9 lines)
-- docs/business.md § Quality requirements — L119-121 (3 lines)
+- docs/business.md § Scope of 0.4.0 — L72-78 (7 lines)
+- docs/business.md § Out of scope (0.4.0) — L79-83 (5 lines)
+- docs/business.md § Out of scope (0.3.0) — L84-90 (7 lines)
+- docs/business.md § Key decisions — L91-105 (15 lines)
+- docs/business.md § Out of scope (0.0.1) — L106-113 (8 lines)
+- docs/business.md § Out of scope (0.2.0) — L114-121 (8 lines)
+- docs/business.md § Known limitations (expected) — L122-132 (11 lines)
+- docs/business.md § Quality requirements — L133-135 (3 lines)
 - docs/business-broker.md § Business: broker — L1-4 (4 lines)
-- docs/business-broker.md § What it keeps — L5-12 (8 lines)
-- docs/business-broker.md § Who uses it — L13-18 (6 lines)
-- docs/business-broker.md § Requirements — L19-37 (19 lines)
-- docs/business-broker.md § Security — L38-45 (8 lines)
-- docs/business-broker.md § Known limitations (expected) — L46-52 (7 lines)
+- docs/business-broker.md § What it keeps — L5-13 (9 lines)
+- docs/business-broker.md § Who uses it — L14-19 (6 lines)
+- docs/business-broker.md § Requirements — L20-41 (22 lines)
+- docs/business-broker.md § Security — L42-50 (9 lines)
+- docs/business-broker.md § Known limitations (expected) — L51-61 (11 lines)
 - docs/business-plugin.md § Business: Maven plugin — L1-4 (4 lines)
 - docs/business-plugin.md § Scope of analysis — L5-9 (5 lines)
 - docs/business-plugin.md § Requirements — L10-22 (13 lines)
@@ -37,27 +39,30 @@
 - docs/business-access.md § Decisions — L23-29 (7 lines)
 - docs/business-access.md § Known limitations (expected) — L30-36 (7 lines)
 - docs/business-ui.md § Business: configuration page — L1-4 (4 lines)
-- docs/business-ui.md § What it configures — L5-14 (10 lines)
-- docs/business-ui.md § Requirements — L15-19 (5 lines)
-- docs/business-ui.md § Decisions — L20-25 (6 lines)
-- docs/business-ui.md § Out of scope for 0.1.0 — L26-30 (5 lines)
-- docs/business-ui.md § Known limitations (expected) — L31-33 (3 lines)
+- docs/business-ui.md § What it configures — L5-15 (11 lines)
+- docs/business-ui.md § Menu and layout (0.4.0) — L16-20 (5 lines)
+- docs/business-ui.md § Requirements — L21-28 (8 lines)
+- docs/business-ui.md § Decisions — L29-34 (6 lines)
+- docs/business-ui.md § Out of scope for 0.1.0 — L35-39 (5 lines)
+- docs/business-ui.md § Known limitations (expected) — L40-43 (4 lines)
 - docs/business-start.md § Business: start and administration — L1-4 (4 lines)
 - docs/business-start.md § Requirements — L5-14 (10 lines)
-- docs/business-start.md § Decisions — L15-23 (9 lines)
+- docs/business-start.md § Decisions — L15-24 (10 lines)
 - docs/business-start.md § Known limitations — L25-30 (6 lines)
 - docs/business-map.md § Business: interaction map and faulty services — L1-4 (4 lines)
 - docs/business-map.md § Service aliases — L5-11 (7 lines)
 - docs/business-map.md § Interaction map — L12-15 (4 lines)
 - docs/business-map.md § Faulty services — L16-22 (7 lines)
 - docs/business-map.md § Outages and severity (0.3.0) — L23-28 (6 lines)
-- docs/business-map.md § Decisions — L29-37 (9 lines)
-- docs/business-map.md § Known limitations — L38-42 (5 lines)
+- docs/business-map.md § Map layout and filters (0.4.0) — L29-33 (5 lines)
+- docs/business-map.md § API page (0.4.0) — L34-38 (5 lines)
+- docs/business-map.md § Decisions — L39-48 (10 lines)
+- docs/business-map.md § Known limitations — L49-54 (6 lines)
 - docs/business-distribution.md § Business: example and Maven Central — L1-4 (4 lines)
-- docs/business-distribution.md § Example — L5-8 (4 lines)
-- docs/business-distribution.md § Maven Central — L9-12 (4 lines)
-- docs/business-distribution.md § Decisions — L13-18 (6 lines)
-- docs/business-distribution.md § Known limitations — L19-22 (4 lines)
+- docs/business-distribution.md § Example — L5-9 (5 lines)
+- docs/business-distribution.md § Maven Central — L10-13 (4 lines)
+- docs/business-distribution.md § Decisions — L14-19 (6 lines)
+- docs/business-distribution.md § Known limitations — L20-23 (4 lines)
 - docs/business-storage.md § Business: database engines (0.3.0) — L1-4 (4 lines)
 - docs/business-storage.md § Requirements — L5-11 (7 lines)
 - docs/business-storage.md § Decisions — L12-20 (9 lines)
@@ -67,100 +72,102 @@
 - docs/business-history.md § Decisions — L10-14 (5 lines)
 - docs/business-history.md § Known limitations — L15-17 (3 lines)
 
+Index refreshed at REFINE 4 (computed with grep -n '^#' and line counts; doc-index.sh could not be run in this agent).
+
 ## Requirement map
 
-- REQ-001..006, REQ-008..009, REQ-031 broker, 0.0.1 (implemented). File: docs/business-broker.md. REQ-005 rewritten at 0.3.0: database chosen by the operator (REQ-062); PostgreSQL only in 0.0.1 to 0.2.0.
-- REQ-007, REQ-030 broker, rewritten at 0.1.0 (implemented). File: docs/business-broker.md.
+- REQ-001..006, REQ-008..009, REQ-031 broker, 0.0.1. REQ-031 rewritten at 0.4.0 (implemented). File: docs/business-broker.md.
+- REQ-007, REQ-030 broker, rewritten at 0.1.0. REQ-030 rewritten at 0.4.0 (implemented, no grants).
 - REQ-010..014, REQ-016..017, REQ-032 plugin, 0.0.1 (implemented). File: docs/business-plugin.md.
-- REQ-015 plugin configuration, 0.0.1 implemented; restated at 0.1.0 with the opt-in (implemented). File: docs/business-plugin.md.
+- REQ-015 plugin configuration (implemented 0.4.0: no refusal of plain HTTP, warning only). File: docs/business-plugin.md.
 - REQ-018..028 verification, 0.0.1 (implemented). File: docs/business-verification.md.
 - REQ-029 Java quality gates, 0.0.1 (implemented). File: docs/business.md.
-- REQ-033..038 accounts and roles (implemented 0.1.0). File: docs/business-access.md.
-- REQ-039..040 configuration page (implemented 0.1.0). File: docs/business-ui.md. REQ-039 read-only start-up part superseded by REQ-051 (implemented 0.2.0).
-- REQ-041..042 container image and its publication (implemented 0.1.0). File: docs/business-broker.md. REQ-042 push proven only at the first v* tag.
-- REQ-043..045 HTTPS, no credential in clear (implemented 0.1.0). File: docs/business-broker.md.
-- REQ-046..052 start and administration, 0.2.0 (implemented 0.2.0). File: docs/business-start.md. REQ-046 double click, 047 database set-up (rewritten 0.3.0: engine first, REQ-062), 048 database shown (signed-in users see details; anonymous visitors see only connected yes/no), 049 no-database mode (still valid: REQ-064 relies on it), 050 command-line parity, 051 every setting in the interface (supersedes REQ-039 read-only part), 052 local settings file.
-- REQ-053..059 aliases, interaction map, faulty services, API, MCP, 0.2.0 (implemented 0.2.0). File: docs/business-map.md. REQ-053 alias annotation, 054 provider accepts alias, 055 map, 056 faulty marking, 057 notifications, 058 REST API, 059 MCP.
-- REQ-060..061 Maven Central at release, example folder, 0.2.0 (implemented 0.2.0; REQ-060 never run, proven at the first v* tag; REQ-061 README link pending the Documenter). File: docs/business-distribution.md.
-- REQ-062..064 database engines, in-memory store, database created when missing (implemented 0.3.0). File: docs/business-storage.md. REQ-062 extends REQ-005; DynamoDB credentials per architecture answer; REQ-064 memory refused off loopback (architecture answer).
-- REQ-065..067 outage endpoint, severity rule (caller side only), `@ContractProvider` severity (implemented 0.3.0). File: docs/business-map.md.
-- REQ-068 plugin publishes the call severity (implemented 0.3.0). File: docs/business-plugin.md.
-- REQ-069..070 audit history of outages and broken contracts (implemented 0.3.0). File: docs/business-history.md.
-- REQ-071 TLS for a remote database address, opt-out by flag, variable or set-up option (implemented 0.3.0; added during the development as a user request, not in the PLAN). File: docs/business-storage.md. Needs a Rust test annotated `// covers: REQ-071` (see Status).
-- Next free ID: REQ-072.
+- REQ-033..035, REQ-037..038 accounts and roles (implemented 0.1.0). REQ-036 rewritten at 0.4.0 and again at REFINE 4 (implemented: writer removes a team, admin assigns services). File: docs/business-access.md.
+- REQ-039 configuration page, rewritten at 0.4.0 (implemented). REQ-040 unchanged (implemented). File: docs/business-ui.md.
+- REQ-041 container image (implemented 0.4.0). REQ-042 unchanged (implemented). File: docs/business-broker.md.
+- REQ-043..045 HTTPS and credentials (implemented 0.4.0). REQ-044 also: set-up and administration routes refused on remote plain HTTP (REFINE 4 wording). File: docs/business-broker.md.
+- REQ-046..049, REQ-052 start and administration (implemented 0.2.0). REQ-050 and REQ-051 rewritten at 0.4.0 (implemented). File: docs/business-start.md.
+- REQ-053..059 aliases, interaction map, faulty services, API, MCP (implemented 0.2.0). REQ-056 wording at REFINE 4: fault set in the map side panel. File: docs/business-map.md.
+- REQ-060..061 Maven Central, example (implemented 0.2.0). REQ-080 (implemented 0.4.0, example POMs run checks). File: docs/business-distribution.md.
+- REQ-062..064 database engines (implemented 0.3.0). File: docs/business-storage.md.
+- REQ-065..067 outage endpoint, severity (implemented 0.3.0). File: docs/business-map.md.
+- REQ-068 plugin publishes severity (implemented 0.3.0). File: docs/business-plugin.md.
+- REQ-069..070 audit history (implemented 0.3.0). File: docs/business-history.md.
+- REQ-071 TLS for remote database (implemented 0.3.0). File: docs/business-storage.md.
+- 0.4.0 (all implemented): REQ-072 registration by token (broker); REQ-073 Teams menu (ui); REQ-074 map wrapped per team, REQ-075 map filters, REQ-076 API page, REQ-077 API filters from map (map); REQ-078 Configuration menu sections, REQ-079 account page (ui).
+- REFINE 4 (0.4.0, implemented): REQ-081 removing a team removes its services (broker); REQ-082 administrator assigns a service to another team (broker).
+- Next free ID: REQ-083.
 
-## Decisions (0.3.0)
+## Decisions (0.4.0, PLAN, REFINE, REFINE 2, REFINE 3, REFINE 4)
 
-- User request for 0.3.0 taken as one version (all three items). Batches suggested at release (done in roadmap_tasks at release).
-- "sqllight" read as SQLite; "no db (memory db)" read as an in-memory store (MINOR). "Database" for Cassandra = keyspace, DynamoDB = table set, Redis = key namespace, SQL engines = database or schema (MINOR, REQ-063). Creation needs rights on the account; without them the connection is refused and the broker stays in the no-database state (MINOR, REQ-063).
-- Switching engine or database does not move data (MINOR, out of scope).
-- REQ-005 (PostgreSQL only) rewritten to the new storage rule at STATUS. REQ-049 is NOT superseded: REQ-064 keeps its refusal when nothing is chosen. REQ-047 rewritten to "engine first" (MINOR, consistent with REQ-062).
-- Outage endpoint is REST only; MCP not extended in 0.3.0 (MINOR, assumption). It marks the service faulty with a team token covering it (MINOR, REQ-058 rule). Answer is the JSON the user gave (MINOR).
-- Affected components = direct neighbours on the map in both directions (MINOR, consistent with REQ-057). `affectedFunctionality.type`: consumer when the affected service calls the down service, producer when the down service calls it (MINOR).
-- Q1 answered by the user ("callers only"): severity read on the caller side only. Callee always WARNING. Rewrites REQ-066, REQ-067. Component both ways: once, higher severity (MINOR).
-- Q2 answered by the user ("extra choice"): memory is one more start-up choice (REQ-064, REQ-062); with nothing chosen the REQ-049 refusal stays. Label "memory (no database server)" (MINOR).
-- Architecture answers: (a) DynamoDB uses only the AWS default credential chain; no cloud secret stored; set-up asks region and optional endpoint URL (REQ-062). (b) Memory store refused on any non-loopback listener (REQ-064).
-- Client definitions published before 0.3.0 count as HIGH (MINOR, REQ-068).
-- History: declarations and fault set/clear (REQ-069) and failed verification runs (REQ-070); no deletion, no time limit (MINOR).
-- REQ-071 (user request during the development, after STATUS list): remote database address (flag or variable) must use TLS unless explicitly opted out. Code has the opt-out on the command line, as variable and on the set-up screen (src/config.rs, src/admin.rs, src/store/provision.rs); the human doc names all three (MINOR: the set-up option is read from code, not from the user).
-
-## Status
-
-- 0.0.1: all requirements implemented (REQ-001 to REQ-032).
-- 0.1.0: REQ-007, REQ-030, REQ-033 to REQ-045, REQ-015 implemented.
-- 0.2.0: REQ-046 to REQ-061 implemented. REQ-060 pipeline never run (proven at first v* tag). REQ-061 README link pending the Documenter.
-- 0.3.0: PLAN, REFINE (x2) and STATUS done. REQ-062 to REQ-070 implemented (STATUS). REQ-071 implemented during the development (user request); the Principal Engineer must add a test `// covers: REQ-071`, otherwise feature coverage fails: then the line goes back to (planned) and the report says so.
-- Index refreshed by hand at STATUS (no shell); the command should run scripts/doc-index.sh to confirm.
+- User text taken as one version 0.4.0 (PLAN by the user's request; STATUS done: REQ-015, 030, 031, 036, 039, 041, 043 to 045, 050, 051, 072 to 082 implemented).
+- Token = team identity and the only security for publishing (user). Services are registered by the team token on verify or publish (REQ-072); grants are removed (REQ-030, REQ-031).
+- Q1 closed (user): only writes need a token; reads (REST, MCP, map reads) stay open, also over plain HTTP from other machines. Web page and sign-in stay HTTPS or loopback (REQ-045).
+- Write tokens accepted over plain HTTP from any address (user, "both http and https"). Accepted risk, in known limitations.
+- Q-A1 closed (user): a token writes only the services its team owns; an unknown service is registered only by the registration call (REQ-031, REQ-072).
+- Q-A2 closed (user): without a certificate the broker listens in plain HTTP on every configured address; loopback gets the web page, sign-in, token calls and reads; other machines get only token calls and reads (REQ-044).
+- Q2 closed (user): Running settings = body limit, pool size, request timeout (REQ-078).
+- Unknown service (REFINE 3, user correction): registered only by the registration call (`PUT .../registration`, REQ-072) made first in verify and publish; any other write to an unknown service is refused as not found (REQ-031).
+- A service name or alias held by another team is refused (REQ-072).
+- REFINE 4 (user, 0.4.0): removing a team removes its services; a later verify or publish with another team's token registers them anew (REQ-081). An administrator can assign a service to another team (REQ-082). These supersede the earlier defaults "team removal refused while it owns services" and "no moving of services / no deletion" (out of scope 0.4.0 rewritten).
+- REFINE 4 (user): the outage (REQ-069) and broken-contract (REQ-070) histories are kept when a team is removed or a service reassigned: state as assumption (docs/business-history.md).
+- MINOR (REFINE 4, default): a writer or an administrator removes a team (as creating one, REQ-030); only an administrator reassigns (user).
+- MINOR (REFINE 4, default): the removed team's name is not reused; its services' aliases are free again; the removed team's write token is revoked at once; reassignment is not written to the histories.
+- MINOR (REFINE 4): REQ-050 applies: team removal and reassignment also have command-line commands (in REQ-081, REQ-082).
+- Accepted departures (user, REFINE 4), recorded in human docs: History menu kept (business-ui); marking a fault is done in a map side panel (REQ-056 wording, business-map); the map stays at `/map` (business-map); remote plain HTTP also refuses the set-up and administration routes (REQ-044, business-broker Security).
+- Memory store (REQ-064): refused when any listen address is non-loopback (MINOR, kept).
+- Plugin: no refusal of plain HTTP, a warning instead; `contractbroker.allowInsecureHttp` ignored (REQ-015) (MINOR).
+- Migration (MINOR, to confirm in code): services already in the broker keep their team = the first team granted; if several, the earliest keeps it.
+- Teams menu: dropdown lists team names, click opens the team's page (REQ-073). Map: one group per team; status filters OR, team and name filters AND (MINOR, REQ-074, REQ-075).
+- API page: latest version per service by default; all filters AND; visible to reader and above (MINOR, REQ-076, REQ-077).
+- Configuration menu: five sections, shown per role; running, database and start-up settings admin-only (MINOR, REQ-078, REQ-036).
+- Account menu on the right: account page (REQ-079). Example POMs no longer skip by default (REQ-080) (MINOR).
+- Remote start without certificate is allowed; the interface is then loopback only (MINOR).
 
 ## Open questions
 
-- none.
+- none. Resolved at STATUS 0.4.0: all 0.4.0 lines in the human docs are (implemented); no (planned) line remains.
+
+## Status
+
+- 0.0.1 to 0.3.0: as before (REQ-001 to REQ-071 implemented, except the rewritten lines listed above).
+- 0.4.0: PLAN, REFINE 1 to 4 done. STATUS done (version 0.4.0, PE list): implemented REQ-015, 030, 031, 036, 039, 041, 043, 044, 045, 050, 051, 072 to 082. Not built: none.
 
 ## Risks
 
-- Six engines plus outage endpoint, severity, two histories in one version: large version; each engine needs its own test setup in CI (residual).
-- Severity semantics: the caller-side rule reverses the earlier direction rule; a wrong default changes what teams see.
-- Audit history grows without limit (assumption); no retention policy.
-- Remote database without TLS possible by explicit opt-out (REQ-071); accepted by the user's design.
-- Outage declaration by a token covering the service is the only check (REQ-031 rule).
-- Earlier risks (0.2.0, 0.1.0) stay: faulty marks can stay set; database password on disk (REQ-052); Maven Central depends on owner prerequisites; initial admin public until changed; no login rate limit; untrusted accounts read the REST API (accepted).
+- Write tokens in clear over plain HTTP (accepted by the user); a leaked token writes for its team until revoked.
+- Reads open (REQ-006) also over plain HTTP from other machines (user decision Q1): plain HTTP reads are not encrypted.
+- Removing a team deletes its services and their definitions and deployments (user decision); they return only when re-registered by the team that takes them over.
+- Migration of grants to team ownership (MINOR) can move a service away from a team that expects to write it.
+- Plain HTTP token calls and reads and the interface on one machine need two listeners (Architect's risk).
+- Earlier risks (0.3.0, 0.2.0, 0.1.0) stay: six engines, audit history unbounded, faulty marks stay set, database password on disk (REQ-052), Maven Central depends on owner prerequisites, initial admin public until changed, no login rate limit.
 
-## Rejected ideas (0.3.0)
+## Rejected ideas (0.4.0)
 
-- Transitive impact chains (only direct neighbours, as REQ-057). Automatic outage detection (the broker never detects). Moving data between engines (out of scope). Outage endpoint in MCP (not requested; postponed).
+- Keeping service grants next to team registration (the user asked to drop the grant step).
+- Refusing plain HTTP in the plugin (contradicts the user's "both http and https").
+- Requiring a token for reads (user answer Q1).
+- Refusing team removal while it owns services (superseded by REFINE 4).
+- Keeping orphaned services after their team is removed (superseded by REFINE 4).
 
 ## Future work (for the roadmap)
 
-- Outage endpoint in MCP; transitive impact chains; moving data between engines; history retention and deletion policy; engine-specific durability notes; a TLS rule for database values kept in the settings file (to confirm in code).
+- Deleting one service on its own (out of scope 0.4.0; services leave only with their team).
+- Moving a service by its own team (out of scope; only an administrator reassigns).
+- Encryption of token calls and reads for plain HTTP addresses (retained from the accepted risk).
+- Map folding and larger-team layout (not requested; only if the map gets crowded).
 
-## Earlier decisions (0.2.0, kept)
+## Earlier decisions (0.3.0, kept)
 
-- Double-click interface is the broker's own web page opened in the browser (Q1 answered: browser); no native window.
-- No database is a state: the broker stays up, warns, refuses API and MCP calls (REQ-049).
-- Settings editable in the interface, saved to a local settings file; database settings take effect at once after the connection test; other start-up settings at the next start (REQ-051, REQ-052).
-- Environment variables override the settings file (REQ-041).
-- Database password in the settings file, protected by file permissions only (MINOR).
-- `@ContractServiceName` on the application class; alias unique in the broker (MINOR, REQ-053). `@ContractProvider` accepts name or alias (REQ-054).
-- Map = latest published client definitions, lines caller to callee (REQ-055). Faulty is a signal only (REQ-057).
-- Red = direct callers; yellow = direct dependencies (MINOR, REQ-057). Faulty set by writer or admin on the page (REQ-040), or by API and MCP with a covering team token (REQ-056, REQ-058).
-- MCP with the same operations and token rules as the REST API (REQ-059). Public wording "assistants and tools that speak MCP".
-- Maven Central: publication only from `v*` tags, signed (REQ-060); feasible through the Sonatype Central Portal, needs owner prerequisites (assumption).
-- Example in `example/`, linked from README (REQ-061).
-- Launcher: plain executable on macOS and Windows; HTTPS on loopback with a locally generated certificate, the one exception to the no-self-signed rule (REQ-044 to REQ-046; user answers, ADR-082 to ADR-084).
+- Outage endpoint REST only (MCP not extended). Severity read on the caller side only. Affected components = direct neighbours both ways. Client definitions before 0.3.0 count HIGH. History: declarations, fault set/clear, failed verifications; no deletion, no time limit.
+- REQ-071 added during the development (user request): remote database address must use TLS unless opted out.
+- DynamoDB uses the AWS default credential chain only; memory store refused off loopback (REQ-064).
 
-## Earlier decisions (0.1.0 and 0.0.1, kept)
+## Earlier decisions (0.2.0, 0.1.0, 0.0.1, kept)
 
-- Four fixed roles (untrusted, reader, writer, admin); custom roles future work (user answer Q1).
-- Only the web page needs a sign-in; REST reads stay open (user answer Q2). Accepted risk: untrusted accounts read the REST API.
-- One write token per team (user answer Q3); shown once.
-- HTTPS when a certificate and key are given (REQ-043); plain HTTP on loopback only otherwise (REQ-044); no self-signed generation.
-- Plugin option `contractbroker.allowInsecureHttp` kept (REQ-015, REQ-045).
-- Initial administrator `admin` / `password` with forced change at first sign-in (REQ-038).
-- Temporary passwords by administrator reset only; passwords at least 12 characters (REQ-034, MINOR).
-- Registration open to anyone who reaches the broker; new account is untrusted (REQ-033).
-- Writers manage teams, tokens and grants; admin manages users and roles (REQ-036, MINOR).
-- Disable, not delete, accounts; last enabled admin cannot be demoted or disabled (REQ-035, REQ-037).
-- Container image: environment-only settings, GHCR, tags = version, `latest` for newest release (REQ-041, REQ-042).
-- Feature coverage of REQ-041/042 by Rust tests that read the Dockerfile and workflow (MINOR).
-- README: What the project is, Installation, Usage, Documentation, License; poem at the end of License (rule 5).
-- Future work kept for the roadmap: custom roles, single sign-on, e-mail confirmation, two-factor sign-in, password policy beyond length, login rate limit, login for REST reads, automatic certificate issuance, certificate reload, custom CA for the plugin, other registries and multi-architecture images, Gradle, Spring Boot 2.x, other HTTP libraries, gRPC/GraphQL, runtime verification.
+- Double-click launcher: browser UI, HTTPS on loopback with a generated certificate (REQ-046, the one exception to no self-signed).
+- No database is a state (REQ-049). Settings in the interface saved to a local file; environment variables win (REQ-041, REQ-051, REQ-052).
+- Aliases: `@ContractServiceName`, unique in the broker (REQ-053, REQ-054). Map = latest client definitions (REQ-055). Faulty is a signal only (REQ-057). MCP with the REST rules (REQ-059).
+- Maven Central only from `v*` tags, signed (REQ-060). Example in `example/` (REQ-061).
+- Four fixed roles; custom roles future work. Reads of the REST API open; only the web page needs sign-in. Registration open, new accounts untrusted. Disable not delete; last admin protected. Initial admin `admin` / `password` forced change (REQ-038). Passwords at least 12 characters (REQ-034).
+- Container image: environment-only settings, GHCR, tags = version and `latest` (REQ-041, REQ-042).

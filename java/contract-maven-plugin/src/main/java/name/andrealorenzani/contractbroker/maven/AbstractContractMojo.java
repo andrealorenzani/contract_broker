@@ -7,6 +7,7 @@ import name.andrealorenzani.contractbroker.client.BrokerAddress;
 import name.andrealorenzani.contractbroker.core.check.Check;
 import name.andrealorenzani.contractbroker.core.check.CheckMode;
 import java.io.File;
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -82,7 +83,12 @@ abstract class AbstractContractMojo extends AbstractMojo {
   @Parameter(property = "contractbroker.branch")
   String currentBranch;
 
-  /** Accepts plain HTTP to a broker on another machine, which exposes the token. */
+  /**
+   * Ignored, and kept so that earlier configurations still load: plain HTTP is always accepted.
+   *
+   * @deprecated has no effect
+   */
+  @Deprecated
   @Parameter(property = "contractbroker.allowInsecureHttp", defaultValue = "false")
   boolean allowInsecureHttp;
 
@@ -155,8 +161,15 @@ abstract class AbstractContractMojo extends AbstractMojo {
       modes.put(Check.UNRESOLVED_CALL, CheckMode.parse(unresolvedCall));
       modes.put(Check.UNDECLARED_PROVIDER, CheckMode.parse(undeclaredProvider));
       modes.put(Check.UNREACHABLE_BROKER, CheckMode.parse(unreachableBroker));
+      URI broker = BrokerAddress.parse(brokerUrl);
+      if (BrokerAddress.isPlainToAnotherMachine(broker)) {
+        getLog()
+            .warn(
+                "Plain HTTP to " + broker.getHost()
+                    + ": the team token travels without encryption. Use https where you can.");
+      }
       return new Settings(
-          BrokerAddress.parse(brokerUrl, allowInsecureHttp),
+          broker,
           serviceName,
           environment,
           modes,

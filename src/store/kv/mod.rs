@@ -4,6 +4,10 @@
 //! The key-value engines: one implementation of the store traits over the few operations of
 //! [`KvBackend`].
 //!
+//! Every write that depends on another record (the token, the owner) is one
+//! [`KvBackend::transact`]: the records it was decided on are unchanged and everything is
+//! written, or nothing is.
+//!
 //! Layout (collection / key):
 //! - `meta/teams`, `meta/accounts`, `meta/names`, `meta/run_seq`: aggregates that are changed
 //!   by one compare-and-set, so their rules (one active token per team, the last
@@ -46,7 +50,46 @@ pub struct Item {
     pub version: u64,
 }
 
-/// What an engine must offer. Every operation concerns one item.
+/// One step of a [`KvBackend::transact`]. An item appears in one step only.
+#[derive(Debug, Clone)]
+pub struct Op {
+    /// Collection of the item.
+    pub collection: String,
+    /// Key of the item.
+    pub key: String,
+    /// What must hold and what is done.
+    pub action: Action,
+}
+
+/// What a step does; a version is a condition on the whole transaction.
+#[derive(Debug, Clone)]
+pub enum Action {
+    /// The item still has this version; it is not changed.
+    Check(u64),
+    /// There is no item; it is written.
+    Create(Vec<u8>),
+    /// The item still has this version; it is replaced.
+    Replace(u64, Vec<u8>),
+    /// Writes the item whatever is there.
+    Put(Vec<u8>),
+    /// Removes the item, if there.
+    Delete,
+    /// The item still has this version; it is removed.
+    DeleteAt(u64),
+}
+
+impl Op {
+    /// A step on one item.
+    pub fn new(collection: &str, key: &str, action: Action) -> Self {
+        Self {
+            collection: collection.to_owned(),
+            key: key.to_owned(),
+            action,
+        }
+    }
+}
+
+/// What an engine must offer.
 pub trait KvBackend: Send + Sync + 'static {
     /// The item, read consistently.
     fn get(&self, collection: &str, key: &str)
@@ -83,6 +126,10 @@ pub trait KvBackend: Send + Sync + 'static {
     /// Every item of a collection.
     fn list(&self, collection: &str)
     -> impl Future<Output = Result<Vec<(String, Vec<u8>)>>> + Send;
+
+    /// Applies every step atomically, or none; false when a condition does not hold or
+    /// another transaction is in the way. At most 100 steps.
+    fn transact(&self, ops: Vec<Op>) -> impl Future<Output = Result<bool>> + Send;
 }
 
 /// The backend of one of the key-value engines.
@@ -139,6 +186,10 @@ impl KvBackend for AnyKv {
     async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
         each!(self, backend => backend.list(collection).await)
     }
+
+    async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
+        each!(self, backend => backend.transact(ops).await)
+    }
 }
 
 /// Chunks of one value.
@@ -160,6 +211,33 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     serde_json::from_slice(bytes).map_err(corrupt)
 }
 
+/// A record as it was read.
+struct Latest<T> {
+    value: T,
+    collection: &'static str,
+    key: String,
+    /// `None`: there is no record yet.
+    version: Option<u64>,
+    blob: Option<Blob>,
+}
+
+impl<T> Latest<T> {
+    /// The condition that the record is still as read. A record that does not exist cannot
+    /// be required to stay so without being written: no caller relies on one.
+    fn unchanged(&self) -> Option<Op> {
+        self.version
+            .map(|version| Op::new(self.collection, &self.key, Action::Check(version)))
+    }
+}
+
+/// The steps of one transaction with the chunks they bring and make unused.
+#[derive(Default)]
+struct Changes {
+    ops: Vec<Op>,
+    written: Vec<Blob>,
+    replaced: Vec<Blob>,
+}
+
 /// The store of a key-value engine.
 #[derive(Debug)]
 pub struct KvStore<B> {
@@ -171,7 +249,11 @@ impl<B: KvBackend> KvStore<B> {
     /// A store over a connected backend. Writes the schema marker of a new database.
     pub async fn new(backend: B, info: DatabaseInfo) -> Result<Self> {
         backend.create("meta", "schema", b"1".to_vec()).await?;
-        Ok(Self { backend, info })
+        let store = Self { backend, info };
+        store.adopt_grants().await?;
+        // Finishes what a stop in the middle of a removal left.
+        store.sweep().await?;
+        Ok(store)
     }
 
     async fn write_blob(&self, bytes: &[u8]) -> Result<Blob> {
@@ -265,14 +347,63 @@ impl<B: KvBackend> KvStore<B> {
             .unwrap_or_default())
     }
 
-    async fn find<T: DeserializeOwned>(&self, collection: &str, key: &str) -> Result<Option<T>> {
-        Ok(self.load(collection, key).await?.map(|(value, ..)| value))
-    }
-
     /// Writes a record that nobody changes concurrently.
     async fn write<T: Serialize>(&self, collection: &str, key: &str, value: &T) -> Result<()> {
         let (record, _) = self.pack(value).await?;
         self.backend.put(collection, key, record).await
+    }
+
+    /// A record to be changed in a transaction; the default one when there is none.
+    async fn latest<T: DeserializeOwned + Default>(
+        &self,
+        collection: &'static str,
+        key: &str,
+    ) -> Result<Latest<T>> {
+        let (value, version, blob) = match self.load::<T>(collection, key).await? {
+            Some((value, version, blob)) => (value, Some(version), blob),
+            None => (T::default(), None, None),
+        };
+        Ok(Latest {
+            value,
+            collection,
+            key: key.to_owned(),
+            version,
+            blob,
+        })
+    }
+
+    /// Adds to `changes` the replacement of a record, if it is still as it was read.
+    async fn replacing<T: Serialize>(
+        &self,
+        changes: &mut Changes,
+        record: &Latest<T>,
+    ) -> Result<()> {
+        let (value, new) = self.pack(&record.value).await?;
+        let action = match record.version {
+            Some(version) => Action::Replace(version, value),
+            None => Action::Create(value),
+        };
+        changes
+            .ops
+            .push(Op::new(record.collection, &record.key, action));
+        changes.written.extend(new);
+        changes.replaced.extend(record.blob.clone());
+        Ok(())
+    }
+
+    /// Applies the changes at once, and removes the chunks that are then unused.
+    async fn apply(&self, changes: Changes) -> Result<bool> {
+        // On an error the outcome may be unknown: the chunks are kept.
+        let applied = self.backend.transact(changes.ops).await?;
+        let unused = if applied {
+            changes.replaced
+        } else {
+            changes.written
+        };
+        for blob in unused {
+            self.delete_blob(&blob).await?;
+        }
+        Ok(applied)
     }
 
     /// Changes a record by compare-and-set, retrying while others change it too. `change`
@@ -296,29 +427,47 @@ impl<B: KvBackend> KvStore<B> {
             if !changed {
                 return Ok(result);
             }
-            let (record, new) = self.pack(&value).await?;
-            let written = match version {
-                Some(version) => {
-                    self.backend
-                        .replace(collection, key, version, record)
-                        .await?
-                }
-                None => self.backend.create(collection, key, record).await?,
-            };
-            let unused = if written { old } else { new };
-            if let Some(blob) = unused {
-                self.delete_blob(&blob).await?;
-            }
-            if written {
+            if self.commit(collection, key, version, old, &value).await? {
                 return Ok(result);
             }
-            // Random, so that the writers that collided do not collide again.
-            let spread = u64::from(rand::random::<u8>()) % (u64::from(attempt.min(20)) + 1);
-            tokio::time::sleep(Duration::from_millis(spread)).await;
+            self.pause(attempt).await;
         }
-        Err(StoreError::Backend(
-            "the record is changed too often: try again".into(),
-        ))
+        Err(Self::contended())
+    }
+
+    /// Writes `value` if the record still has `version` (`None`: does not exist), and removes
+    /// the chunks that are then unused.
+    async fn commit<T: Serialize>(
+        &self,
+        collection: &str,
+        key: &str,
+        version: Option<u64>,
+        old: Option<Blob>,
+        value: &T,
+    ) -> Result<bool> {
+        let (record, new) = self.pack(value).await?;
+        let written = match version {
+            Some(version) => {
+                self.backend
+                    .replace(collection, key, version, record)
+                    .await?
+            }
+            None => self.backend.create(collection, key, record).await?,
+        };
+        if let Some(unused) = if written { old } else { new } {
+            self.delete_blob(&unused).await?;
+        }
+        Ok(written)
+    }
+
+    /// Random, so that the writers that collided do not collide again.
+    async fn pause(&self, attempt: u32) {
+        let spread = u64::from(rand::random::<u8>()) % (u64::from(attempt.min(20)) + 1);
+        tokio::time::sleep(Duration::from_millis(spread)).await;
+    }
+
+    fn contended() -> StoreError {
+        StoreError::Backend("the record is changed too often: try again".into())
     }
 
     /// Every record of a collection.

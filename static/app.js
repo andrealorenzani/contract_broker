@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
-// The script of the sign-in, set-up, configuration and map pages. It only calls the broker's JSON API and puts
-// every value in the page as text.
+// The script of the sign-in, set-up, account, configuration, team, map and API pages. It only calls the
+// broker's JSON API and puts every value in the page as text.
 "use strict";
 
 const API = "/api/v1";
@@ -53,7 +53,7 @@ async function attempt(action) {
   try {
     await action();
   } catch (failure) {
-    if (failure.code === "unauthenticated" && byId("account")) {
+    if (failure.code === "unauthenticated" && !byId("sign-in") && !byId("setup")) {
       location.assign("/login");
       return;
     }
@@ -75,6 +75,19 @@ function onSubmit(form, action) {
 function element(tag, text) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function link(href, text) {
+  const node = element("a", text);
+  node.href = href;
+  return node;
+}
+
+// An option whose value may differ from its text.
+function option(value, text) {
+  const node = element("option", text);
+  node.value = value;
   return node;
 }
 
@@ -119,20 +132,13 @@ async function showTeams() {
 }
 
 function teamRow(team) {
-  if (team.removed) return row(team.name, "", "", "removed");
+  if (team.removed) return row(team.name, team.services.join(", "), "", "removed");
   const path = "/admin/teams/" + segment(team.name);
   const services = team.services.map((service) => {
-    const line = element("div", service + " ");
-    line.append(button("Remove grant", async () => {
-      await call("DELETE", path + "/services/" + segment(service));
-      await showTeams();
-    }));
+    const line = element("div");
+    line.append(link("/services/" + segment(service), service));
     return line;
   });
-  services.push(inlineForm("service name", "text", "Grant", async (service) => {
-    await call("PUT", path + "/services/" + segment(service));
-    await showTeams();
-  }));
   const token = team.token
     ? "number " + team.token.id + ", created " + team.token.created_at
     : "none";
@@ -154,10 +160,15 @@ function teamRow(team) {
       await showTeams();
     }));
   }
-  actions.push(button("Remove team", async () => {
-    if (!confirm("Remove the team " + team.name + "? Its token stops working.")) return;
+  // A removal deletes the services of the team: the name is typed again first.
+  actions.push(inlineForm("type " + team.name + " to remove", "text", "Remove team", async (typed) => {
+    if (typed !== team.name) {
+      throw new Error("To remove the team " + team.name + ", type its name exactly.");
+    }
     await call("DELETE", path);
+    byId("new-token").hidden = true;
     await showTeams();
+    say("The team " + team.name + " and its services are removed.");
   }));
   return row(team.name, services, token, actions);
 }
@@ -200,6 +211,7 @@ function userRow(user) {
 
 // The start-up values shown in the form, so that only a changed field is sent.
 let shownSettings = {};
+const SETTING_FORMS = ["running-settings", "startup-settings"];
 
 async function showSettings() {
   const { settings, editable } = await call("GET", "/admin/settings");
@@ -209,7 +221,8 @@ async function showSettings() {
   if (!editable) return;
   const sources = [];
   shownSettings = {};
-  for (const field of byId("startup-settings").querySelectorAll("input")) {
+  const fields = SETTING_FORMS.flatMap((id) => [...byId(id).querySelectorAll("input")]);
+  for (const field of fields) {
     const entry = editable[field.name];
     const fixed = entry.source === "flag" || entry.source === "environment";
     const value = entry.source === "default" || entry.value === null ? "" : String(entry.value);
@@ -232,8 +245,11 @@ async function showSettings() {
     if (shown.engine === "sqlite") target.elements.namedItem("file").defaultValue = shown.name || "";
     if (shown.engine === "dynamodb") target.elements.namedItem("region").defaultValue = shown.host || "";
     showEngine(target);
-    const fixed = database.source === "flag" || database.source === "environment";
-    for (const field of target.elements) field.disabled = fixed;
+    // Only ever disables: enabling every field would make the browser check the hidden ones
+    // and silently refuse to send the form.
+    if (database.source === "flag" || database.source === "environment") {
+      for (const field of target.elements) field.disabled = true;
+    }
   }
 }
 
@@ -281,20 +297,115 @@ function shape(name, attributes) {
   return node;
 }
 
-// Services on a circle, sorted by name, so the same services keep their places. Each line is two
-// halves: yellow near the caller, green near the service called.
+// The group of the services that no team owns. A team name has no space, so none can clash.
+const NO_TEAM = "No team";
+
+// The level shown for a service: its fault first, then its strongest notification.
+function levelOf(service, notifications) {
+  if (service.faulty) return "faulty";
+  const levels = notifications.filter((n) => n.service === service.name).map((n) => n.level);
+  if (levels.includes("red")) return "red";
+  return levels.includes("yellow") ? "yellow" : "healthy";
+}
+
+// The services that pass the filters, and the lines between two of them. A service passes the
+// status filters when any selected one applies; the team and the name narrow the result.
+function filterMap(data, filters) {
+  const services = data.services.filter((service) => {
+    const level = levelOf(service, data.notifications);
+    const impacted = data.notifications.some((n) => n.service === service.name);
+    const statuses = [
+      filters.faulty && Boolean(service.faulty),
+      filters.impacted && impacted,
+      filters.healthy && level === "healthy",
+    ];
+    const anyStatus = !(filters.faulty || filters.impacted || filters.healthy);
+    const team = !filters.team || (service.team || NO_TEAM) === filters.team;
+    const wanted = (filters.name || "").trim().toLowerCase();
+    const named = [service.name, service.alias || ""]
+      .some((name) => name.toLowerCase().includes(wanted));
+    return (anyStatus || statuses.some(Boolean)) && team && named;
+  });
+  const shown = new Set(services.map((service) => service.name));
+  const calls = data.calls.filter((line) => shown.has(line.caller) && shown.has(line.callee));
+  return { services, calls };
+}
+
+// The filters that are on, in words.
+function describeFilters(filters) {
+  const on = [];
+  const statuses = ["faulty", "impacted", "healthy"].filter((name) => filters[name]);
+  if (statuses.length) on.push("status " + statuses.join(" or "));
+  if (filters.team) on.push("team " + filters.team);
+  if ((filters.name || "").trim()) on.push("name containing \"" + filters.name.trim() + "\"");
+  return on.length ? "Filters on: " + on.join("; ") : "No filter is on.";
+}
+
+// One group per team, by name, with the services no team owns last.
+function groupByTeam(services) {
+  const groups = new Map();
+  for (const service of services) {
+    const team = service.team || NO_TEAM;
+    if (!groups.has(team)) groups.set(team, []);
+    groups.get(team).push(service);
+  }
+  return [...groups].sort(([a], [b]) =>
+    (a === NO_TEAM) - (b === NO_TEAM) || a.localeCompare(b));
+}
+
+// Places the team circles in rows and the services of each on a circle inside it. Everything is
+// sorted, so the same services keep their places.
+function layoutMap(services, rowWidth) {
+  const places = new Map();
+  const circles = [];
+  let x = 0;
+  let y = 0;
+  let rowHeight = 0;
+  let width = 0;
+  for (const [team, members] of groupByTeam(services)) {
+    const inner = members.length === 1 ? 0 : Math.max(60, members.length * 18);
+    const radius = inner + 90;
+    const cell = 2 * radius + 80;
+    if (x > 0 && x + cell > rowWidth) {
+      y += rowHeight;
+      x = 0;
+      rowHeight = 0;
+    }
+    const cx = x + cell / 2;
+    const cy = y + radius + 40;
+    circles.push({ team, cx, cy, r: radius });
+    members.forEach((service, i) => {
+      const angle = (2 * Math.PI * i) / members.length - Math.PI / 2;
+      places.set(service.name, {
+        x: cx + inner * Math.cos(angle),
+        y: cy + inner * Math.sin(angle),
+      });
+    });
+    x += cell;
+    width = Math.max(width, x);
+    rowHeight = Math.max(rowHeight, 2 * radius + 60);
+  }
+  return { places, circles, width, height: y + rowHeight };
+}
+
+// Team circles, then the lines, then the services. Each line is two halves: yellow near the
+// caller, green near the service called.
 function drawMap(data, onSelect) {
-  const count = data.services.length;
-  const radius = Math.max(160, count * 18);
-  const size = 2 * radius + 240;
-  const places = new Map(data.services.map((service, i) => {
-    const angle = (2 * Math.PI * i) / count - Math.PI / 2;
-    return [service.name, {
-      x: size / 2 + radius * Math.cos(angle),
-      y: size / 2 + radius * Math.sin(angle),
-    }];
-  }));
-  const drawing = shape("svg", { viewBox: "0 0 " + size + " " + size, width: size, height: size });
+  const { places, circles, width, height } = layoutMap(data.services, 1400);
+  const drawing = shape("svg", {
+    viewBox: "0 0 " + width + " " + height, width: "100%", role: "img",
+    "aria-label": "Services by team and their calls",
+  });
+  drawing.style.maxWidth = width + "px";
+  for (const circle of circles) {
+    const group = shape("g", { class: "group" });
+    const title = shape("text", {
+      x: circle.cx, y: circle.cy - circle.r - 8, "text-anchor": "middle",
+    });
+    title.textContent = circle.team;
+    group.append(shape("circle", { cx: circle.cx, cy: circle.cy, r: circle.r }), title);
+    drawing.append(group);
+  }
   const pairs = new Set(data.calls.map((line) => line.caller + " " + line.callee));
   for (const line of data.calls) {
     const from = places.get(line.caller);
@@ -313,12 +424,8 @@ function drawMap(data, onSelect) {
   }
   for (const service of data.services) {
     const place = places.get(service.name);
-    const levels = data.notifications.filter((n) => n.service === service.name).map((n) => n.level);
-    let level = "";
-    if (service.faulty) level = "faulty";
-    else if (levels.includes("red")) level = "red";
-    else if (levels.includes("yellow")) level = "yellow";
-    const group = shape("g", { class: "node " + level, tabindex: "0", role: "button" });
+    const level = levelOf(service, data.notifications);
+    const group = shape("g", { class: "node " + level, tabindex: "0", role: "link" });
     const label = shape("text", { x: place.x, y: place.y + 26, "text-anchor": "middle" });
     label.textContent = service.alias ? service.name + " (" + service.alias + ")" : service.name;
     group.append(shape("circle", { cx: place.x, cy: place.y, r: 12 }), label);
@@ -337,46 +444,144 @@ function describeNotification(notification) {
     + ", which is faulty";
 }
 
+let mapData = { services: [], calls: [], notifications: [] };
+
+function mapFilters() {
+  const fields = byId("map-filters").elements;
+  return {
+    faulty: fields.namedItem("faulty").checked,
+    impacted: fields.namedItem("impacted").checked,
+    healthy: fields.namedItem("healthy").checked,
+    team: fields.namedItem("team").value,
+    name: fields.namedItem("name").value,
+  };
+}
+
+function renderMap() {
+  const filters = mapFilters();
+  const { services, calls } = filterMap(mapData, filters);
+  byId("map-state").textContent = describeFilters(filters)
+    + " " + services.length + " of " + mapData.services.length + " services shown.";
+  const shown = { services, calls, notifications: mapData.notifications };
+  byId("map").replaceChildren(services.length
+    ? drawMap(shown, (service) => location.assign("/api?service=" + segment(service.name)))
+    : element("p", "No service to show."));
+}
+
+// Replaces the choices of a select, keeping the chosen one when it is still offered.
+function fill(select, first, values) {
+  const chosen = select.value;
+  select.replaceChildren(...first, ...values.map((value) => option(value, value)));
+  if ([...select.options].some((entry) => entry.value === chosen)) select.value = chosen;
+}
+
+function showFaultState() {
+  const name = byId("fault-service").value;
+  const service = mapData.services.find((entry) => entry.name === name);
+  const faulty = service && service.faulty;
+  byId("fault-toggle").textContent = faulty ? "Clear the fault" : "Set faulty";
+  byId("fault-state").textContent = faulty
+    ? "faulty since " + faulty.setAt + ", set by " + faulty.setBy
+    : "not marked as faulty";
+}
+
 async function showMap() {
   const account = await call("GET", "/session");
   csrfToken = account.csrf_token;
-  const marks = MANAGES_TEAMS.includes(account.role);
-  const data = await call("GET", "/map");
-  const select = (service) => {
-    const panel = byId("selected");
-    const mark = service.faulty
-      ? "faulty since " + service.faulty.setAt + ", set by " + service.faulty.setBy
-      : "not marked as faulty";
-    panel.replaceChildren(element("strong", service.name), element("p", mark));
-    if (marks) {
-      const path = "/admin/services/" + segment(service.name) + "/fault";
-      panel.append(button(service.faulty ? "Clear the fault" : "Set faulty", async () => {
-        await call(service.faulty ? "DELETE" : "PUT", path);
-        panel.replaceChildren();
-        await showMap();
-      }));
-    }
-  };
-  byId("map").replaceChildren(drawMap(data, select));
+  mapData = await call("GET", "/map");
+  const teams = groupByTeam(mapData.services).map(([team]) => team);
+  fill(byId("map-team"), [option("", "All teams")], teams);
+  fill(byId("fault-service"), [], mapData.services.map((service) => service.name));
+  byId("fault-panel").hidden = !MANAGES_TEAMS.includes(account.role) || !mapData.services.length;
+  showFaultState();
+  renderMap();
   byId("notifications").replaceChildren(
-    ...data.notifications.map((n) => element("li", describeNotification(n))));
+    ...mapData.notifications.map((n) => element("li", describeNotification(n))));
 }
 
-// Reads the account again and shows the sections of its role.
-async function reload() {
+async function toggleFault() {
+  const name = byId("fault-service").value;
+  const service = mapData.services.find((entry) => entry.name === name);
+  const path = "/admin/services/" + segment(name) + "/fault";
+  await call(service.faulty ? "DELETE" : "PUT", path);
+  await showMap();
+}
+
+// The query of the API page: the filled filters only.
+function endpointQuery(values) {
+  return new URLSearchParams(
+    Object.entries(values).filter(([, value]) => value !== "")).toString();
+}
+
+function apiFilters() {
+  return Object.fromEntries(new FormData(byId("api-filters")));
+}
+
+async function showEndpoints() {
+  const query = endpointQuery(apiFilters());
+  history.replaceState(null, "", query ? "/api?" + query : "/api");
+  // A refused filter must not leave the list of the previous one.
+  byId("api-rows").replaceChildren();
+  byId("api-state").textContent = "";
+  const { endpoints, truncated } = await call("GET", "/endpoints" + (query ? "?" + query : ""));
+  byId("api-rows").replaceChildren(...endpoints.map((entry) => row(
+    link("/services/" + segment(entry.service), entry.service),
+    entry.team ? link("/teams/" + segment(entry.team), entry.team) : "",
+    entry.version,
+    entry.method,
+    element("code", entry.path),
+    entry.summary || "",
+    link(entry.document, "OpenAPI"),
+  )));
+  const on = [...new URLSearchParams(query)].map(([name, value]) => name + " " + value);
+  byId("api-state").textContent = (on.length ? "Filters on: " + on.join("; ") + ". " : "No filter is on. ")
+    + endpoints.length + " endpoints shown"
+    + (truncated ? "; more match: narrow the filters." : ".");
+}
+
+// Fills the choices, then the filters of the address, as the link of the map gives them.
+async function showApi() {
+  const [{ services }, { teams }] = await Promise.all(
+    [call("GET", "/services"), call("GET", "/teams")]);
+  fill(byId("api-service"), [option("", "All services")], services.map((s) => s.name));
+  fill(byId("api-team"), [option("", "All teams")], teams.map((t) => t.name));
+  const fields = byId("api-filters").elements;
+  for (const [name, value] of new URLSearchParams(location.search)) {
+    const field = fields.namedItem(name);
+    if (!field) continue;
+    // A value that is no choice is kept as one, so that it still filters.
+    if (field.options && ![...field.options].some((entry) => entry.value === value)) {
+      field.append(option(value, value));
+    }
+    field.value = value;
+  }
+  await showEndpoints();
+}
+
+// The account of the account page.
+async function showAccount() {
   const account = await call("GET", "/session");
   csrfToken = account.csrf_token;
   byId("who").textContent = account.username;
   byId("role").textContent = account.role;
   byId("account").hidden = false;
   byId("must-change").hidden = !account.must_change_password;
-  const ready = !account.must_change_password;
-  byId("no-role").hidden = !(ready && account.role === "untrusted");
-  const teams = ready && MANAGES_TEAMS.includes(account.role);
-  const administrator = ready && account.role === "admin";
+  byId("no-role").hidden = account.must_change_password || account.role !== "untrusted";
+}
+
+// Reads the account again and shows the configuration sections of its role.
+async function reload() {
+  const account = await call("GET", "/session");
+  csrfToken = account.csrf_token;
+  if (account.must_change_password) {
+    location.assign("/account");
+    return;
+  }
+  const teams = MANAGES_TEAMS.includes(account.role);
+  const administrator = account.role === "admin";
   byId("teams").hidden = !teams;
-  byId("users").hidden = !administrator;
-  byId("settings").hidden = !administrator;
+  for (const id of ["users", "running", "database", "startup"]) byId(id).hidden = !administrator;
+  byId("no-section").hidden = teams || administrator;
   if (teams) await showTeams();
   if (administrator) {
     await showUsers();
@@ -387,7 +592,7 @@ async function reload() {
 if (byId("sign-in")) {
   onSubmit(byId("sign-in"), async (values) => {
     await call("POST", "/session", values);
-    location.assign("/config");
+    location.assign("/account");
   });
   onSubmit(byId("register"), async (values) => {
     await call("POST", "/accounts", values);
@@ -398,32 +603,81 @@ if (byId("sign-in")) {
 if (byId("account")) {
   onSubmit(byId("change-password"), async (values) => {
     await call("PUT", "/session/password", values);
-    await reload();
+    await showAccount();
     say("Password changed.");
-  });
-  watchEngine(byId("database-settings"));
-  onSubmit(byId("database-settings"), async (values) => {
-    await call("PUT", "/admin/settings/database", databaseFields(values));
-    say("Database saved and connected. Sign in again if it is another database.");
-  });
-  onSubmit(byId("startup-settings"), async (values) => {
-    await call("PUT", "/admin/settings", changedSettings(values));
-    await showSettings();
-    say("Saved. The new values take effect at the next start.");
-  });
-  onSubmit(byId("add-team"), async (values) => {
-    await call("POST", "/admin/teams", values);
-    await showTeams();
   });
   byId("sign-out").addEventListener("click", () => attempt(async () => {
     await call("DELETE", "/session");
     location.assign("/login");
   }));
+  attempt(showAccount);
+}
+
+if (byId("team-rows")) {
+  watchEngine(byId("database-settings"));
+  onSubmit(byId("database-settings"), async (values) => {
+    await call("PUT", "/admin/settings/database", databaseFields(values));
+    say("Database saved and connected. Sign in again if it is another database.");
+  });
+  for (const [id, path] of [
+    ["running-settings", "/admin/settings/running"],
+    ["startup-settings", "/admin/settings/startup"],
+  ]) {
+    onSubmit(byId(id), async (values) => {
+      await call("PUT", path, changedSettings(values));
+      await showSettings();
+      say("Saved. The new values take effect at the next start.");
+    });
+  }
+  onSubmit(byId("add-team"), async (values) => {
+    await call("POST", "/admin/teams", values);
+    await showTeams();
+  });
+  onSubmit(byId("add-user"), async (values) => {
+    await call("POST", "/admin/users", values);
+    await showUsers();
+    say("Account created: the password is temporary and is changed at the first sign-in.");
+  });
   attempt(reload);
 }
 
+// The assignment form of a team page, shown to administrators.
+if (byId("assign-service")) {
+  const form = byId("assign-service");
+  const team = form.dataset.team;
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const service = form.elements.namedItem("service").value;
+    attempt(async () => {
+      if (!confirm("Give " + service + " to the team " + team + "? Only this team will write it.")) return;
+      csrfToken = (await call("GET", "/session")).csrf_token;
+      await call("PUT", "/admin/services/" + segment(service) + "/team", { team });
+      location.reload();
+    });
+  });
+}
+
 if (byId("map")) {
+  byId("map-filters").addEventListener("input", renderMap);
+  byId("map-filters").addEventListener("submit", (event) => event.preventDefault());
+  byId("map-clear").addEventListener("click", () => {
+    byId("map-filters").reset();
+    renderMap();
+  });
+  byId("fault-service").addEventListener("change", showFaultState);
+  byId("fault-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(toggleFault);
+  });
   attempt(showMap);
+}
+
+if (byId("api-rows")) {
+  byId("api-filters").addEventListener("submit", (event) => {
+    event.preventDefault();
+    attempt(showEndpoints);
+  });
+  attempt(showApi);
 }
 
 if (byId("setup")) {

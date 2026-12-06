@@ -30,7 +30,7 @@ Sub-documents:
 - **Backend developers** of Spring Boot services: see contract breaks in their own build, before merging.
 - **Team leads and release managers**: see who calls whom, what runs where, and the verification history.
 - **CI pipeline operators**: configure the broker URL, their team's write token and the environment of each build.
-- **Broker administrators**: sign in to the configuration page to manage users, roles, teams, write tokens and service grants (0.1.0).
+- **Broker administrators**: sign in to the configuration page to manage users, roles, teams, write tokens and the settings (0.1.0; 0.4.0 without service grants).
 - **Registered users** (untrusted until promoted): an account that sees nothing until an administrator gives it a role (0.1.0).
 - **Owners of external APIs** (outside the organisation): their Swagger file can be attached by a team, so calls to them are checked too.
 - **Operators on a workstation or in a small team** (0.2.0): start the broker by double-click and configure it without a terminal.
@@ -49,7 +49,7 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 
 - Configuration page: every runtime setting of the broker is changed in a browser page of the broker (REQ-039, REQ-040).
 - Accounts and four roles (`untrusted`, `reader`, `writer`, `admin`); registration; the initial administrator `admin`, who must change its password at first sign-in (REQ-033 to REQ-038).
-- HTTPS served by the broker itself, and no credential sent in clear (REQ-043 to REQ-045). The REST API stays open to reads; only the web page needs a signed-in account, see [accounts and roles](business-access.md).
+- HTTPS served by the broker itself, and no credential sent in clear (REQ-043 to REQ-045). The REST API stays open to reads, also over plain HTTP from other machines; only the web page needs a signed-in account, see [accounts and roles](business-access.md).
 - Container image: a Dockerfile, published to the GitHub Container Registry at each version tag (REQ-041, REQ-042).
 - README reduced to What the project is, Installation, Usage (with a code example), Documentation and License. The rest moves to a document in `docs/`, linked from Documentation (documentation item, not a requirement).
 
@@ -69,6 +69,18 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - An endpoint for a service that goes down: it answers with the affected services, their severity and the affected endpoints; `@ContractProvider` gets a severity (REQ-065 to REQ-068).
 - An audit history of declared outages and of broken contracts (REQ-069, REQ-070).
 
+## Scope of 0.4.0
+
+- Simpler publishing: a team's token writes only its team's services, a service is registered to the team of the token only by the registration call that the plugin makes first in verify and publish; any other write to an unknown service is refused; no service grants (REQ-030, REQ-031, REQ-072). Removing a team removes its services, and an administrator can assign a service to another team (REQ-081, REQ-082).
+- Teams menu, a map wrapped per team with filters, an API page with filters, one Configuration menu with five full-width sections, and an account page (REQ-073 to REQ-079).
+- HTTPS for the interface and sign-in when a certificate is given; without one, plain HTTP on the configured addresses serves token calls and reads everywhere, and the web page and sign-in on loopback only; write tokens accepted over plain HTTP too (REQ-015, REQ-041, REQ-043 to REQ-045).
+- Example and README commands run the checks as written (REQ-080).
+
+## Out of scope (0.4.0)
+
+- Deleting one service on its own: services leave the broker only with their team (REQ-081). Moving a service by anyone but an administrator (REQ-082).
+- Encryption of token calls and reads sent over plain HTTP (the user accepted the risk).
+
 ## Out of scope (0.3.0)
 
 - Moving existing data from one database engine to another.
@@ -86,7 +98,7 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - **Counterpart versions by environment**: versions are recorded as deployed to environments (for example `test`, `prod`). The check targets the configured environment and falls back to the latest published version.
 - **Strict by default**: a broken contract, an unannotated call, an unresolved call, an undeclared provider and an unreachable broker each fail the build. Each is configurable (fail, warn, ignore).
 - **Compatibility depth**: path, method, parameters, headers, request body, and the response fields and types the client deserialises.
-- **Security**: a bearer token limited to one team's services is required for writes; REST reads are open. Tokens are created and revoked by a writer or administrator on the configuration page, one per team (from 0.1.0). From 0.1.0 the broker serves HTTPS itself and credentials are never sent in clear; plain HTTP is only for loopback without a certificate (REQ-043 to REQ-045); the Maven plugin alone may opt in to plain HTTP (REQ-015). From 0.2.0 the double-click launcher serves HTTPS on loopback with a locally generated certificate, the browser warning accepted by the operator (REQ-046): the one exception to the no-self-signed rule.
+- **Security**: a team write token is required for writes; the token identifies the team and writes only the services its team owns; an unknown service is registered to the token's team (from 0.4.0, no service grants; a removed team takes its services with it, and an administrator can reassign a service: REQ-081, REQ-082). REST reads are open, also over plain HTTP from other machines (user decision: only writes need a token). Tokens are created and revoked by a writer or administrator on the configuration page, one per team (from 0.1.0). Passwords and session cookies travel only over HTTPS or over plain HTTP on loopback (REQ-043 to REQ-045); from 0.4.0 write tokens are accepted over plain HTTP too, and the Maven plugin warns about it (REQ-015). From 0.2.0 the double-click launcher serves HTTPS on loopback with a locally generated certificate, the browser warning accepted by the operator (REQ-046): the one exception to the no-self-signed rule.
 - **Storage**: PostgreSQL in 0.0.1 to 0.2.0. From 0.3.0 the operator chooses among six engines or an in-memory store (see [database engines](business-storage.md)).
 - **Quality**: the Java side has the same gates as the Rust side.
 - **Assumption**: every analysed project is Spring Boot 3.x or later.
@@ -115,6 +127,8 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Static analysis cannot see values computed only at runtime; such calls are reported as unresolved, not silently skipped.
 - Strict defaults can block a build on an external provider until it is declared or given a Swagger file.
 - The initial administrator `admin` / `password` is public until its password is changed: whoever reaches the broker first can take it (0.1.0, accepted by the user).
+- Write tokens travel in clear when the plugin or a pipeline uses plain HTTP (0.4.0, accepted by the user). Reads over plain HTTP are open to any machine that can reach the broker that way (0.4.0, user decision).
+- Removing a team deletes its services; they return only when the team that takes them over registers them again (0.4.0, user decision, REQ-081). The outage and broken-contract histories are kept (assumption).
 
 ## Quality requirements
 

@@ -17,7 +17,7 @@ use crate::{
     api::AppState,
     session,
     store::{Broker, DatabaseStatus, DatabaseView},
-    web,
+    web::{self, Menu},
 };
 
 /// Policy of the pages with a script: only the broker's own files and API.
@@ -31,18 +31,28 @@ const STYLE: &str = include_str!("../static/style.css");
 #[template(path = "login.html")]
 struct LoginPage {
     database: DatabaseView,
+    menu: Menu,
 }
 
 #[derive(Template)]
 #[template(path = "config.html")]
 struct ConfigPage {
     database: DatabaseView,
+    menu: Menu,
+}
+
+#[derive(Template)]
+#[template(path = "account.html")]
+struct AccountPage {
+    database: DatabaseView,
+    menu: Menu,
 }
 
 #[derive(Template)]
 #[template(path = "setup.html")]
 struct SetupPage {
     database: DatabaseView,
+    menu: Menu,
     memory: bool,
 }
 
@@ -50,15 +60,25 @@ struct SetupPage {
 #[template(path = "map.html")]
 struct MapPage {
     database: DatabaseView,
+    menu: Menu,
 }
 
-/// Routes of the two pages and of the static files.
+#[derive(Template)]
+#[template(path = "api.html")]
+struct ApiPage {
+    database: DatabaseView,
+    menu: Menu,
+}
+
+/// Routes of the pages with a script and of the static files.
 pub(crate) fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
         .route("/login", get(login::<S>))
         .route("/config", get(config::<S>))
         .route("/setup", get(setup::<S>))
         .route("/map", get(map::<S>))
+        .route("/api", get(api::<S>))
+        .route("/account", get(account::<S>))
         .route(
             "/static/app.js",
             get(async || asset("text/javascript; charset=utf-8", SCRIPT)),
@@ -72,12 +92,23 @@ pub(crate) fn routes<S: Broker>() -> Router<AppState<S>> {
 async fn login<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
     scripted(&LoginPage {
         database: session::database_view(state.store.as_ref(), &headers).await,
+        menu: web::menu(state.store.as_ref(), &headers).await,
     })
 }
 
 async fn config<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
     scripted(&ConfigPage {
         database: session::database_view(state.store.as_ref(), &headers).await,
+        menu: web::menu(state.store.as_ref(), &headers).await,
+    })
+}
+
+/// The account page, for every signed-in account whatever its role; the script sends anyone
+/// else to the sign-in page.
+async fn account<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    scripted(&AccountPage {
+        database: session::database_view(state.store.as_ref(), &headers).await,
+        menu: web::menu(state.store.as_ref(), &headers).await,
     })
 }
 
@@ -87,6 +118,7 @@ async fn setup<S: Broker>(State(state): State<AppState<S>>) -> Response {
         DatabaseStatus::Connected(_) => Redirect::to("/config").into_response(),
         status => scripted(&SetupPage {
             database: DatabaseView::of(status, false),
+            menu: Menu::default(),
             memory: state
                 .control
                 .as_ref()
@@ -103,10 +135,22 @@ async fn map<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) ->
     // `refusal` let only a signed-in reader through.
     scripted(&MapPage {
         database: DatabaseView::of(state.store.database_status(), true),
+        menu: web::menu(state.store.as_ref(), &headers).await,
     })
 }
 
-fn scripted<T: Template>(template: &T) -> Response {
+/// The endpoint listing: a page for signed-in readers, filled by the script from the open API.
+async fn api<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+    if let Some(refused) = web::refusal(&state, &headers).await {
+        return web::private(refused);
+    }
+    scripted(&ApiPage {
+        database: DatabaseView::of(state.store.database_status(), true),
+        menu: web::menu(state.store.as_ref(), &headers).await,
+    })
+}
+
+pub(crate) fn scripted<T: Template>(template: &T) -> Response {
     let headers = [
         (header::CONTENT_SECURITY_POLICY, CSP),
         (header::CACHE_CONTROL, "no-store"),
@@ -145,28 +189,77 @@ mod tests {
 
     fn pages() -> Vec<String> {
         vec![
+            crate::web::TeamPage {
+                database: connected(),
+                menu: Menu::default(),
+                team: "red".into(),
+                services: Vec::new(),
+                others: Some(vec![("billing".into(), None)]),
+            }
+            .render()
+            .unwrap(),
             LoginPage {
                 database: connected(),
+                menu: Menu::default(),
             }
             .render()
             .unwrap(),
             ConfigPage {
                 database: connected(),
+                menu: Menu::default(),
+            }
+            .render()
+            .unwrap(),
+            AccountPage {
+                database: connected(),
+                menu: Menu::default(),
+            }
+            .render()
+            .unwrap(),
+            ApiPage {
+                database: connected(),
+                menu: Menu::default(),
             }
             .render()
             .unwrap(),
             SetupPage {
                 database: connected(),
+                menu: Menu::default(),
                 memory: true,
             }
             .render()
             .unwrap(),
             MapPage {
                 database: connected(),
+                menu: Menu::default(),
             }
             .render()
             .unwrap(),
         ]
+    }
+
+    // covers: REQ-051, REQ-062, REQ-077
+    #[test]
+    fn hidden_database_fields_stay_disabled_and_a_refused_filter_empties_the_list() {
+        // Enabled hidden fields are still checked by the browser, which then sends nothing.
+        assert!(!SCRIPT.contains("field.disabled = fixed;\n    for"));
+        assert!(!SCRIPT.contains("of target.elements) field.disabled = fixed"));
+        assert!(SCRIPT.contains("of target.elements) field.disabled = true"));
+        assert!(SCRIPT.contains("byId(\"api-rows\").replaceChildren();"));
+        assert!(STYLE.contains("[hidden] { display: none !important; }"));
+    }
+
+    // covers: REQ-081
+    #[test]
+    fn a_team_is_removed_only_with_its_name_typed_again() {
+        for text in [
+            "\"type \" + team.name + \" to remove\"",
+            "if (typed !== team.name)",
+            "byId(\"assign-service\")",
+        ] {
+            assert!(SCRIPT.contains(text), "{text}");
+        }
+        assert!(!SCRIPT.contains("\"Remove the team "));
     }
 
     // covers: REQ-071
@@ -174,6 +267,7 @@ mod tests {
     fn the_set_up_screen_offers_the_unencrypted_opt_out() {
         let setup = SetupPage {
             database: connected(),
+            menu: Menu::default(),
             memory: true,
         }
         .render()
@@ -233,9 +327,14 @@ mod tests {
             "\"/password\"",
             "\"/admin/teams\"",
             "\"/admin/teams/\"",
-            "\"/services/\"",
+            "\"/teams\"",
+            "\"/endpoints\"",
             "\"/token\"",
             "\"/admin/settings\"",
+            "\"/admin/settings/running\"",
+            "\"/admin/settings/startup\"",
+            "\"/admin/services/\"",
+            "\"/team\"",
         ] {
             assert!(SCRIPT.contains(route), "{route}");
         }
@@ -250,7 +349,10 @@ mod tests {
                 "{html}"
             );
         }
-        let login = |database| LoginPage { database }.render().unwrap();
+        let login = |database| {
+            let menu = Menu::default();
+            LoginPage { database, menu }.render().unwrap()
+        };
         let anonymous = login(view(false));
         assert!(anonymous.contains("Database: connected"), "{anonymous}");
         for detail in ["db.internal", "5432", "contracts", "dbuser"] {
@@ -272,6 +374,7 @@ mod tests {
     fn the_map_page_has_a_legend_and_the_script_draws_the_lines() {
         let html = MapPage {
             database: connected(),
+            menu: Menu::default(),
         }
         .render()
         .unwrap();
@@ -298,12 +401,47 @@ mod tests {
         }
     }
 
+    // covers: REQ-074, REQ-075, REQ-077
+    #[test]
+    fn the_map_groups_by_team_and_offers_its_filters() {
+        let map = MapPage {
+            database: connected(),
+            menu: Menu::default(),
+        }
+        .render()
+        .unwrap();
+        for text in [
+            "Faulty",
+            "Impacted",
+            "Healthy",
+            "name=\"faulty\"",
+            "name=\"impacted\"",
+            "name=\"healthy\"",
+            "<select name=\"team\"",
+            "name=\"name\" type=\"search\"",
+            "id=\"map-state\"",
+        ] {
+            assert!(map.contains(text), "{text}: {map}");
+        }
+        for text in [
+            "function filterMap(data, filters)",
+            "function describeFilters(filters)",
+            "function groupByTeam(services)",
+            "\"No team\"",
+            "\"/api?service=\"",
+            "Filters on: ",
+        ] {
+            assert!(SCRIPT.contains(text), "{text}");
+        }
+    }
+
     // covers: REQ-062, REQ-064
     #[test]
     fn the_set_up_offers_every_engine_and_memory_only_on_loopback() {
         let page = |memory| {
             SetupPage {
                 database: connected(),
+                menu: Menu::default(),
                 memory,
             }
             .render()

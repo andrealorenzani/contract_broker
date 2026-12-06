@@ -1,7 +1,7 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.3.0-blue)
-![coverage](https://img.shields.io/badge/coverage-96.6%25-brightgreen)
+![version](https://img.shields.io/badge/version-0.4.0-blue)
+![coverage](https://img.shields.io/badge/coverage-96.4%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
@@ -51,16 +51,16 @@ export CONTRACTBROKER_TLS_KEY=/etc/contract-broker/tls.key
 contract_broker serve
 ```
 
-Without a certificate and key the broker serves plain HTTP on `127.0.0.1:8080`, for local use only.
+Without a certificate and key the broker serves plain HTTP on the address it is given, which may be any address. Team tokens and reads then travel in clear, so use it for local trials or on a network you trust. Passwords and session cookies are accepted only from the local machine. To accept team tokens and reads from other machines over plain HTTP next to an HTTPS broker, set `CONTRACTBROKER_HTTP_LISTEN` (or `--http-listen`) to a further address.
 
 **First sign-in.** On a new database the broker creates the account `admin` with the password `password`. Sign in at `https://broker.example.com:8443/login` and change that password at once, before the broker is reachable by anyone else.
 
-**Teams and tokens.** Operators create a team, give it one write token (shown once) and the services it may write for. The configuration page at `/config` does the same:
+**Teams and tokens.** Operators create a team and issue its write token (shown once). A service belongs to one team: its first `verify` or `publish` registers it to the team of the token, and only that team can write it afterwards. Removing a team deletes its services; an administrator can move a service to another team. The configuration page at `/config` does the same:
 
 ```sh
 contract_broker admin team add payments-team
-contract_broker admin team grant payments-team billing
 contract_broker admin token issue payments-team
+contract_broker admin service assign billing payments-team
 ```
 
 The token is never written in a POM: the plugin reads it from `CONTRACTBROKER_TOKEN` or `-Dcontractbroker.token`.
@@ -78,13 +78,13 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
 <dependency>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-annotations</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 
 <plugin>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-maven-plugin</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <configuration>
     <brokerUrl>https://broker.example.com:8443</brokerUrl>
     <environment>test</environment>
@@ -92,15 +92,15 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
 </plugin>
 ```
 
-The goal `verify` checks the contracts against the broker at test time, and `publish` sends them after the build. Builds fail on broken contracts by default.
+The goal `verify` checks the contracts against the broker at test time, and `publish` sends them after the build. Builds fail on broken contracts by default. The first `verify` or `publish` of a service registers it to the team of the token.
 
-**Example.** The [`example/`](example/) folder holds two Spring Boot projects: `producer`, which offers `GET /bookings/{id}` and declares the alias `BookingEngine` with `@ContractServiceName`, and `consumer`, which calls it through a `RestTemplate` client marked with `@ContractProvider("BookingEngine")`. Their POMs publish to `http://127.0.0.1:8080`, so start the broker in plain HTTP on that address (set `CONTRACTBROKER_DATABASE_URL` and no certificate; the double-click start serves HTTPS, so it does not fit these POMs as they are). Create a team whose write token covers the services the two projects publish (see **Teams and tokens** above), and set the token in `CONTRACTBROKER_TOKEN`. Build each project with Maven: the POMs run the plugin goals `verify` and `publish` during the build. Then open the broker page: the line between the two services appears once both are published.
+**Example.** The [`example/`](example/) folder holds two Spring Boot projects: `producer`, which offers `GET /bookings/{id}` and declares the alias `BookingEngine` with `@ContractServiceName`, and `consumer`, which calls it through a `RestTemplate` client marked with `@ContractProvider("BookingEngine")`. Their POMs publish to `http://127.0.0.1:8080`, so start the broker in plain HTTP on that address (set `CONTRACTBROKER_DATABASE_URL` and no certificate; the double-click start serves HTTPS, so it does not fit these POMs as they are). Create a team and issue its write token (see **Teams and tokens** above), and set the token in `CONTRACTBROKER_TOKEN`; the first publish registers the two services to that team. Build each project with Maven: the POMs run the plugin goals `verify` and `publish` during the build. Then open the broker page: the line between the two services appears once both are published.
 
 The details of every setting, the certificates, the accounts, the container, the commands, the external providers and the rules for naming and matching calls are in the [usage details](docs/usage.md).
 
 ## Documentation
 
-- [Usage details](docs/usage.md): broker options, HTTPS and certificates, accounts, configuration page, container, commands, plugin settings, known limitations, latest changes.
+- [Usage details](docs/usage.md): broker options, HTTPS and certificates, plain HTTP, accounts, teams and ownership, configuration page, upgrading, container, commands, plugin settings, known limitations, latest changes.
 - [Example](example/README.md): the producer and consumer services and how to run them.
 - [Business](docs/business.md): purpose, users, requirements.
 - [Architecture](docs/architecture.md)

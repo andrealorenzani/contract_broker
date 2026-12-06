@@ -11,7 +11,7 @@ use super::{PgStore, finding_from_row};
 use crate::{
     map::AffectedComponent,
     model::{ServiceName, Severity},
-    store::{EventKind, FailedRun, FaultEvent, Finding, HistoryStore, Result},
+    store::{EventKind, FailedRun, FaultEvent, Finding, HistoryStore, Result, history::merge_runs},
 };
 
 impl HistoryStore for PgStore {
@@ -101,6 +101,29 @@ impl HistoryStore for PgStore {
         for run in &mut runs {
             run.findings = findings.remove(&run.id).unwrap_or_default();
         }
-        Ok(runs)
+        let archived = sqlx::query(
+            "SELECT run_id, service, version, environment, findings, created_at
+               FROM broken_archive
+              WHERE ($1::text IS NULL OR service = $1) AND ($2::bigint IS NULL OR run_id < $2)
+              ORDER BY run_id DESC LIMIT $3",
+        )
+        .bind(service.map(ServiceName::as_str))
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(FailedRun {
+                id: row.try_get("run_id")?,
+                service: row.try_get("service")?,
+                version: row.try_get("version")?,
+                environment: row.try_get("environment")?,
+                created_at: row.try_get("created_at")?,
+                findings: row.try_get::<Json<Vec<Finding>>, _>("findings")?.0,
+            })
+        })
+        .collect::<Result<_>>()?;
+        Ok(merge_runs(runs, archived, limit))
     }
 }

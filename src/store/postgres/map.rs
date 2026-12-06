@@ -4,13 +4,13 @@
 //! Aliases, map and faults in PostgreSQL. Every query is parameterised.
 
 use serde_json::Value;
-use sqlx::{Postgres, Row, Transaction, types::Json};
+use sqlx::{PgPool, Postgres, Row, Transaction, types::Json};
 
-use super::PgStore;
+use super::{PgStore, lock_service, owned, writing};
 use crate::{
     map::{self, AffectedComponent, CallDetail, Fault, MapData, Node, RawCall},
     model::{ServiceName, Severity},
-    store::{Actor, EventKind, FaultEvent, MapStore, Result, StoreError},
+    store::{Actor, EventKind, FaultEvent, MapStore, Registration, Result, StoreError},
 };
 
 /// Key of the advisory lock that guards the shared namespace of names and aliases.
@@ -29,7 +29,7 @@ SELECT c.service, c.provider, c.calls::bigint AS calls, c.details
          ORDER BY service, created_at DESC, seq DESC) l
     ON l.service = c.service AND l.version = c.version";
 
-async fn lock_namespace(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
+pub(super) async fn lock_namespace(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(NAMESPACE_LOCK)
         .execute(&mut **tx)
@@ -66,6 +66,66 @@ pub(super) async fn ensure_service(tx: &mut Transaction<'_, Postgres>, name: &st
         .execute(&mut **tx)
         .await?;
     Ok(())
+}
+
+/// Gives a service an alias that is neither the name nor the alias of another one. The caller
+/// holds the namespace lock.
+async fn give_alias(
+    tx: &mut Transaction<'_, Postgres>,
+    service: &ServiceName,
+    alias: &ServiceName,
+) -> Result<()> {
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM services
+                         WHERE (name = $1 OR alias = $1) AND name <> $2)",
+    )
+    .bind(alias.as_str())
+    .bind(service.as_str())
+    .fetch_one(&mut **tx)
+    .await?;
+    if taken {
+        return Err(StoreError::NameTaken(alias.to_string()));
+    }
+    sqlx::query("UPDATE services SET alias = $2 WHERE name = $1")
+        .bind(service.as_str())
+        .bind(alias.as_str())
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// [`crate::store::Store::register`], under the namespace lock.
+pub(super) async fn register(
+    pool: &PgPool,
+    service: &ServiceName,
+    alias: Option<&ServiceName>,
+    token_id: i64,
+) -> Result<Registration> {
+    let mut tx = pool.begin().await?;
+    let team = writing(&mut tx, token_id).await?;
+    lock_namespace(&mut tx).await?;
+    ensure_service(&mut tx, service.as_str()).await?;
+    let owner: Option<i64> = sqlx::query_scalar("SELECT team_id FROM services WHERE name = $1")
+        .bind(service.as_str())
+        .fetch_one(&mut *tx)
+        .await?;
+    let outcome = match owner {
+        Some(owner) if owner != team => return Ok(Registration::OtherTeam),
+        Some(_) => Registration::Owned,
+        None => {
+            sqlx::query("UPDATE services SET team_id = $2 WHERE name = $1")
+                .bind(service.as_str())
+                .bind(team)
+                .execute(&mut *tx)
+                .await?;
+            Registration::Registered
+        }
+    };
+    if let Some(alias) = alias {
+        give_alias(&mut tx, service, alias).await?;
+    }
+    tx.commit().await?;
+    Ok(outcome)
 }
 
 /// Replaces the calls recorded for a version with those of its client definition.
@@ -143,18 +203,23 @@ impl PgStore {
 
     async fn mark(&self, service: &ServiceName, event: FaultEvent, actor: &Actor) -> Result<()> {
         let mut tx = self.pool.begin().await?;
-        // Inserting from the service row makes "the service exists" part of the statement.
-        let done = sqlx::query(
-            "INSERT INTO faults (service, set_by) SELECT name, $2 FROM services WHERE name = $1
+        match actor.token() {
+            Some(token) => {
+                let team = writing(&mut tx, token).await?;
+                owned(&mut tx, service.as_str(), team).await?;
+            }
+            None => {
+                lock_service(&mut tx, service.as_str()).await?;
+            }
+        }
+        sqlx::query(
+            "INSERT INTO faults (service, set_by) VALUES ($1, $2)
              ON CONFLICT (service) DO UPDATE SET set_by = EXCLUDED.set_by, set_at = now()",
         )
         .bind(service.as_str())
         .bind(actor.to_string())
         .execute(&mut *tx)
         .await?;
-        if done.rows_affected() == 0 {
-            return Err(StoreError::Unknown("service"));
-        }
         add_event(&mut tx, &event).await?;
         tx.commit().await?;
         Ok(())
@@ -176,28 +241,30 @@ impl PgStore {
 }
 
 impl MapStore for PgStore {
-    async fn set_alias(&self, service: &ServiceName, alias: Option<&ServiceName>) -> Result<()> {
+    async fn set_alias(
+        &self,
+        service: &ServiceName,
+        alias: Option<&ServiceName>,
+        token_id: Option<i64>,
+    ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
+        let team = match token_id {
+            Some(token) => Some(writing(&mut tx, token).await?),
+            None => None,
+        };
         lock_namespace(&mut tx).await?;
-        if let Some(alias) = alias {
-            let taken: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM services
-                                 WHERE (name = $1 OR alias = $1) AND name <> $2)",
-            )
-            .bind(alias.as_str())
-            .bind(service.as_str())
-            .fetch_one(&mut *tx)
-            .await?;
-            if taken {
-                return Err(StoreError::NameTaken(alias.to_string()));
-            }
-            ensure_service(&mut tx, service.as_str()).await?;
+        if let Some(team) = team {
+            owned(&mut tx, service.as_str(), team).await?;
         }
-        sqlx::query("UPDATE services SET alias = $2 WHERE name = $1")
-            .bind(service.as_str())
-            .bind(alias.map(ServiceName::as_str))
-            .execute(&mut *tx)
-            .await?;
+        if let Some(alias) = alias {
+            ensure_service(&mut tx, service.as_str()).await?;
+            give_alias(&mut tx, service, alias).await?;
+        } else {
+            sqlx::query("UPDATE services SET alias = NULL WHERE name = $1")
+                .bind(service.as_str())
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         Ok(())
     }
@@ -213,17 +280,21 @@ impl MapStore for PgStore {
     }
 
     async fn map_data(&self) -> Result<MapData> {
-        let services = sqlx::query("SELECT name, alias FROM services ORDER BY name")
-            .fetch_all(&self.pool)
-            .await?
-            .iter()
-            .map(|row| {
-                Ok(Node {
-                    name: row.try_get("name")?,
-                    alias: row.try_get("alias")?,
-                })
+        let services = sqlx::query(
+            "SELECT s.name, s.alias, t.name AS team
+               FROM services s LEFT JOIN teams t ON t.id = s.team_id ORDER BY s.name",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(Node {
+                name: row.try_get("name")?,
+                alias: row.try_get("alias")?,
+                team: row.try_get("team")?,
             })
-            .collect::<Result<_>>()?;
+        })
+        .collect::<Result<_>>()?;
         let calls = sqlx::query(CURRENT_CALLS)
             .fetch_all(&self.pool)
             .await?
@@ -280,6 +351,10 @@ impl MapStore for PgStore {
 
     async fn clear_fault(&self, service: &ServiceName, actor: &Actor) -> Result<bool> {
         let mut tx = self.pool.begin().await?;
+        if let Some(token) = actor.token() {
+            let team = writing(&mut tx, token).await?;
+            owned(&mut tx, service.as_str(), team).await?;
+        }
         let done = sqlx::query("DELETE FROM faults WHERE service = $1")
             .bind(service.as_str())
             .execute(&mut *tx)

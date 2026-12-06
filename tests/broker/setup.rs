@@ -264,7 +264,7 @@ async fn the_set_up_needs_the_launch_token_and_saves_only_a_working_database() {
     assert_eq!(again.status, StatusCode::CONFLICT);
 }
 
-// covers: REQ-051, REQ-052
+// covers: REQ-051, REQ-052, REQ-078
 #[tokio::test]
 async fn an_administrator_changes_the_settings_and_the_database() {
     let app = App::new().await;
@@ -289,12 +289,36 @@ async fn an_administrator_changes_the_settings_and_the_database() {
         let path = format!("/api/v1/admin/{path}");
         app.browse(&admin, Method::PUT, &path, Some(body)).await
     };
-    let saved = put("settings", json!({"body_limit": 4096})).await;
+    let saved = put("settings/running", json!({"body_limit": 4096})).await;
     assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.text);
-    let fixed = put("settings", json!({"pool_size": 3})).await;
+    let fixed = put("settings/running", json!({"pool_size": 3})).await;
     assert_eq!(fixed.status, StatusCode::CONFLICT, "{}", fixed.text);
-    let bad = put("settings", json!({"listen": "0.0.0.0:80"})).await;
-    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.text);
+    let startup = json!({"listen": "0.0.0.0:80", "http_listen": "0.0.0.0:8081"});
+    let saved = put("settings/startup", startup).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.text);
+    // Each part has its own fields, and the start-up checks refuse what could not start.
+    for (path, body) in [
+        ("settings/running", json!({"listen": "127.0.0.1:1"})),
+        ("settings/running", json!({"body_limit": 0})),
+        ("settings/startup", json!({"body_limit": 1})),
+        ("settings/startup", json!({"http_listen": "localhost:1"})),
+        ("settings/startup", json!({"http_listen": "0.0.0.0:80"})),
+        ("settings/startup", json!({"tls_certificate": "/nowhere"})),
+    ] {
+        let bad = put(path, body.clone()).await;
+        assert_eq!(
+            bad.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{body}: {}",
+            bad.text
+        );
+    }
+    let shown = app
+        .browse(&admin, Method::GET, "/api/v1/admin/settings", None)
+        .await
+        .json();
+    assert_eq!(shown["editable"]["http_listen"]["value"], "0.0.0.0:8081");
+    assert_eq!(shown["editable"]["http_listen"]["source"], "file");
     let other = Db::new().await;
     let target = fields(&other);
     let moved = put("settings/database", target.clone()).await;
@@ -307,6 +331,7 @@ async fn an_administrator_changes_the_settings_and_the_database() {
     assert_eq!(other.store.users().await.unwrap().len(), 1);
     let file = load(&folder.path().join("settings.toml")).unwrap();
     assert_eq!(file.server.body_limit, Some(4096));
+    assert_eq!(file.server.http_listen.as_deref(), Some("0.0.0.0:8081"));
     assert_eq!(
         file.database.unwrap().name,
         target["name"].as_str().unwrap()
@@ -377,10 +402,18 @@ async fn the_command_line_does_what_the_interface_does() {
     assert!(!shown.contains("\"password\":"), "{shown}");
 
     // The saved database serves the administration commands.
-    command(&["admin", "team", "add", "red"], &file, "")
+    command(
+        &["admin", "user", "add", "ada", "reader"],
+        &file,
+        "a temporary password\n",
+    )
+    .await
+    .unwrap();
+    let users = command(&["admin", "user", "list"], &file, "")
         .await
         .unwrap();
-    command(&["admin", "team", "grant", "red", "shop"], &file, "")
+    assert!(users.contains("ada\treader\tenabled\tyes"), "{users}");
+    command(&["admin", "team", "add", "red"], &file, "")
         .await
         .unwrap();
     // A fault needs a service the broker knows: an alias makes `shop` known.
@@ -390,7 +423,7 @@ async fn the_command_line_does_what_the_interface_does() {
         .unwrap();
     let name = |text: &str| contract_broker::model::ServiceName::new(text).unwrap();
     store
-        .set_alias(&name("shop"), Some(&name("Shop")))
+        .set_alias(&name("shop"), Some(&name("Shop")), None)
         .await
         .unwrap();
     store.close().await;

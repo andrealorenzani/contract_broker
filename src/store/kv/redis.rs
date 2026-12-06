@@ -9,7 +9,7 @@ use redis::{
     aio::{ConnectionManager, ConnectionManagerConfig},
 };
 
-use super::{Item, KvBackend};
+use super::{Action, Item, KvBackend, Op};
 use crate::store::{Result, StoreError};
 
 const CREATE: &str = "if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
@@ -19,6 +19,34 @@ return 1";
 
 const REPLACE: &str = "if redis.call('HGET', KEYS[1], 'n') ~= ARGV[2] then return 0 end
 redis.call('HSET', KEYS[1], 'v', ARGV[1], 'n', tonumber(ARGV[2]) + 1)
+return 1";
+
+/// Each step has two keys (record, index) and four arguments (action, version, value,
+/// member). A script runs alone: all conditions are tested before the first change.
+const TRANSACT: &str = "local n = #KEYS / 2
+for i = 1, n do
+  local a = (i - 1) * 4
+  local action = ARGV[a + 1]
+  if action == 'create' then
+    if redis.call('EXISTS', KEYS[2 * i - 1]) == 1 then return 0 end
+  elseif action == 'check' or action == 'replace' or action == 'delete_at' then
+    if redis.call('HGET', KEYS[2 * i - 1], 'n') ~= ARGV[a + 2] then return 0 end
+  end
+end
+for i = 1, n do
+  local a = (i - 1) * 4
+  local action = ARGV[a + 1]
+  local record, index = KEYS[2 * i - 1], KEYS[2 * i]
+  if action == 'create' or action == 'put' then
+    redis.call('HSET', record, 'v', ARGV[a + 3], 'n', 1)
+    redis.call('SADD', index, ARGV[a + 4])
+  elseif action == 'replace' then
+    redis.call('HSET', record, 'v', ARGV[a + 3], 'n', tonumber(ARGV[a + 2]) + 1)
+  elseif action == 'delete' or action == 'delete_at' then
+    redis.call('DEL', record)
+    redis.call('SREM', index, ARGV[a + 4])
+  end
+end
 return 1";
 
 /// Records in a Redis server.
@@ -175,5 +203,26 @@ impl KvBackend for RedisBackend {
             }
         }
         Ok(found)
+    }
+
+    async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
+        let mut connection = self.connection.clone();
+        let script = Script::new(TRANSACT);
+        let mut call = script.prepare_invoke();
+        for op in ops {
+            call.key(self.record(&op.collection, &op.key))
+                .key(self.index(&op.collection));
+            let (action, version, value) = match op.action {
+                Action::Check(at) => ("check", at, Vec::new()),
+                Action::Create(value) => ("create", 0, value),
+                Action::Replace(at, value) => ("replace", at, value),
+                Action::Put(value) => ("put", 0, value),
+                Action::Delete => ("delete", 0, Vec::new()),
+                Action::DeleteAt(at) => ("delete_at", at, Vec::new()),
+            };
+            call.arg(action).arg(version).arg(value).arg(op.key);
+        }
+        let done: i64 = call.invoke_async(&mut connection).await.map_err(failure)?;
+        Ok(done == 1)
     }
 }

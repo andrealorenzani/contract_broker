@@ -14,7 +14,7 @@ use contract_broker::{
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, migrate::Migrator};
 
-use crate::support::{App, Db, Reply, TempDir, openapi, pool_settings};
+use crate::support::{App, Db, Reply, TempDir, pool_settings};
 
 async fn alias(app: &App, token: &str, service: &str, alias: Value) -> Reply {
     let path = format!("/api/v1/services/{service}/alias");
@@ -57,9 +57,9 @@ async fn an_alias_is_unique_among_names_and_aliases_and_names_the_service() {
         );
     }
     // A service cannot take as its name the alias of another.
-    let (other, _) = app.db.team("blue", &["BookingEngine"]).await;
-    let path = "/api/v1/services/BookingEngine/versions/1/endpoints";
-    let reply = app.put(path, &other, &openapi("x")).await;
+    let (other, _) = app.db.team("blue", &[]).await;
+    let path = "/api/v1/services/BookingEngine/registration";
+    let reply = app.put(path, &other, &json!({})).await;
     assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.text);
     // Consumers are found, and the definition resolved, by name or alias.
     for name in ["booking", "BookingEngine"] {
@@ -143,7 +143,7 @@ async fn faults_are_set_by_token_or_account_kept_and_notified_to_neighbours() {
     assert_eq!(none.status, StatusCode::UNAUTHORIZED);
     let wrong = fault(&app, Method::PUT, Some(&stranger), "booking").await;
     assert_eq!(wrong.status, StatusCode::FORBIDDEN);
-    let unknown = fault(&app, Method::PUT, Some(&token), "other").await;
+    let unknown = fault(&app, Method::PUT, Some(&token), "never-registered").await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND, "{}", unknown.text);
 
     let set = fault(&app, Method::PUT, Some(&token), "booking").await;

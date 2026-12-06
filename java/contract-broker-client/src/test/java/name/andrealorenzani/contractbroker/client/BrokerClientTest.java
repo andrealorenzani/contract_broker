@@ -65,8 +65,7 @@ class BrokerClientTest {
 
   private BrokerClient client(String token) {
     URI base =
-        BrokerAddress.parse(
-            "http://127.0.0.1:" + server.getAddress().getPort() + "/broker/", false);
+        BrokerAddress.parse("http://127.0.0.1:" + server.getAddress().getPort() + "/broker/");
     return new BrokerClient(base, token, Duration.ofSeconds(5));
   }
 
@@ -188,7 +187,7 @@ class BrokerClientTest {
     try (ServerSocket socket = new ServerSocket(0)) {
       closed = socket.getLocalPort();
     }
-    URI nobody = BrokerAddress.parse("http://localhost:" + closed, false);
+    URI nobody = BrokerAddress.parse("http://localhost:" + closed);
     try (BrokerClient client = new BrokerClient(nobody, TOKEN, Duration.ofSeconds(5))) {
       UnreachableBrokerException error =
           assertThrows(
@@ -202,24 +201,47 @@ class BrokerClientTest {
 
   // covers: REQ-015, REQ-045
   @Test
-  void plainHttpIsRefusedUnlessLocalOrAllowed() {
+  void plainHttpIsAcceptedAndToldWhenItLeavesTheMachine() {
     for (String url :
         List.of(
             "https://broker.example.com", "http://localhost:8080", "http://127.0.0.1",
             "http://[::1]:80/")) {
-      BrokerAddress.parse(url, false);
+      assertFalse(BrokerAddress.isPlainToAnotherMachine(BrokerAddress.parse(url)), url);
+    }
+    for (String url :
+        List.of("http://broker.example.com", "HTTP://127.example.com", "http://10.0.0.1")) {
+      assertTrue(BrokerAddress.isPlainToAnotherMachine(BrokerAddress.parse(url)), url);
     }
     for (String url :
         List.of(
-            "http://broker.example.com", "http://127.example.com", "http://10.0.0.1",
             "ftp://localhost", "localhost:8080", "https://user:pw@host", "https://host?x=1",
             "https://host#f", "https://a b", "")) {
-      assertThrows(
-          IllegalArgumentException.class, () -> BrokerAddress.parse(url, false), url);
+      assertThrows(IllegalArgumentException.class, () -> BrokerAddress.parse(url), url);
     }
-    assertThrows(IllegalArgumentException.class, () -> BrokerAddress.parse(null, true));
+    assertThrows(IllegalArgumentException.class, () -> BrokerAddress.parse(null));
     assertEquals(
         "http://broker.example.com",
-        BrokerAddress.parse("http://broker.example.com/", true).toString());
+        BrokerAddress.parse("http://broker.example.com/").toString());
+  }
+
+  // covers: REQ-072
+  @Test
+  void aRegistrationSendsTheAliasOnlyWhenThereIsOne() throws Exception {
+    status = 201;
+    try (BrokerClient client = client(TOKEN)) {
+      client.register("billing", null);
+      client.register("billing", "BillingEngine");
+      status = 403;
+      answer = "{\"message\":\"not yours\"}";
+      BrokerException refused =
+          assertThrows(BrokerException.class, () -> client.register("billing", null));
+      assertTrue(refused.getMessage().contains("not yours"), refused.getMessage());
+    }
+    assertEquals(
+        "PUT /broker/api/v1/services/billing/registration",
+        received.get(0).method() + " " + received.get(0).path());
+    assertEquals("{}", received.get(0).body());
+    assertEquals("{\"alias\":\"BillingEngine\"}", received.get(1).body());
+    assertEquals("Bearer " + TOKEN, received.get(0).authorization());
   }
 }

@@ -4,22 +4,12 @@
 {% block content %}
 <noscript><p>This page needs JavaScript.</p></noscript>
 <p id="message" role="status" hidden></p>
-<section id="account" hidden>
-  <h1>Account</h1>
-  <p>Signed in as <strong id="who"></strong> with the role <strong id="role"></strong>.</p>
-  <p id="must-change" hidden>Choose a new password before anything else.</p>
-  <p id="no-role" hidden>Your account has no role yet: ask an administrator.</p>
-  <h2>Change the password</h2>
-  <form id="change-password" method="post">
-    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
-    <label>New password (at least 12 characters) <input name="new" type="password" autocomplete="new-password" required minlength="12"></label>
-    <button type="submit">Change password</button>
-  </form>
-  <button id="sign-out" type="button">Sign out</button>
-</section>
-
-<section id="teams" hidden>
-  <h2>Teams, write tokens and service grants</h2>
+<h1>Configuration</h1>
+<p id="no-section" hidden>Your role has nothing to configure.</p>
+<section id="teams" class="panel" hidden>
+  <h2>Teams</h2>
+  <p>A team writes only the services registered to it. A service is registered by the first build that publishes or verifies it with the token of the team.</p>
+  <p>Removing a team deletes its services with everything stored for them; the histories are kept. This cannot be undone: type the name of the team to confirm.</p>
   <div id="new-token" hidden>
     <p>Token of the team <strong id="new-token-team"></strong>. It is shown only now: store it safely.</p>
     <p><code id="new-token-value"></code></p>
@@ -28,23 +18,40 @@
     <label>New team <input name="name" required maxlength="100"></label>
     <button type="submit">Create team</button>
   </form>
-  <table>
+  <table class="wide">
     <thead><tr><th>Team</th><th>Services</th><th>Write token</th><th>Actions</th></tr></thead>
     <tbody id="team-rows"></tbody>
   </table>
 </section>
 
-<section id="users" hidden>
-  <h2>Users and roles</h2>
-  <table>
+<section id="users" class="panel" hidden>
+  <h2>Users</h2>
+  <form id="add-user" method="post">
+    <label>Username <input name="username" autocomplete="off" required minlength="3" maxlength="64"></label>
+    <label>Temporary password <input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+    <label>Role <select name="role"><option>untrusted</option><option>reader</option><option>writer</option><option>admin</option></select></label>
+    <button type="submit">Create user</button>
+  </form>
+  <table class="wide">
     <thead><tr><th>Username</th><th>Role</th><th>State</th><th>Actions</th></tr></thead>
     <tbody id="user-rows"></tbody>
   </table>
 </section>
 
-<section id="settings" hidden>
+<section id="running" class="panel" hidden>
   <h2>Running settings</h2>
-  <table><tbody id="setting-rows"></tbody></table>
+  <table class="wide"><tbody id="setting-rows"></tbody></table>
+  <p>Saved in the settings file; they take effect at the next start. A value set by a flag or an environment variable cannot be changed here. An empty field removes the saved value.</p>
+  <p id="setting-sources"></p>
+  <form id="running-settings" method="post">
+    <label>Body limit (bytes) <input name="body_limit" type="number" min="1"></label>
+    <label>Pool size <input name="pool_size" type="number" min="1"></label>
+    <label>Request timeout (seconds) <input name="request_timeout" type="number" min="1"></label>
+    <button type="submit">Save for the next start</button>
+  </form>
+</section>
+
+<section id="database" class="panel" hidden>
   <h2>Database</h2>
   <p>It is tested, saved and used at once. A database that does not exist is created. Data is not moved from the previous one. An empty password keeps the saved one for the same server and user.</p>
   <form id="database-settings" method="post">
@@ -75,16 +82,16 @@
   <p data-engines="memory">Nothing is kept after a restart.</p>
     <button type="submit">Test and save</button>
   </form>
+</section>
+
+<section id="startup" class="panel" hidden>
   <h2>Start-up settings</h2>
-  <p>Saved in the settings file; they take effect at the next start. A value set by a flag or an environment variable cannot be changed here. An empty field removes the saved value.</p>
-  <p id="setting-sources"></p>
+  <p>Checked as at start-up, saved in the settings file and used at the next start. A value set by a flag or an environment variable cannot be changed here. An empty field removes the saved value.</p>
   <form id="startup-settings" method="post">
     <label>Listen address <input name="listen"></label>
     <label>Certificate file <input name="tls_certificate"></label>
     <label>Key file <input name="tls_key"></label>
-    <label>Body limit (bytes) <input name="body_limit" type="number" min="1"></label>
-    <label>Pool size <input name="pool_size" type="number" min="1"></label>
-    <label>Request timeout (seconds) <input name="request_timeout" type="number" min="1"></label>
+    <label>Plain HTTP address for token calls <input name="http_listen"></label>
     <button type="submit">Save for the next start</button>
   </form>
 </section>

@@ -19,6 +19,7 @@ pub trait MapStore: Send + Sync {
         &self,
         service: &ServiceName,
         alias: Option<&ServiceName>,
+        token_id: Option<i64>,
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// The service that has this name or alias.

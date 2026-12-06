@@ -328,6 +328,10 @@ async fn open_engine(
             let backend = CassandraBackend::connect(&options)
                 .await
                 .map_err(|error| error.to_string())?;
+            backend
+                .adopt_layout()
+                .await
+                .map_err(|error| error.to_string())?;
             key_value(AnyKv::Cassandra(Box::new(backend)), info).await
         }
         Engine::Memory => key_value(AnyKv::Memory(MemoryBackend::default()), info).await,

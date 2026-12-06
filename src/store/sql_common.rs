@@ -16,8 +16,8 @@ use sqlx::{AssertSqlSafe, QueryBuilder, Row, Transaction};
 use super::{
     Access, AccountStore, ActiveClients, ActiveToken, Actor, AdminStore, Check, Consumer,
     Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun, FaultEvent,
-    Finding, HistoryStore, MapStore, NewRun, NewSession, Publication, Run, ServiceInfo,
-    SessionRecord, Status, Store, TeamOverview, TokenInfo, User, VersionInfo,
+    Finding, HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, Run, ServiceInfo,
+    SessionRecord, Status, Store, TeamOverview, TokenInfo, User, VersionInfo, history::merge_runs,
 };
 use crate::{
     map::{self, AffectedComponent, Fault, MapData, Node, RawCall},
@@ -99,6 +99,115 @@ async fn lock(tx: &mut Tx, name: &'static str) -> Result<()> {
     Ok(())
 }
 
+/// Locks the team of an active token and then the token, so that neither a removal nor a
+/// revocation can pass between this check and the write.
+async fn writing(tx: &mut Tx, token_id: i64) -> Result<i64> {
+    const ACTIVE: &str = "SELECT team_id FROM api_tokens WHERE id = ? AND revoked_at IS NULL";
+    let unknown = || StoreError::Unknown("token");
+    let team: i64 = sqlx::query_scalar(ACTIVE)
+        .bind(token_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(unknown)?;
+    sqlx::query(sql(&[
+        "SELECT id FROM teams WHERE id = ? AND removed_at IS NULL",
+        FOR_UPDATE,
+    ]))
+    .bind(team)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(unknown)?;
+    sqlx::query(sql(&[ACTIVE, FOR_UPDATE]))
+        .bind(token_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(unknown)?;
+    Ok(team)
+}
+
+/// Locks the row of a service and returns its owner.
+async fn lock_service(tx: &mut Tx, service: &str) -> Result<Option<i64>> {
+    let owner: Option<Option<i64>> = sqlx::query_scalar(sql(&[
+        "SELECT team_id FROM services WHERE name = ?",
+        FOR_UPDATE,
+    ]))
+    .bind(service)
+    .fetch_optional(&mut **tx)
+    .await?;
+    owner.ok_or(StoreError::Unknown("service"))
+}
+
+/// Locks a service that the team must own.
+async fn owned(tx: &mut Tx, service: &str, team: i64) -> Result<()> {
+    if lock_service(tx, service).await? == Some(team) {
+        Ok(())
+    } else {
+        Err(StoreError::NotOwner)
+    }
+}
+
+/// Copies the failed runs of a service to the archive.
+async fn archive_runs(tx: &mut Tx, service: &str, team: &str) -> Result<()> {
+    let rows = sqlx::query(
+        "SELECT id, version, environment, created_at FROM verification_runs
+          WHERE service = ? AND outcome = 'fail'",
+    )
+    .bind(service)
+    .fetch_all(&mut **tx)
+    .await?;
+    for row in rows {
+        let id: i64 = row.try_get("id")?;
+        let findings: Vec<Finding> = sqlx::query(
+            "SELECT run_id, check_name, status, consumer, provider, call_text,
+                    counterpart_version, message
+               FROM verification_findings WHERE run_id = ? AND status = 'fail' ORDER BY id",
+        )
+        .bind(id)
+        .fetch_all(&mut **tx)
+        .await?
+        .iter()
+        .map(finding)
+        .collect::<Result<_>>()?;
+        sqlx::query(
+            "INSERT INTO broken_archive
+                 (run_id, service, team, version, environment, findings, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(service)
+        .bind(team)
+        .bind(row.try_get::<String, _>("version")?)
+        .bind(row.try_get::<String, _>("environment")?)
+        .bind(encode(&findings)?)
+        .bind(row.try_get::<i64, _>("created_at")?)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Deletes a service and everything stored for it, children first.
+async fn delete_service(tx: &mut Tx, service: &str) -> Result<()> {
+    for statement in [
+        "DELETE FROM verification_findings WHERE run_id IN
+             (SELECT id FROM verification_runs WHERE service = ?)",
+        "DELETE FROM verification_runs WHERE service = ?",
+        "DELETE FROM publications WHERE service = ?",
+        "DELETE FROM deployments WHERE service = ?",
+        "DELETE FROM external_swaggers WHERE service = ?",
+        "DELETE FROM service_calls WHERE service = ?",
+        "DELETE FROM service_versions WHERE service = ?",
+        "DELETE FROM faults WHERE service = ?",
+        "DELETE FROM services WHERE name = ?",
+    ] {
+        sqlx::query(statement)
+            .bind(service)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Creates the service if it is new, unless its name is already the alias of another one.
 async fn ensure_service(tx: &mut Tx, name: &str) -> Result<()> {
     const EXISTS: &str = "SELECT COUNT(*) FROM services WHERE name = ?";
@@ -115,6 +224,28 @@ async fn ensure_service(tx: &mut Tx, name: &str) -> Result<()> {
     sqlx::query("INSERT INTO services (name, created_at) VALUES (?, ?)")
         .bind(name)
         .bind(now())
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Gives a service an alias that is neither the name nor the alias of another one. The caller
+/// holds the namespace lock.
+async fn give_alias(tx: &mut Tx, service: &ServiceName, alias: &ServiceName) -> Result<()> {
+    let taken: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM services WHERE (name = ? OR alias = ?) AND name <> ?",
+    )
+    .bind(alias.as_str())
+    .bind(alias.as_str())
+    .bind(service.as_str())
+    .fetch_one(&mut **tx)
+    .await?;
+    if taken > 0 {
+        return Err(StoreError::NameTaken(alias.to_string()));
+    }
+    sqlx::query("UPDATE services SET alias = ? WHERE name = ?")
+        .bind(alias.as_str())
+        .bind(service.as_str())
         .execute(&mut **tx)
         .await?;
     Ok(())
@@ -394,14 +525,14 @@ impl SqlStore {
 
     async fn mark(&self, service: &ServiceName, event: FaultEvent, actor: &Actor) -> Result<()> {
         let mut tx = self.begin().await?;
-        let found = count(
-            &mut tx,
-            "SELECT COUNT(*) FROM services WHERE name = ?",
-            service.as_str(),
-        )
-        .await?;
-        if found == 0 {
-            return Err(StoreError::Unknown("service"));
+        match actor.token() {
+            Some(token) => {
+                let team = writing(&mut tx, token).await?;
+                owned(&mut tx, service.as_str(), team).await?;
+            }
+            None => {
+                lock_service(&mut tx, service.as_str()).await?;
+            }
         }
         sqlx::query(UPSERT_FAULT)
             .bind(service.as_str())
@@ -422,10 +553,13 @@ impl Store for SqlStore {
 
     async fn access(&self, token_hash: &[u8], service: &str) -> Result<Option<Access>> {
         let row = sqlx::query(
-            "SELECT t.id, t.revoked_at, (SELECT COUNT(*) FROM team_services s
-                      WHERE s.team_id = t.team_id AND s.service = ?) AS granted
+            "SELECT t.id, t.revoked_at,
+                    (SELECT COUNT(*) FROM services s WHERE s.name = ?) AS known,
+                    (SELECT COUNT(*) FROM services s
+                      WHERE s.name = ? AND s.team_id = t.team_id) AS owned
                FROM api_tokens t WHERE t.token_hash = ?",
         )
+        .bind(service)
         .bind(service)
         .bind(token_hash)
         .fetch_optional(&self.pool)
@@ -434,10 +568,53 @@ impl Store for SqlStore {
             Ok(Access {
                 token_id: row.try_get("id")?,
                 revoked: row.try_get::<Option<i64>, _>("revoked_at")?.is_some(),
-                granted: row.try_get::<i64, _>("granted")? > 0,
+                known: row.try_get::<i64, _>("known")? > 0,
+                owned: row.try_get::<i64, _>("owned")? > 0,
             })
         })
         .transpose()
+    }
+
+    async fn register(
+        &self,
+        service: &ServiceName,
+        alias: Option<&ServiceName>,
+        token_id: i64,
+    ) -> Result<Registration> {
+        let mut tx = self.begin().await?;
+        let team = writing(&mut tx, token_id).await?;
+        lock(&mut tx, "namespace").await?;
+        let owner: Option<Option<i64>> =
+            sqlx::query_scalar("SELECT team_id FROM services WHERE name = ?")
+                .bind(service.as_str())
+                .fetch_optional(&mut *tx)
+                .await?;
+        let outcome = match owner {
+            Some(Some(owner)) if owner != team => return Ok(Registration::OtherTeam),
+            Some(Some(_)) => Registration::Owned,
+            Some(None) => {
+                sqlx::query("UPDATE services SET team_id = ? WHERE name = ?")
+                    .bind(team)
+                    .bind(service.as_str())
+                    .execute(&mut *tx)
+                    .await?;
+                Registration::Registered
+            }
+            None => {
+                ensure_service(&mut tx, service.as_str()).await?;
+                sqlx::query("UPDATE services SET team_id = ? WHERE name = ?")
+                    .bind(team)
+                    .bind(service.as_str())
+                    .execute(&mut *tx)
+                    .await?;
+                Registration::Registered
+            }
+        };
+        if let Some(alias) = alias {
+            give_alias(&mut tx, service, alias).await?;
+        }
+        tx.commit().await?;
+        Ok(outcome)
     }
 
     async fn publish(
@@ -450,7 +627,8 @@ impl Store for SqlStore {
     ) -> Result<()> {
         let text = encode(document)?;
         let mut tx = self.begin().await?;
-        ensure_service(&mut tx, service.as_str()).await?;
+        let team = writing(&mut tx, token_id).await?;
+        owned(&mut tx, service.as_str(), team).await?;
         sqlx::query(sql(&[
             INSERT_IGNORE,
             " service_versions (service, version, created_at) VALUES (?, ?, ?)",
@@ -521,6 +699,8 @@ impl Store for SqlStore {
         token_id: i64,
     ) -> Result<()> {
         let mut tx = self.begin().await?;
+        let team = writing(&mut tx, token_id).await?;
+        owned(&mut tx, service.as_str(), team).await?;
         let published: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM service_versions WHERE service = ? AND version = ?",
         )
@@ -544,17 +724,21 @@ impl Store for SqlStore {
     }
 
     async fn services(&self) -> Result<Vec<ServiceInfo>> {
-        sqlx::query("SELECT name, created_at FROM services ORDER BY name")
-            .fetch_all(&self.pool)
-            .await?
-            .iter()
-            .map(|row| {
-                Ok(ServiceInfo {
-                    name: row.try_get("name")?,
-                    created_at: at(row, "created_at")?,
-                })
+        sqlx::query(
+            "SELECT s.name, s.created_at, t.name AS team
+               FROM services s LEFT JOIN teams t ON t.id = s.team_id ORDER BY s.name",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(ServiceInfo {
+                name: row.try_get("name")?,
+                created_at: at(row, "created_at")?,
+                team: row.try_get("team")?,
             })
-            .collect()
+        })
+        .collect()
     }
 
     async fn service_exists(&self, service: &ServiceName) -> Result<bool> {
@@ -718,7 +902,8 @@ impl Store for SqlStore {
         token_id: i64,
     ) -> Result<i64> {
         let mut tx = self.begin().await?;
-        ensure_service(&mut tx, service.as_str()).await?;
+        let team = writing(&mut tx, token_id).await?;
+        owned(&mut tx, service.as_str(), team).await?;
         let done = sqlx::query(
             "INSERT INTO verification_runs
                  (service, version, environment, outcome, token_id, created_at)
@@ -797,31 +982,6 @@ impl AdminStore for SqlStore {
         Ok(())
     }
 
-    async fn grant(&self, team: &TeamName, service: &ServiceName) -> Result<()> {
-        let (mut tx, id) = self.lock_team(team).await?;
-        sqlx::query(sql(&[
-            INSERT_IGNORE,
-            " team_services (team_id, service) VALUES (?, ?)",
-        ]))
-        .bind(id)
-        .bind(service.as_str())
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    async fn remove_grant(&self, team: &TeamName, service: &ServiceName) -> Result<bool> {
-        let (mut tx, id) = self.lock_team(team).await?;
-        let done = sqlx::query("DELETE FROM team_services WHERE team_id = ? AND service = ?")
-            .bind(id)
-            .bind(service.as_str())
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        Ok(done.rows_affected() > 0)
-    }
-
     async fn add_token(&self, team: &TeamName, token_hash: &[u8]) -> Result<i64> {
         let (mut tx, team_id) = self.lock_team(team).await?;
         let id = insert_token(&mut tx, team_id, token_hash).await?;
@@ -860,14 +1020,16 @@ impl AdminStore for SqlStore {
 
     async fn teams(&self) -> Result<Vec<TeamOverview>> {
         let mut services: HashMap<i64, Vec<String>> = HashMap::new();
-        for row in sqlx::query("SELECT team_id, service FROM team_services ORDER BY service")
-            .fetch_all(&self.pool)
+        for row in sqlx::query(
+            "SELECT team_id, name FROM services WHERE team_id IS NOT NULL ORDER BY name",
+        )
+        .fetch_all(&self.pool)
             .await?
         {
             services
                 .entry(row.try_get("team_id")?)
                 .or_default()
-                .push(row.try_get("service")?);
+                .push(row.try_get("name")?);
         }
         sqlx::query(
             "SELECT t.id, t.name, t.removed_at, a.id AS token_id,
@@ -897,13 +1059,34 @@ impl AdminStore for SqlStore {
     async fn remove_team(&self, team: &TeamName) -> Result<()> {
         let (mut tx, id) = self.lock_team(team).await?;
         revoke_active(&mut tx, id).await?;
-        sqlx::query("DELETE FROM team_services WHERE team_id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        // The names are released: no registration may run in between.
+        lock(&mut tx, "namespace").await?;
+        let services: Vec<String> = sqlx::query_scalar(sql(&[
+            "SELECT name FROM services WHERE team_id = ? ORDER BY name",
+            FOR_UPDATE,
+        ]))
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for service in &services {
+            archive_runs(&mut tx, service, team.as_str()).await?;
+            delete_service(&mut tx, service).await?;
+        }
         sqlx::query("UPDATE teams SET removed_at = ? WHERE id = ?")
             .bind(now())
             .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn assign_service(&self, service: &ServiceName, team: &TeamName) -> Result<()> {
+        let (mut tx, id) = self.lock_team(team).await?;
+        lock_service(&mut tx, service.as_str()).await?;
+        sqlx::query("UPDATE services SET team_id = ? WHERE name = ?")
+            .bind(id)
+            .bind(service.as_str())
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
@@ -945,6 +1128,24 @@ impl AccountStore for SqlStore {
         let done = sqlx::query(sql(&[
             INSERT_IGNORE,
             " users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+        ]))
+        .bind(username.as_str())
+        .bind(password_hash)
+        .bind(role.as_str())
+        .bind(now())
+        .execute(&self.pool)
+        .await?;
+        if done.rows_affected() == 0 {
+            return Err(StoreError::Exists("account"));
+        }
+        Ok(())
+    }
+
+    async fn add_user(&self, username: &Username, password_hash: &str, role: Role) -> Result<()> {
+        let done = sqlx::query(sql(&[
+            INSERT_IGNORE,
+            " users (username, password_hash, role, must_change_password, created_at)
+              VALUES (?, ?, ?, TRUE, ?)",
         ]))
         .bind(username.as_str())
         .bind(password_hash)
@@ -1167,28 +1368,30 @@ impl AccountStore for SqlStore {
 }
 
 impl MapStore for SqlStore {
-    async fn set_alias(&self, service: &ServiceName, alias: Option<&ServiceName>) -> Result<()> {
+    async fn set_alias(
+        &self,
+        service: &ServiceName,
+        alias: Option<&ServiceName>,
+        token_id: Option<i64>,
+    ) -> Result<()> {
         let mut tx = self.begin().await?;
+        let team = match token_id {
+            Some(token) => Some(writing(&mut tx, token).await?),
+            None => None,
+        };
         lock(&mut tx, "namespace").await?;
-        if let Some(alias) = alias {
-            let taken: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM services WHERE (name = ? OR alias = ?) AND name <> ?",
-            )
-            .bind(alias.as_str())
-            .bind(alias.as_str())
-            .bind(service.as_str())
-            .fetch_one(&mut *tx)
-            .await?;
-            if taken > 0 {
-                return Err(StoreError::NameTaken(alias.to_string()));
-            }
-            ensure_service(&mut tx, service.as_str()).await?;
+        if let Some(team) = team {
+            owned(&mut tx, service.as_str(), team).await?;
         }
-        sqlx::query("UPDATE services SET alias = ? WHERE name = ?")
-            .bind(alias.map(ServiceName::as_str))
-            .bind(service.as_str())
-            .execute(&mut *tx)
-            .await?;
+        if let Some(alias) = alias {
+            ensure_service(&mut tx, service.as_str()).await?;
+            give_alias(&mut tx, service, alias).await?;
+        } else {
+            sqlx::query("UPDATE services SET alias = NULL WHERE name = ?")
+                .bind(service.as_str())
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         Ok(())
     }
@@ -1200,7 +1403,10 @@ impl MapStore for SqlStore {
     }
 
     async fn map_data(&self) -> Result<MapData> {
-        let services = sqlx::query("SELECT name, alias FROM services ORDER BY name")
+        let services = sqlx::query(
+            "SELECT s.name, s.alias, t.name AS team
+               FROM services s LEFT JOIN teams t ON t.id = s.team_id ORDER BY s.name",
+        )
             .fetch_all(&self.pool)
             .await?
             .iter()
@@ -1208,6 +1414,7 @@ impl MapStore for SqlStore {
                 Ok(Node {
                     name: row.try_get("name")?,
                     alias: row.try_get("alias")?,
+                    team: row.try_get("team")?,
                 })
             })
             .collect::<Result<_>>()?;
@@ -1273,6 +1480,10 @@ impl MapStore for SqlStore {
 
     async fn clear_fault(&self, service: &ServiceName, actor: &Actor) -> Result<bool> {
         let mut tx = self.begin().await?;
+        if let Some(token) = actor.token() {
+            let team = writing(&mut tx, token).await?;
+            owned(&mut tx, service.as_str(), team).await?;
+        }
         let done = sqlx::query("DELETE FROM faults WHERE service = ?")
             .bind(service.as_str())
             .execute(&mut *tx)
@@ -1371,6 +1582,31 @@ impl HistoryStore for SqlStore {
         for run in &mut runs {
             run.findings = findings.remove(&run.id).unwrap_or_default();
         }
-        Ok(runs)
+        let archived = sqlx::query(
+            "SELECT run_id, service, version, environment, findings, created_at
+               FROM broken_archive
+              WHERE (? IS NULL OR service = ?) AND (? IS NULL OR run_id < ?)
+              ORDER BY run_id DESC LIMIT ?",
+        )
+        .bind(service)
+        .bind(service)
+        .bind(before)
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(FailedRun {
+                id: row.try_get("run_id")?,
+                service: row.try_get("service")?,
+                version: row.try_get("version")?,
+                environment: row.try_get("environment")?,
+                created_at: at(row, "created_at")?,
+                findings: decode(&row.try_get::<String, _>("findings")?)?,
+            })
+        })
+        .collect::<Result<_>>()?;
+        Ok(merge_runs(runs, archived, limit))
     }
 }

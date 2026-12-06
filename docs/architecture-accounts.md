@@ -16,7 +16,7 @@ Business rules: [accounts and roles](business-access.md). Design of the page tha
 
 - A user has one role and an enabled or disabled state. A disabled user cannot sign in, and disabling an account deletes its sessions at once.
 - `untrusted` is the role of every new account: it sees only its own account.
-- `reader` views the broker data on the web page. `writer` also manages teams, write tokens and service grants. `admin` also manages users and roles and sees the settings.
+- `reader` views the broker data on the web page. `writer` also manages teams and write tokens (0.4.0: no service grants). `admin` also manages users and roles and sees the settings.
 - Rights are fixed in code (four roles). Role changes take effect on the next request, because the role is read from the database on every request.
 
 ## Passwords
@@ -51,7 +51,7 @@ Business rules: [accounts and roles](business-access.md). Design of the page tha
 ## Initial administrator
 
 - At start-up, after the migrations and before listening, the broker creates `admin` with the password `password` and the role `admin` if no administrator exists, with `must_change_password` set. A transaction-level advisory lock makes this safe with several instances.
-- The account is usable from anywhere the broker is reachable: over HTTPS, or on the plain loopback listener (ADR-060). Its password `password` is accepted only while the flag is set, and it is exempt from the 12-character policy until it is changed.
+- The account is usable from anywhere the broker is reachable: over HTTPS, or on a plain loopback connection (ADR-060, ADR-101). Its password `password` is accepted only while the flag is set, and it is exempt from the 12-character policy until it is changed.
 - Until the first sign-in changes the password, the account can do nothing else (forced change above). The start-up log says that the account was created and never prints the password (REQ-038).
 - Accepted risk (user decision): whoever reaches a new broker first can sign in as `admin` and take it. Operators sign in at once after the first start. Alternatives refused: a setup token printed in the log, creation only by the command line.
 

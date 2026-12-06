@@ -73,8 +73,7 @@ pub async fn run(
         effective.tls_key = own(key);
     }
     // One path alone is refused here with the words of `serve`.
-    let Mode::Tls(tls) = transport::prepare(address, effective.certificate(), effective.key())?
-    else {
+    let Mode::Tls(tls) = transport::prepare(effective.certificate(), effective.key())? else {
         return Err(AppError::LauncherAddress(address));
     };
 

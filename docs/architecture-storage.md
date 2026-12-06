@@ -16,7 +16,7 @@ The broker keeps all its data in the database the operator chooses: MySQL, Postg
 
 The business rules are the same for every engine: the data survives a restart on every engine except memory, and every engine gives the same answers (checked by one test suite, see the quality document).
 
-The three SQL engines keep their constraints in the database (unique names, one active token per team, the alias index). The key-value engines keep the same rules with reservation records and one conditional write per visible change: a publication is visible when its pointer is written, never half-way (no multi-item transaction needed, so it works on every key-value engine).
+The three SQL engines keep their constraints in the database (unique names, one active token per team, the alias index). The key-value engines keep the same rules with reservation records and one atomic step per change: `KvBackend::transact` applies several checks and writes at once or not at all (one lock in memory, one Lua script on Redis, `TransactWriteItems` on DynamoDB, one conditional batch on Cassandra). A publication is visible when its service record is written, never half-way.
 
 Engines keep their own data layout; the broker's Rust code does not know which engine it talks to, except through the store traits.
 
@@ -49,21 +49,23 @@ Engines keep their own data layout; the broker's Rust code does not know which e
 ## Memory engine
 
 - Data is kept in the process only. Each start begins with an empty store and the initial administrator is created again (`admin` with the password `password`, changed at the first sign-in, as in 0.1.0). A start-up warning says so.
-- Decided (user answer, ADR-091): the memory engine is refused on any listener address other than loopback. The set-up form does not offer it then, and a settings file that selects it with a non-loopback listener stops the start with the reason in words. A shared server must use a stored engine. As built (ADR-099): the settings page lists the memory engine also off loopback; the server refuses it and the start stops with the reason.
+- Decided (user answer, ADR-091): the memory engine is refused on any listener address other than loopback; from 0.4.0 also when the token listener (`--http-listen`) is not loopback (departure, ADR-119). The set-up form does not offer it then, and a settings file that selects it with a non-loopback listener stops the start with the reason in words. A shared server must use a stored engine. As built (ADR-099): the settings page lists the memory engine also off loopback; the server refuses it and the start stops with the reason.
 
 ## Key-value layout (Redis, DynamoDB, Cassandra)
 
 - Every record is a JSON document with a version number, kept in a collection (teams, tokens, services, versions, call rows, faults, fault events, runs, users, sessions). Collections belong to one service where that is possible, so a list reads one service's records only.
 - Long documents (an OpenAPI or client document close to the 10 MiB limit) are split into chunks of at most 300 KB, because a DynamoDB item is limited to 400 KB.
-- Names that must be unique (team, service, alias, user name, token hash) are reserved by a record created only if absent.
-- Publication: the new documents are written first; then one conditional write on the service's pointer makes them the current version (readers follow the pointer only). A crash before the pointer leaves unreferenced documents; the start-up sweep that would remove them is not built (ADR-099).
-- As built (ADR-099): key-value engines store aggregate records changed by compare-and-set (`meta/teams`, `meta/accounts`, `meta/names`, `services/<name>`), not one record per entity; the publication rule above still holds.
+- Names that must be unique (team, service, alias, user name, token hash) are reserved by a record created only if absent. Owner (0.4.0, ADR-117, as built): the owner of each service, with its name and aliases, is kept in `meta/names` only; there is no copy in `services/<name>` ([removal](architecture-removal.md)).
+- Publication: the new documents are written first under a new identifier; then one `transact` makes them the current version (readers follow the service record only). A crash before that leaves unreferenced documents; the start-up sweep that would remove them is not built (ADR-099).
+- As built (ADR-099, ADR-117): key-value engines store aggregate records changed by `transact` (`meta/teams`, `meta/accounts`, `meta/names`, `meta/archived`, `services/<name>`), not one record per entity; the publication rule above still holds. Document chunks, run numbers and the publication log are written outside the transaction ([what is not atomic](code-storage.md)).
 
 ## Limits to know
 
 - Each engine has its own limits and its own server: the operator runs and backs up the database server. Redis durability depends on how the Redis server saves its data.
 - Cassandra and DynamoDB reads are bounded by the service scope of each collection; the business volume is assumed, not measured.
 - Redis cluster is not supported in 0.3.0.
+- Cassandra transactions are atomic within one partition only: the records of `meta`, `services`, `faults`, `events` and `runs` share the partition `core`, which grows with the verification results and the outage history (never purged). Transactions use `LOCAL_SERIAL`, so brokers in different data centres are not ordered against each other.
+- DynamoDB needs, besides the table rights, `dynamodb:ConditionCheckItem` for the atomic writes (0.4.0).
 - The SQLite file, the Redis and Cassandra servers and the DynamoDB tables are not encrypted at rest by the broker.
 
 ## Deviations as built (0.3.0, ADR-099)
@@ -73,7 +75,7 @@ The implementation departs from the plan in these points, recorded from the impl
 - MySQL and SQLite store times as BIGINT microseconds, not `DATETIME(6)`.
 - Locks are rows of a `locks` table (the first administrator and the other exclusive steps); the advisory lock, `GET_LOCK` and `BEGIN IMMEDIATE` of the plan are not used.
 - Session expiry uses the broker clock read from PostgreSQL.
-- Key-value engines store aggregate records changed by compare-and-set (see the key-value layout above).
+- Key-value engines store aggregate records changed by `transact` (see the key-value layout above).
 - No start-up sweep of orphan documents or chunks: they are left in place after a failed publication (open debt, roadmap).
 - The set-up test creates the Cassandra keyspace and the DynamoDB table (the database is prepared before the settings are saved).
 - The settings page lists the memory engine also off loopback; the server refuses it (see the memory engine).
@@ -87,4 +89,5 @@ The implementation departs from the plan in these points, recorded from the impl
 
 - Traits stay the contract; SQL engines have their own SQL; key-value engines share one generic store (ADR-086, ADR-087, ADR-088).
 - One database name rule (ADR-089); TLS by default, also for addresses from a flag or the environment (ADR-090); settings per engine (ADR-093); visibility by one pointer write (ADR-094).
+- 0.4.0 (ADR-119, ADR-113 to ADR-117): owner migrations `0005_owners` (PostgreSQL) and `0002_owners` (MySQL, SQLite); the atomic step `KvBackend::transact` on the key-value engines (replaces the no-multi-item rule of ADR-094 for dependent writes); owner kept in `meta/names` only; team removal and reassignment per engine in [removal](architecture-removal.md).
 - Decision numbers ADR-086 to ADR-099 are listed in the architecture decision log.

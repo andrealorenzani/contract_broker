@@ -39,15 +39,28 @@ fn routes() -> Vec<(Method, &'static str, Option<Value>, Role)> {
         (M::GET, "settings", None, Admin),
         (M::GET, "teams", None, Writer),
         (M::POST, "teams", Some(json!({"name": "blue"})), Writer),
-        (M::PUT, "teams/blue/services/shop", None, Writer),
-        (M::DELETE, "teams/blue/services/shop", None, Writer),
         (M::POST, "teams/blue/token", None, Writer),
         (M::DELETE, "teams/blue/token", None, Writer),
         (M::DELETE, "teams/blue", None, Writer),
+        (
+            M::PUT,
+            "services/known/team",
+            Some(json!({"team": "owners"})),
+            Admin,
+        ),
         (M::PUT, "services/known/fault", None, Writer),
         (M::DELETE, "services/known/fault", None, Writer),
         // This broker has no settings file: an allowed change answers 409.
-        (M::PUT, "settings", Some(json!({})), Admin),
+        (
+            M::POST,
+            "users",
+            Some(json!({
+                "username": "made-here", "password": "a temporary password", "role": "reader"
+            })),
+            Admin,
+        ),
+        (M::PUT, "settings/running", Some(json!({})), Admin),
+        (M::PUT, "settings/startup", Some(json!({})), Admin),
         (
             M::PUT,
             "settings/database",
@@ -73,13 +86,19 @@ async fn ok(app: &App, browser: &Browser, method: Method, path: &str, body: Opti
     assert!(reply.status.is_success(), "{path}: {}", reply.text);
 }
 
+/// Status of a registration made with a team token.
+async fn register(app: &App, token: &str, service: &str) -> StatusCode {
+    let path = format!("/api/v1/services/{service}/registration");
+    app.put(&path, token, &json!({})).await.status
+}
+
 /// Status of a publication made with a team token.
 async fn publish(app: &App, token: &str, service: &str) -> StatusCode {
     let path = format!("/api/v1/services/{service}/versions/1/endpoints");
     app.put(&path, token, &openapi("x")).await.status
 }
 
-// covers: REQ-035, REQ-036, REQ-040
+// covers: REQ-035, REQ-036, REQ-040, REQ-078, REQ-081, REQ-082
 #[tokio::test]
 async fn every_role_is_held_to_its_rights() {
     let app = App::new().await;
@@ -193,9 +212,9 @@ async fn writes_are_refused_without_session_or_proof_of_origin() {
     assert_eq!(users[1].role, Role::Untrusted);
 }
 
-// covers: REQ-030, REQ-031, REQ-039
+// covers: REQ-030, REQ-031, REQ-039, REQ-081
 #[tokio::test]
-async fn a_writer_manages_teams_grants_and_the_one_write_token() {
+async fn a_writer_manages_teams_and_the_one_write_token() {
     let app = App::new().await;
     let writer = app.signed_in("writer", Role::Writer).await;
     let create = Some(json!({"name": "red"}));
@@ -203,20 +222,18 @@ async fn a_writer_manages_teams_grants_and_the_one_write_token() {
     assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text);
     let again = call(&app, &writer, Method::POST, "teams", create.clone()).await;
     assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.text);
-    ok(
-        &app,
-        &writer,
-        Method::PUT,
-        "teams/red/services/billing",
-        None,
-    )
-    .await;
-
     let issued = call(&app, &writer, Method::POST, "teams/red/token", None).await;
     assert_eq!(issued.status, StatusCode::CREATED, "{}", issued.text);
     assert_eq!(issued.headers[header::CACHE_CONTROL], "no-store");
     let first = issued.json()["token"].as_str().unwrap().to_owned();
     assert!(first.starts_with("cbt_"));
+    // The token identifies the team: the services it registers are the team's.
+    assert_eq!(
+        publish(&app, &first, "billing").await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(register(&app, &first, "billing").await, StatusCode::CREATED);
+    app.db.team("blue", &["shop"]).await;
     assert_eq!(
         publish(&app, &first, "billing").await,
         StatusCode::NO_CONTENT
@@ -226,7 +243,7 @@ async fn a_writer_manages_teams_grants_and_the_one_write_token() {
     // The token is shown once: no listing ever holds it.
     let listing = call(&app, &writer, Method::GET, "teams", None).await;
     assert!(!listing.text.contains("cbt_"), "{}", listing.text);
-    let team = &listing.json()["teams"][0];
+    let team = &listing.json()["teams"][1];
     assert_eq!(team["name"], "red");
     assert_eq!(team["removed"], false);
     assert_eq!(team["services"], json!(["billing"]));
@@ -245,29 +262,12 @@ async fn a_writer_manages_teams_grants_and_the_one_write_token() {
         StatusCode::NO_CONTENT
     );
     let active = app.db.store.tokens().await.unwrap();
-    assert_eq!(active.iter().filter(|t| t.revoked_at.is_none()).count(), 1);
+    let live = |team: &str| {
+        let active = active.iter().filter(|t| t.revoked_at.is_none());
+        active.filter(|t| t.team == team).count()
+    };
+    assert_eq!((live("red"), live("blue")), (1, 1));
 
-    ok(
-        &app,
-        &writer,
-        Method::DELETE,
-        "teams/red/services/billing",
-        None,
-    )
-    .await;
-    assert_eq!(
-        publish(&app, &second, "billing").await,
-        StatusCode::FORBIDDEN
-    );
-    let none = call(
-        &app,
-        &writer,
-        Method::DELETE,
-        "teams/red/services/billing",
-        None,
-    )
-    .await;
-    assert_eq!(none.status, StatusCode::NOT_FOUND, "{}", none.text);
     ok(&app, &writer, Method::DELETE, "teams/red/token", None).await;
     assert_eq!(
         publish(&app, &second, "billing").await,
@@ -276,15 +276,7 @@ async fn a_writer_manages_teams_grants_and_the_one_write_token() {
     let none = call(&app, &writer, Method::DELETE, "teams/red/token", None).await;
     assert_eq!(none.status, StatusCode::NOT_FOUND, "{}", none.text);
 
-    // Removing a team ends its token and grants and keeps its name.
-    ok(
-        &app,
-        &writer,
-        Method::PUT,
-        "teams/red/services/billing",
-        None,
-    )
-    .await;
+    // Removing a team ends its token and deletes its services; the name stays reserved.
     let third = call(&app, &writer, Method::POST, "teams/red/token", None).await;
     let third = third.json()["token"].as_str().unwrap().to_owned();
     ok(&app, &writer, Method::DELETE, "teams/red", None).await;
@@ -294,14 +286,18 @@ async fn a_writer_manages_teams_grants_and_the_one_write_token() {
     );
     let listing = call(&app, &writer, Method::GET, "teams", None).await;
     assert_eq!(
-        listing.json()["teams"][0],
+        listing.json()["teams"][1],
         json!({"name": "red", "removed": true, "services": [], "token": null})
+    );
+    let services = app.get("/api/v1/services").await.json();
+    assert_eq!(
+        services["services"].as_array().unwrap().len(),
+        1,
+        "{services}"
     );
     let reserved = call(&app, &writer, Method::POST, "teams", create).await;
     assert_eq!(reserved.status, StatusCode::CONFLICT);
     for (method, path) in [
-        (Method::PUT, "teams/red/services/billing"),
-        (Method::DELETE, "teams/red/services/billing"),
         (Method::POST, "teams/red/token"),
         (Method::DELETE, "teams/red/token"),
         (Method::DELETE, "teams/red"),
@@ -313,7 +309,6 @@ async fn a_writer_manages_teams_grants_and_the_one_write_token() {
     }
     for (method, path, body) in [
         (Method::POST, "teams", Some(json!({"name": "no spaces"}))),
-        (Method::PUT, "teams/red/services/%20", None),
         (Method::DELETE, "teams/%20", None),
     ] {
         let reply = call(&app, &writer, method, path, body).await;
@@ -380,7 +375,7 @@ async fn an_administrator_manages_users_and_reads_the_settings() {
     let settings = call(&app, &admin, Method::GET, "settings", None).await;
     let shown = &settings.json()["settings"];
     assert_eq!(shown["listen"], "127.0.0.1:8080");
-    assert_eq!(shown["transport"], "plain_loopback");
+    assert_eq!(shown["transport"], "plain");
     assert_eq!(shown["database_host"], "db.internal");
     assert_eq!(shown["database_name"], "contracts");
     for secret in ["password", "token", "postgres://"] {

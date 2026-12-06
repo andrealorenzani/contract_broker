@@ -4,8 +4,8 @@
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
 - docs/architecture.md § Component map — L10-30 (21 lines)
-- docs/architecture.md § Sub-documents — L31-47 (17 lines)
-- docs/architecture.md § Main technical decisions — L48-66 (19 lines)
+- docs/architecture.md § Sub-documents — L31-51 (21 lines)
+- docs/architecture.md § Main technical decisions — L52-72 (21 lines)
 - docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
 - docs/architecture-start.md § Launch — L5-12 (8 lines)
 - docs/architecture-start.md § Platforms — L13-22 (10 lines)
@@ -99,7 +99,8 @@
 - docs/architecture-security.md § Supply chain — L58-64 (7 lines)
 - docs/architecture-security.md § Additions in 0.2.0 — L65-81 (17 lines)
 - docs/architecture-security.md § Additions in 0.3.0 — L82-90 (9 lines)
-- docs/architecture-security.md § Residual risks — L91-103 (13 lines)
+- docs/architecture-security.md § Additions in 0.4.0 — L91-100 (10 lines)
+- docs/architecture-security.md § Residual risks — L101-113 (13 lines)
 - docs/architecture-transport.md § Architecture: transport and TLS (0.1.0, launcher 0.2.0) — L1-4 (4 lines)
 - docs/architecture-transport.md § Two modes, one listener — L5-19 (15 lines)
 - docs/architecture-transport.md § Launcher mode (0.2.0) — L20-31 (12 lines)
@@ -119,28 +120,58 @@
 - docs/architecture-storage.md § Connections and secrets — L38-48 (11 lines)
 - docs/architecture-storage.md § Memory engine — L49-53 (5 lines)
 - docs/architecture-storage.md § Key-value layout (Redis, DynamoDB, Cassandra) — L54-61 (8 lines)
-- docs/architecture-storage.md § Limits to know — L62-68 (7 lines)
-- docs/architecture-storage.md § Deviations as built (0.3.0, ADR-099) — L69-80 (12 lines)
-- docs/architecture-storage.md § Decided questions — L81-85 (5 lines)
-- docs/architecture-storage.md § Decisions — L86-90 (5 lines)
-- docs/architecture-outage.md § Architecture: outages and severity (0.3.0, planned) — L1-4 (4 lines)
+- docs/architecture-storage.md § Limits to know — L62-70 (9 lines)
+- docs/architecture-storage.md § Deviations as built (0.3.0, ADR-099) — L71-82 (12 lines)
+- docs/architecture-storage.md § Decided questions — L83-87 (5 lines)
+- docs/architecture-storage.md § Decisions — L88-93 (6 lines)
+- docs/architecture-outage.md § Architecture: outages and severity (0.3.0) — L1-4 (4 lines)
 - docs/architecture-outage.md § Declaring an outage — L5-13 (9 lines)
 - docs/architecture-outage.md § The answer — L14-34 (21 lines)
 - docs/architecture-outage.md § Severity — L35-42 (8 lines)
 - docs/architecture-outage.md § Which calls count — L43-47 (5 lines)
 - docs/architecture-outage.md § Limits — L48-53 (6 lines)
 - docs/architecture-outage.md § Decisions — L54-58 (5 lines)
-- docs/architecture-history.md § Architecture: audit history (0.3.0, planned) — L1-4 (4 lines)
+- docs/architecture-history.md § Architecture: audit history (0.3.0) — L1-4 (4 lines)
 - docs/architecture-history.md § Outage history (REQ-069) — L5-12 (8 lines)
 - docs/architecture-history.md § Broken contracts (REQ-070) — L13-18 (6 lines)
 - docs/architecture-history.md § Paging — L19-23 (5 lines)
 - docs/architecture-history.md § Limits — L24-29 (6 lines)
 - docs/architecture-history.md § Decisions — L30-33 (4 lines)
+- docs/architecture-teams.md § Architecture: teams, ownership and registration (0.4.0) — L1-4 (4 lines)
+- docs/architecture-teams.md § Ownership instead of grants — L5-11 (7 lines)
+- docs/architecture-teams.md § Registration — L12-22 (11 lines)
+- docs/architecture-teams.md § Teams and tokens — L23-29 (7 lines)
+- docs/architecture-teams.md § Key-value engines — L30-33 (4 lines)
+- docs/architecture-teams.md § Decisions — L34-37 (4 lines)
+- docs/architecture-removal.md § Architecture: team removal, reassignment and owner checks (0.4.0) — L1-4 (4 lines)
+- docs/architecture-removal.md § Removing a team (REQ-081) — L5-15 (11 lines)
+- docs/architecture-removal.md § Reassigning a service (REQ-082) — L16-22 (7 lines)
+- docs/architecture-removal.md § Owner check and atomic writes (ADR-115) — L23-29 (7 lines)
+- docs/architecture-removal.md § Key-value realisation (ADR-117, as built) — L30-37 (8 lines)
+- docs/architecture-removal.md § How each engine does it — L38-48 (11 lines)
+- docs/architecture-removal.md § Histories across removal (ADR-116) — L49-56 (8 lines)
+- docs/architecture-removal.md § Limits, risks and NFR targets — L57-65 (9 lines)
+- docs/architecture-removal.md § Departures from the first design (ADR-119, as built) — L66-72 (7 lines)
+- docs/architecture-ui.md § Architecture: interface menu, pages and filters (0.4.0) — L1-4 (4 lines)
+- docs/architecture-ui.md § Menu — L5-9 (5 lines)
+- docs/architecture-ui.md § Pages — L10-23 (14 lines)
+- docs/architecture-ui.md § Configuration sections (REQ-078) — L24-33 (10 lines)
+- docs/architecture-ui.md § Map (REQ-074, REQ-075, REQ-077) — L34-41 (8 lines)
+- docs/architecture-ui.md § API page (REQ-076, REQ-077) — L42-48 (7 lines)
+- docs/architecture-ui.md § Account page (REQ-079) — L49-52 (4 lines)
+- docs/architecture-ui.md § REST additions (0.4.0) — L53-67 (15 lines)
+- docs/architecture-ui.md § Non-functional targets (0.4.0, assumptions, not measured) — L68-72 (5 lines)
+- docs/architecture-listeners.md § Architecture: listeners and plain HTTP for token calls (0.4.0) — L1-4 (4 lines)
+- docs/architecture-listeners.md § Listeners — L5-13 (9 lines)
+- docs/architecture-listeners.md § Peer rule for plain connections (ADR-101) — L14-23 (10 lines)
+- docs/architecture-listeners.md § Start-up checks — L24-29 (6 lines)
+- docs/architecture-listeners.md § Decisions — L30-35 (6 lines)
 
 Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 ## Sub-documents (ai-docs)
 
+- ai-docs/architecture-plan-0.4.0.md — PLAN 0.4.0 (built; REFINE 1 done: Q1 and Q2 answered; REFINE 2: REQ-081, REQ-082, steps 13 to 24, departures ADR-119; REFINE 3: built state section, steps 14, 16, 17 aligned with the build): listeners and peer rule, team ownership and registration, pages and filters, admin routes, plugin change, ordered steps 1 to 12 for the Principal Engineer, tests per REQ, NFR and security targets, risks, open questions. Human docs: docs/architecture-teams.md, docs/architecture-ui.md, docs/architecture-listeners.md.
 - ai-docs/architecture-plan-0.3.0.md — PLAN 0.3.0: components, settings per engine, data flows, SQL migration 0004 per dialect, KV layout and engine mapping, atomicity per operation, outage rules, test plan (conformance suite), ordered steps 1 to 14 for the Principal Engineer, NFR, security, risks. Human docs: docs/architecture-storage.md, docs/architecture-outage.md, docs/architecture-history.md.
 - ai-docs/architecture-plan-0.2.0.md — PLAN 0.2.0 (not built yet; REFINE 5 applied): answered product questions Q1 (macOS plain executable, ADR-084) and Q2 (launcher HTTPS with a local certificate, ADR-082), TECHNICAL items, migration sketch `0003_map.sql`, ordered steps 1 to 15 for the Principal Engineer, tests per REQ, NFR and security acceptance, risks.
 - docs/architecture-start.md, docs/architecture-map.md, docs/architecture-distribution.md (0.2.0, human) — indexed in docs/architecture.md.
@@ -154,9 +185,15 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - 0.1.0: PLAN done (REQ-033 to REQ-045, REQ-007, REQ-015 and REQ-030 rewritten). REFINE 2 (user answer on HTTPS) and REFINE 3 (user decisions: initial `admin`/`password` kept, plain HTTP on loopback only without certificate, no self-signed, plugin opt-in kept) applied. Decisions ADR-041 to ADR-063. No question open. Implemented (state in ai-docs/code.md). REFINE 4 (user accepted the engineer's deviations): ADR-044, ADR-059, ADR-063 amended, human docs updated.
 - 0.2.0: PLAN done (REQ-046 to REQ-061; ADR-064 to ADR-084; REFINE 5 applied (Q1, Q2); human docs architecture-start, architecture-map, architecture-distribution; plan in ai-docs/architecture-plan-0.2.0.md). Implemented per the business REQ statuses (REQ-046 to REQ-061). REFINE 6: REQ-048 visibility decided (ADR-085); the code as last read still returns the full database status to every visitor (open for the Principal Engineer). No product question open.
 - 0.3.0: PLAN done, implemented (state in ai-docs/code.md) (REQ-062 to REQ-070; ADR-086 to ADR-098; plan in ai-docs/architecture-plan-0.3.0.md). Human docs architecture-storage, architecture-outage, architecture-history (new). REFINE 1 done: Q1 and Q2 answered by the user (ADR-092, ADR-091). REFINE 2 done: ADR-090 amended (TLS also for addresses from a flag or the environment, opt-out `--database-allow-unencrypted`); ADR-099 records the deviations of the build; human docs updated; no question open.
+- 0.4.0: PLAN done (REQ-072 to REQ-080, REQ-015, REQ-030, REQ-031, REQ-039, REQ-043 to REQ-045, REQ-051; ADR-100 to ADR-112; plan in ai-docs/architecture-plan-0.4.0.md). REFINE 1 done: Q1 and Q2 answered by the user (ADR-100, ADR-101, ADR-102, ADR-103 amended); no question open. Built (state in ai-docs/code.md). REFINE 2 (user decision on REQ-081, REQ-082, REQ-036 rewritten; accepted departures): ADR-113 to ADR-120; plan steps 13 to 24 in ai-docs/architecture-plan-0.4.0.md; built (the removal, reassignment and owner-check work, REFINE 3 aligned the removal document and the plan with the build: ADR-115 to ADR-119 as built); human doc architecture-removal.md.
 
 ## Open questions
 
+- 0.4.0 Q1 closed (user answer A, REFINE 1: a token writes only the services its team owns, REQ-031; an unknown service is registered to that team by the registration route, ADR-103; B refused). Details: ai-docs/architecture-plan-0.4.0.md.
+- 0.4.0 Q2 closed (user answer A, REFINE 1: without a certificate the main listener is plain on any address; non-loopback peers get token calls and reads only, login and web page for loopback peers only; ADR-100, ADR-101). Details: ai-docs/architecture-plan-0.4.0.md.
+- 0.4.0 Q3 CLOSED [SEVERE PRODUCT-CHANGING] (REFINE 2, user answer A: the history stays under the service name and is shown to everyone as recorded): after a removal, a new team that registers the same service name sees the earlier outage and broken-contract history of that name. Options: A (plan default, REQ-069 and REQ-070 keep the histories): the history stays under the name, shown as recorded to everyone; B: the history stays with the removed team and is not shown on the new service (readers see it only in the archive). A: a new owner inherits another team's declarations under the same name; B: the service page looks clean, but a second query path is needed. Consequences are in ADR-116 and ADR-113.
+- 0.4.0 [TECHNICAL] (REFINE 2): the key-value backfill of former grants uses the first team name (ADR-119 item 4), SQL keeps the lowest id (ADR-104): the same former data can give other owners per engine; to align later by reading team ids from the key-value team records (future work, changelog to state it).
+- 0.4.0 [TECHNICAL] (REFINE 2): the team removal page asks the team name typed again (ADR-120); the archive is never deleted by the broker.
 - 0.3.0 Q1 closed (user answer: the AWS default credential chain only; the form asks region and optional endpoint URL): ADR-092.
 - 0.3.0 Q2 closed (user answer: the memory engine is refused on any listener address other than loopback; a shared server uses a stored engine): ADR-091.
 - 0.3.0 [TECHNICAL] Cassandra replication: set-up field, default SimpleStrategy with factor 1; ADR-089.
@@ -172,7 +209,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - Admin API under `/api/v1/admin` with the session cookie (ADR-046); CLI kept (ADR-053).
 - Forced password change gate, admin reset sets a temporary password (ADR-049, ADR-050).
 - Refinements of 0.1.0 (ADR-044, ADR-059, ADR-063): derived CSRF token; JSON content type and Origin on sign-in and registration; TLS 1.3 by configuration with TLS 1.2 code compiled in through sqlx; HTTP/1.1 only with a 30 s header timeout; disabled accounts lose sessions at once; new password differs from the current one; names start with a letter or digit.
-- Team removal is soft (ADR-051); token replacement atomic (ADR-052).
+- Team removal deletes the team's services (ADR-113, REQ-081; soft team row and name reservation, ADR-051); token replacement atomic (ADR-052).
 - Session lifetimes: idle 30 min, absolute 12 h (ADR-043).
 - No login rate limit in 0.1.0 (ADR-058; residual risk, future work).
 - Container: distroless nonroot runtime, `linux/amd64`, port 8443 with a mounted certificate and key, GHCR tags version and latest (ADR-054, ADR-055, ADR-061).
@@ -232,7 +269,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - ADR-048 Initial administrator (REQ-038; amended at 0.1.0 by the user decision "admin/password anywhere") — created at start-up under a transaction-level advisory lock if no administrator exists, as `admin` with the password `password`, the role `admin` and `must_change_password` set; usable from anywhere the broker is reachable (HTTPS, or plain HTTP on loopback, ADR-060); the password `password` is accepted only while this flag is set and is exempt from the 12-character policy until changed; the flag forces the change before any other action — alternatives: a setup token printed in the log, creation only by the command line (refused by the business wording); the risk that whoever reaches the broker first takes the account is accepted by the user and documented.
 - ADR-049 Forced change gate (REQ-038, REQ-040) — while `must_change_password` is set, every session route except reading the session, changing the password and signing out returns 403 `password_change_required` — allow all read routes — the business says "before any other action".
 - ADR-050 Administrator password reset (REQ-034) — the administrator sets a temporary password (same policy), the user must change it at the next sign-in, and the user's sessions end — a generated password shown once — both are fine; the chosen one needs no extra output channel.
-- ADR-051 Team removal (REQ-039) — soft removal: `teams.removed_at` set, active token revoked, grants deleted, the name stays reserved — hard delete (breaks the foreign keys of the audit rows, REQ-004) — refuse while tokens exist (stricter, more steps for the operator) — the audit trail of publications and runs stays intact.
+- ADR-051 Team removal (REQ-039) — soft removal of the team (token revoked, name reserved, grants deleted); its services: superseded by ADR-113 (deleted with the team, REQ-081). Alternatives of the time: hard delete (breaks the audit foreign keys, refused), refuse while tokens exist (refused).
 - ADR-052 Token replacement (REQ-030, amends ADR-036) — the page revokes the active token and issues the new one in one transaction; the partial unique index still refuses a second active token — two requests with a visible gap — inside one transaction no other request sees the gap.
 - ADR-053 Command-line recovery (REQ-035, REQ-037) — `contract_broker admin user list|role|enable|disable|set-password`, `admin team remove`; `set-password` reads standard input and sets a temporary password; the last-administrator rule applies — no recovery path (lock-out risk) — shell access to the host is the root of trust, as in ADR-006.
 - ADR-054 Container base images and listener (REQ-041, REQ-044; amended at 0.1.0 by ADR-061) — build stage `rust:1-bookworm` (latest stable Rust, glibc of bookworm), `cargo build --release --locked`; runtime `gcr.io/distroless/cc-debian12:nonroot`; `ENTRYPOINT` the binary, `CMD serve`, `CONTRACTBROKER_LISTEN=0.0.0.0:8443`, `EXPOSE 8443`, TLS paths set by ENV to the mounted directory, no certificate or key in the image — `debian:bookworm-slim` (shell and packages, larger), `scratch` with a static musl build (smallest, a second build target) — no shell, no package manager, non-root, glibc matched; without the mounted certificate and key the container stops at start-up (REQ-044).
@@ -284,6 +321,28 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 - ADR-099 Deviations of the 0.3.0 build from the plan (0.3.0 implementation, recorded at REFINE 2 from the implementation report; amends ADR-087, ADR-089, ADR-091, ADR-094) — (1) MySQL and SQLite store times as BIGINT microseconds, not `DATETIME(6)`; (2) locks are rows of a `locks` table (first administrator and the other exclusive steps), not the advisory lock, `GET_LOCK` or `BEGIN IMMEDIATE` of the plan; (3) session expiry uses the broker clock read from PostgreSQL; (4) key-value engines store aggregate records changed by compare-and-set (`meta/teams`, `meta/accounts`, `meta/names`, `services/<name>`), not one record per entity; a publication still writes its documents first and then one compare-and-set on the service record; (5) no start-up sweep of orphan documents or chunks (ADR-094 planned one): roadmap; (6) the set-up "test" creates the Cassandra keyspace and the DynamoDB table; (7) the settings page lists the memory engine also off loopback; the server refuses it, the start stops with the reason (ADR-091 planned that the form would not offer it). Alternatives and reasons: not recorded in the implementation report; (5) and (7) are open debt (roadmap).
 
+- ADR-100 Two listeners and plain token calls (REQ-043 to REQ-045, REQ-072; 0.4.0 user decision "publishing security is only the token; calls accepted over http and https") — main listener HTTPS with a certificate and key (every route), plain without them (without a certificate: plain on `server.listen`, any address, user answer Q2); optional token listener `server.http_listen` / `CONTRACTBROKER_HTTP_LISTEN`, plain, off by default — alternatives: one plain listener for everything (passwords on the network, refused), HTTPS-only calls (refused by the user) — the user's decision needs plain token calls next to HTTPS. Supersedes ADR-060 (loopback only).
+- ADR-101 Peer rule for plain connections (REQ-044, REQ-045) — decided per connection by peer address: loopback peers get every route; any other peer gets `/api/v1/**` except `/api/v1/session*`, `/api/v1/accounts`, `/api/v1/admin/**`, plus `/mcp`; other routes 403 `https_required` — alternative: a header or path check (a client can set it, refused) — reason: passwords and cookies stay on loopback; the route set is one list in `transport` (amended by ADR-118: allow-list, Cookie dropped). User answer Q2 (REFINE 1): the rule also applies to the plain main listener without a certificate; login and web page answer 403 `https_required` to other peers.
+- ADR-102 Owner instead of grants (REQ-030, REQ-031, REQ-072; supersedes the grant part of ADR-036 and ADR-051) — `services.team_id` nullable; `team_services` dropped; write scope = owner = token team (the check runs in the store, ADR-115) — alternative: grants kept beside owners (two sources of truth, refused) — reason: one rule, one column. User answer Q1 (REFINE 1): a write needs the owning team; the registration route is the only creator of a service (ADR-103).
+- ADR-103 Registration route (REQ-072, REQ-031) — `PUT /api/v1/services/{service}/registration` with a team token, body `{alias?}`: 201 new or claimed, 204 owned by the token team, 403 another team, 409 alias taken or equal to a name, 422 invalid; the plugin calls it first in verify and publish — alternative: implicit creation on every write (hides the first registration; a verify would register silently, refused) — reason: explicit, one transaction.
+- ADR-104 Migration of grants (TECHNICAL, REQ-072) — owner = lowest team id among the former grants; a service without grant stays unowned; key-value engines read the old grants once at start-up — alternative: the earliest grant (no time column in `team_services`, not available) — reason: deterministic; the changelog says it.
+- ADR-105 Unowned services and removed teams (TECHNICAL, REQ-031, REQ-030) — an unowned service is claimed only through the registration route; a removed team keeps its services, unwritable (its token is revoked) — alternative: release the services on removal (another team could take them, refused); reassignment is future work.
+- ADR-106 Team reads and pages (REQ-073, REQ-006) — `GET /api/v1/teams` and `GET /api/v1/teams/{team}` are open reads (removed teams omitted, 404 for them); pages `/teams` and `/teams/{team}` need a reader session; the menu dropdown uses the same list — alternative: team pages on the admin API (refused: reads stay open).
+- ADR-107 Map grouping and filters on the client (REQ-074, REQ-075) — `GET /api/v1/map` adds `team` per service; grouping and filters are computed in `static/app.js` on the data already sent (ADR-076); one group circle per team — alternative: server-side filters (refused: the map is sent whole and filters are instant on the client).
+- ADR-108 Endpoint listing (REQ-076, REQ-077) — `GET /api/v1/endpoints?service&team&method&path&version`, open; latest version per service by default; at most 1000 rows, `truncated` flag; path filter a case-insensitive substring — alternative: client-side over every definition (refused: the set may be large and each definition is a document).
+- ADR-109 Configuration sections and settings routes (REQ-078, REQ-051, REQ-040) — `PUT /api/v1/admin/settings/running` and `PUT /api/v1/admin/settings/startup` (admin, CSRF) validate, write the settings file atomically and apply at the next start; the database section keeps its routes (ADR-068); each section shown by role — alternative: one settings route (refused: running and start-up validations differ).
+- ADR-110 Account page and forced change redirect (REQ-079, REQ-034, amends ADR-049) — `/account` open to every signed-in account, with the existing session routes (no new API); the forced password change redirects to `/account` — alternative: keep `/config` (refused: untrusted accounts have no configuration).
+- ADR-111 Admin creates accounts (REQ-039, REQ-038; "Create users" section) — `POST /api/v1/admin/users` `{username, password, role}` (admin, CSRF), 201; the password is temporary, changed at first sign-in; CLI `admin user add` for parity (ADR-073) — alternative: public registration only (refused: no role can be given).
+- ADR-112 Plugin and dependencies (REQ-015, REQ-072, REQ-080) — the plugin calls the registration route first in verify and publish; no refusal of plain HTTP, warning kept; `contractbroker.allowInsecureHttp` ignored; example POMs without the skip setting (REQ-080); no new crate in Rust or Java for 0.4.0 — alternative: keep the refusal (refused: the user decided tokens over http).
+- ADR-113 Team removal deletes the team's services (REQ-081, REQ-036; user decision "when a team is removed, you can safely remove the services"; supersedes ADR-105 removed-team rule and the soft part of ADR-051) — one step per engine (ADR-117): token revoked, team marked removed, failed runs archived (ADR-116), services with their children deleted, names and aliases released, `teams.removed_at` and the name reservation kept, `fault_events` kept — alternatives: services kept unwritable (the 0.4.0 build; refused: dead data, names blocked), hard delete of the team row (refused: audit foreign keys), soft delete of the services (refused: more queries on every read path, and the user asked for removal).
+- ADR-114 Reassignment by an administrator (REQ-082, REQ-036) — `PUT /api/v1/admin/services/{service}/team` `{team}` (admin, CSRF) 204; CLI `admin service assign <service> <team>`; target team must exist and not be removed (404); owner changes atomically (ADR-115); the former token is refused at once (403); not written to the histories (assumption) — alternatives: a writer may reassign (refused: REQ-082 gives it to the administrator), reassignment by re-registration after removal only (refused by the user: "an admin can assign services to another team").
+- ADR-115 Owner check inside the write's atomic step (REQ-031, REQ-081, REQ-082; revisits the 0.4.0 owner check in `auth`, which ran before the write and was not in its transaction; as built) — `auth` resolves token to team (401) and refuses early a write to a service owned by another team (fast refusal, kept, ADR-119 item 3); every service write is one store operation taking team and token; the store checks team not removed, token is the team's active token, owner = team (403; 404 unknown service) and writes in the same step (SQL: row locks team, then token, then service; SQLite `BEGIN IMMEDIATE`; Redis: one Lua script; DynamoDB: `TransactWriteItems` with `ConditionCheckItem`; Cassandra: one conditional batch in partition `core`; memory: one lock) — alternative: keep the check in `auth` with a re-check after the write (refused: a write could land after the change), a time window closed by a timestamp (refused: clocks).
+- ADR-116 Histories across removal (REQ-069, REQ-070, REQ-081; amends ADR-097 "not copied"; as built) — removal copies the failed runs of the removed services to `broken_archive` (SQL, migration `0006_archive` PostgreSQL / `0003_archive` MySQL, SQLite) or to `archive/<service>` items keyed by run id (key-value); `GET /api/v1/history/broken-contracts` merges archive and live runs with the run id as its one cursor (ADR-119 item 12; planned: (time, run id)); the archived team name is stored and not exposed by any read (ADR-119 item 13); `fault_events` untouched (no foreign key) — alternatives: keep failed runs of a deleted service (relaxed foreign keys, orphan rows, refused), keep verification results (contradicts REQ-081 as written, refused).
+- ADR-117 Key-value realisation of removal and owner (REQ-081, REQ-082, ADR-094, ADR-099; as built, amended by ADR-119 item 4) — one primitive `KvBackend::transact(ops)`, all or nothing; every dependent write is one `transact` guarded by the versions of `meta/teams` and `meta/names` (token active, owner unchanged; this is the multi-item transaction that ADR-094 excluded, now available on every key-value engine: memory lock, Redis Lua, DynamoDB `TransactWriteItems`, Cassandra conditional batch in partition `core`); owner kept only in `meta/names` (name, aliases, owner), no copy in `services/<name>`; removal = one `transact` (`meta/teams`: removed, token revoked; `meta/names`: services marked `removing`; `meta/archived`: their names), then a sweep per service (copy failed runs to `archive/<service>` by run id, delete collections in batches of at most 100 items, each delete guarded by `removing`, delete the aggregate, release names and aliases), repeated at start-up until nothing is left (idempotent); reads treat `removing` as absent — alternatives: a background job without the flag (a crash leaves services visible: refused), a copy of the owner in the service record (two records to keep equal: refused).
+- ADR-118 Allow-list for remote plain connections (REQ-044, REQ-045; amends ADR-101 as built; user answer 0.4.0 departure) — routes not on the list answer `403 https_required` on a plain connection from a non-loopback peer; the list: token writes under `/api/v1/services/**` and the registration route, reads under `/api/v1/**` except the session, account, admin and set-up routes, and `/mcp`; the `Cookie` header is dropped before routing; a test classifies every router route — alternative: keep the deny-list (new routes open by default, refused).
+- ADR-119 Accepted departures of the 0.4.0 build (REFINE 2; user list; REFINE 3 extended the list) — (1) History menu kept (`/history`, as 0.3.0); (2) Teams dropdown rendered by the server in each page (`templates/base.html`), `GET /api/v1/teams` kept for other clients; (3) owner check in `auth` kept as a fast refusal (401 unknown token, 403 another team's service); the store re-checks inside the write (ADR-115); (4) key-value engines keep the owner in `meta/names` only (no copy in `services/<name>`, no start-up repair of a copy) and backfill the former grants by first team name (byte order; SQL keeps lowest id, ADR-104; the same former data can give other owners per engine: risk, see open questions; the former grants hold team names, as the build reads them); (5) PostgreSQL owner migration is `0005_owners`, MySQL and SQLite `0002_owners` (planned `0004`); (6) remote plain allow-list, set-up routes refused and cookies dropped (ADR-118); (7) memory store refused when the token listener `--http-listen` is not loopback (ADR-091 extended); (8) Dockerfile plain HTTP through empty TLS variables (ADR-054 and ADR-061 relaxed for the image); (9) `admin team revoke` removed (token revoke stays `admin token revoke`); (10) map stays at `/map`; (11) fault marking in the map's side panel (REQ-056); (12) broken-contract cursor is the run id, not (time, run id) (ADR-116); (13) the archived team name is stored but not exposed by any read; (14) one "assign a service" form on the team page, shown to administrators only (ADR-120; the route stays admin-only, ADR-114); (15) the key-value atomic step is `KvBackend::transact` on every key-value engine (ADR-117 amends ADR-094).
+- ADR-120 Removal controls and rights (REQ-036, REQ-081, REQ-082) — writers and administrators remove a team (REQ-036, as written: residual risk); the page asks the team name typed again before removal (TECHNICAL control, no API change); administrators only reassign; the rights are decided in the one pure function (`rights.rs`) with one new right per action; the CLI has `admin team remove` and `admin service assign` (REQ-050 parity) — alternative: a confirmation flag on the API (refused: the page is the only human path and CSRF already protects it).
+
 ## Component map
 
 See docs/architecture.md (diagram) and the sub-documents. Rust modules (0.1.0): config, transport (ADR-059 to ADR-062: listener mode, certificate loading, TLS accept loop, HSTS), model, store, auth, account, session, rights, api, definitions, resolve, web, ui, admin, app, error. Java modules: contract-annotations (ADR-035), contract-core (reads JSON/YAML OpenAPI and converts Swagger 2.0), contract-analysis, contract-broker-client, contract-maven-plugin.
@@ -328,7 +387,18 @@ See docs/architecture-quality.md § Crate and library shortlist (versions, licen
 - `rmcp` 3.12.1 (Apache-2.0, MSRV 1.88), `open` 5.4.5 (MIT), `toml` 1.2.3 (MIT or Apache-2.0), `directories` 6.0.0 (MIT or Apache-2.0). Maven: `central-publishing-maven-plugin` 0.12.0 (Apache-2.0); gpg, source and javadoc plugins at the latest 3.x (to fix at coding time). MSRV of toml, open and directories checked at coding time (`cargo check` on the local 1.100 toolchain is the floor used by the project).
 - Rejected: `webbrowser` 1.2.8 (MIT OR Apache-2.0, equivalent; `open` chosen for the simpler API), hand-written MCP (ADR-079), `keyring` (not portable for the first release), JSON settings file (ADR-069).
 
+## NFR targets 0.4.0 (assumptions, not measured; detail in ai-docs/architecture-plan-0.4.0.md)
+
+- Registration under 50 ms; endpoint listing under 300 ms for 10 000 rows, 1000-row cap; map of 500 services under 1 s; migration of 10 000 services under 5 s.
+- Security: per-connection peer rule (ADR-101); owner check in the write transaction; no credential other than a team token on plain HTTP from a non-loopback peer.
+
+## Crates 0.4.0
+
+- No new crate in Rust or Java (ADR-112). Existing: axum, tokio, sqlx and the engine crates, rustls (second listener), the Java HTTP client (registration call).
+
 ## Risks (for future work)
+
+- 0.4.0: client-side filter logic has no JavaScript test runner (covered by served-asset checks only); migration owner choice (ADR-104) to announce in the changelog; removed teams' services unwritable (ADR-105); plain token calls expose the token on a network by user decision (ADR-100).
 
 - 0.3.0: scope size (six engines, three client libraries, outage, history): batches at release; the conformance suite is the gate. Docker needed for the coverage run. Cassandra and DynamoDB limits (partition by service scope, 300 KB chunks, on-demand cost is the owner's). Redis durability is the server's configuration; no cluster. Container image size (AWS SDK). Memory engine: the 0.1.0 administrator bootstrap returns after each restart (Q2). A component can declare only its own outage (token scope): consumers cannot report a provider down with their own token (tell users).
 - 0.2.0: Safari cookie on `serve`'s plain loopback and on the launcher's certificate (to verify on a Mac, ADR-082); macOS Gatekeeper and Windows SmartScreen for unsigned executables (ADR-084); Windows console (ADR-066); database password in clear in the settings file (business accepted); fault history absent; `rmcp` dependency count and build time; Maven Central first real publish only at the first tag and versions immutable; example end-to-end run manual; REQ-051 wording to align (ADR-068); Maven 4 not supported by the Central publishing plugin (keep Maven 3.9.x in the release job).

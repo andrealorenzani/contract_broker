@@ -10,7 +10,7 @@ The broker keeps a history of the outages declared by the teams and of the contr
 ## Decisions
 
 - The history keeps what was declared, not what was detected: the broker still never detects an outage by itself.
-- Histories are kept without a time limit (assumption); no deletion is offered in 0.3.0.
+- Histories are kept without a time limit (assumption); no deletion is offered in 0.3.0. From 0.4.0 the histories are kept when a team is removed or a service is reassigned (assumption, REQ-081, REQ-082); each entry keeps the team and service names as recorded.
 
 ## Known limitations
 

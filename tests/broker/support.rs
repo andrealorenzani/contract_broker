@@ -23,7 +23,7 @@ use contract_broker::{
     auth,
     config::{DEFAULT_BODY_LIMIT, RuntimeSettings},
     model::{Role, ServiceName, TeamName, Username},
-    store::{AccountStore, AdminStore, postgres::PgStore, postgres::PoolSettings},
+    store::{AccountStore, AdminStore, Store, postgres::PgStore, postgres::PoolSettings},
 };
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
@@ -118,16 +118,30 @@ impl Db {
         }
     }
 
-    /// A team with a token that covers the services; returns the clear token and its id.
+    /// A further database on the same server, without any table.
+    pub async fn empty_database(&self) -> String {
+        let name = format!("{}_empty", self.url.rsplit('/').next().unwrap());
+        let mut admin = PgConnection::connect(&self.url).await.expect("connect");
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+            .execute(&mut admin)
+            .await
+            .expect("create database");
+        admin.close().await.expect("close");
+        let (server, _) = self.url.rsplit_once('/').unwrap();
+        format!("{server}/{name}")
+    }
+
+    /// A team with a token that has registered the services; returns the clear token and its
+    /// id.
     pub async fn team(&self, team: &str, services: &[&str]) -> (String, i64) {
         let team = TeamName::new(team).unwrap();
         self.store.add_team(&team).await.unwrap();
-        for service in services {
-            let service = ServiceName::new(*service).unwrap();
-            self.store.grant(&team, &service).await.unwrap();
-        }
         let token = auth::generate().unwrap();
         let id = self.store.add_token(&team, &token.hash).await.unwrap();
+        for service in services {
+            let service = ServiceName::new(*service).unwrap();
+            self.store.register(&service, None, id).await.unwrap();
+        }
         (token.clear, id)
     }
 }
@@ -173,7 +187,7 @@ impl Browser {
 pub fn settings() -> RuntimeSettings {
     RuntimeSettings {
         listen: "127.0.0.1:8080".into(),
-        transport: "plain_loopback",
+        transport: "plain",
         database_engine: "postgres".into(),
         database_host: "db.internal".into(),
         database_name: Some("contracts".into()),

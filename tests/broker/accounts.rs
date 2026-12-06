@@ -388,7 +388,7 @@ async fn the_initial_administrator_must_change_its_password_first() {
         assert_error(&reply, StatusCode::FORBIDDEN, "password_change_required");
     }
     let page = app.browse(&browser, Method::GET, "/", None).await;
-    assert_eq!(page.headers[header::LOCATION], "/config");
+    assert_eq!(page.headers[header::LOCATION], "/account");
     assert_eq!(session(&app, &browser).await.status, StatusCode::OK);
 
     let new = "the operator's password";

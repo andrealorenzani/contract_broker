@@ -18,6 +18,8 @@ pub struct Node {
     pub name: String,
     /// Alias.
     pub alias: Option<String>,
+    /// The team that owns the service.
+    pub team: Option<String>,
 }
 
 /// One endpoint a version calls, with the severity of its loss.
@@ -131,6 +133,8 @@ pub struct Service {
     pub name: String,
     /// Alias.
     pub alias: Option<String>,
+    /// The team that owns the service.
+    pub team: Option<String>,
     /// The mark, when the service is faulty.
     pub faulty: Option<Fault>,
 }
@@ -307,6 +311,7 @@ pub fn build(data: MapData) -> Map {
         .map(|node| Service {
             name: node.name.clone(),
             alias: node.alias.clone(),
+            team: node.team.clone(),
             faulty: faults.get(node.name.as_str()).map(|fault| (*fault).clone()),
         })
         .collect();
@@ -326,6 +331,7 @@ mod tests {
         let node = |name: &str, alias: Option<&str>| Node {
             name: name.into(),
             alias: alias.map(Into::into),
+            team: None,
         };
         let call = |caller: &str, provider: &str, count| RawCall {
             caller: caller.into(),
@@ -430,6 +436,7 @@ mod tests {
         let node = |name: &str, alias: Option<&str>| Node {
             name: name.into(),
             alias: alias.map(Into::into),
+            team: None,
         };
         let data = MapData {
             services: ["warns", "mixed", "default", "pay", "both", "far"]

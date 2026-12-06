@@ -13,14 +13,12 @@
 
   <groupId>name.andrealorenzani.contractbroker.example</groupId>
   <artifactId>example-producer</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <name>example-producer</name>
   <description>Example service that other services call</description>
 
   <properties>
     <java.version>17</java.version>
-    <!-- No broker is needed to build. Use -Dcontractbroker.skip=false to publish and verify. -->
-    <contractbroker.skip>true</contractbroker.skip>
   </properties>
 
   <dependencies>

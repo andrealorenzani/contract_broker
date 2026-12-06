@@ -31,11 +31,11 @@ Administration (session, CSRF, rights as in [accounts](architecture-accounts.md)
 
 - `GET /admin/users` (admin); `PUT /admin/users/{name}/role` `{role}` (admin); `PUT /admin/users/{name}/disabled` `{disabled}` (admin; disabling deletes the account's sessions at once); `PUT /admin/users/{name}/password` `{password}` temporary password (admin).
 - `GET /admin/teams` (writer): teams with services, active token id and creation time, removed teams marked; never a token.
-- `POST /admin/teams` `{name}` (writer), 201; `DELETE /admin/teams/{team}` (writer): removes the team (its active token is revoked, its grants deleted, the name stays reserved), 204.
-- `PUT /admin/teams/{team}/services/{service}` and `DELETE` the same path (writer): grant and remove grant, 204.
+- `POST /admin/teams` `{name}` (writer), 201; `DELETE /admin/teams/{team}` (writer): removes the team (its active token is revoked at once, its services are deleted with their data, the name stays reserved (ADR-113, REQ-081)), 204; `PUT /admin/services/{service}/team` `{team}` (admin, CSRF): assigns a service to another team, 204 (ADR-114, REQ-082).
+- Removed in 0.4.0: the grant routes (ADR-102). A team owns the services it registered ([teams](architecture-teams.md)).
 - `POST /admin/teams/{team}/token` (writer): issue a token; if the team has an active one it is replaced in the same transaction. 201 with `{token}`, shown once, `Cache-Control: no-store`.
 - `DELETE /admin/teams/{team}/token` (writer): revoke the active token, 204; the next request with it gets 401 (REQ-030).
-- `GET /admin/settings` (admin): start-up settings, read-only: listen address, transport mode (HTTPS or plain loopback), certificate file path (never the key), body limit, pool size, request timeout, database host and database name. Never the database user, password or any token.
+- `GET /admin/settings` (admin): all settings (0.4.0: editable in five sections, see [UI](architecture-ui.md)): listen address, transport mode (HTTPS or plain loopback), certificate file path (never the key), body limit, pool size, request timeout, database host and database name. Never the database user, password or any token.
 
 Errors use the broker's JSON form `{"error", "message"}`: 401 `unauthenticated` or `invalid_credentials`, 403 `forbidden`, `password_change_required` or `csrf_failed`, 404 unknown user, team or service, 409 `conflict`, 413 `too_large`, 422 `invalid` (name, password policy, or a new password equal to the current one).
 
@@ -47,7 +47,7 @@ The rights are decided only by `rights::allows(role, right)`; every handler call
 |---|---|---|---|---|
 | own account, own password | yes | yes | yes | yes |
 | view broker data on the web page | no | yes | yes | yes |
-| manage teams, grants, write tokens | no | no | yes | yes |
+| manage teams, write tokens | no | no | yes | yes |
 | manage users and roles, reset passwords | no | no | no | yes |
 | view settings | no | no | no | yes |
 
@@ -57,7 +57,7 @@ Set in the environment (`CONTRACTBROKER_*`, see [broker](architecture-broker.md)
 
 ## Command line (kept)
 
-`contract_broker admin team add|grant|revoke|remove`, `admin token issue|revoke|list`, `admin user list|role|enable|disable|set-password`. `set-password` reads the password from standard input, never from the arguments; the password it sets is temporary. The same store rules apply, so the last administrator cannot be lost. `app::run` takes the input as a reader (standard input in `main`), so the tests run `set-password` without a process.
+`contract_broker admin team add|remove`, `admin service assign <service> <team>`, `admin token issue|revoke|list` (`admin team revoke` removed, departure ADR-119: a token is revoked with `admin token revoke`), `admin user list|role|enable|disable|set-password`. `set-password` reads the password from standard input, never from the arguments; the password it sets is temporary. The same store rules apply, so the last administrator cannot be lost. `app::run` takes the input as a reader (standard input in `main`), so the tests run `set-password` without a process.
 
 ## Decisions
 

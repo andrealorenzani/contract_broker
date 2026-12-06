@@ -6,9 +6,11 @@
 
 mod account;
 mod admin;
+mod endpoints;
 mod history;
 mod map;
 mod setup;
+mod teams;
 
 use std::{sync::Arc, time::Duration, time::Instant};
 
@@ -121,6 +123,8 @@ pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Route
             get(resolve_endpoints::<S>),
         )
         .merge(map::routes::<S>())
+        .merge(teams::routes::<S>())
+        .merge(endpoints::routes::<S>())
         .merge(history::routes::<S>())
         .merge(setup::routes::<S>())
         .merge(

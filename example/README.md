@@ -11,9 +11,12 @@ Until the libraries are published for your version, install them from this repos
 
 ```sh
 mvn -f java/pom.xml install -DskipTests
-mvn -f example/producer/pom.xml package
-mvn -f example/consumer/pom.xml package
+mvn -f example/producer/pom.xml package -Dcontractbroker.skip=true
+mvn -f example/consumer/pom.xml package -Dcontractbroker.skip=true
 ```
+
+Both POMs run the `verify` and `publish` goals in `package`, and these need a running broker.
+`-Dcontractbroker.skip=true` builds without one.
 
 ## Publish and verify
 
@@ -21,12 +24,14 @@ mvn -f example/consumer/pom.xml package
    `contract_broker serve --listen 127.0.0.1:8080` (set `CONTRACTBROKER_DATABASE_URL`).
 2. Create a team and a token (`contract_broker admin team add demo`, `contract_broker admin token issue demo`)
    and set `CONTRACTBROKER_TOKEN` to it.
-3. Run both builds with the goals enabled, the producer first:
+3. Run both builds, the producer first:
 
 ```sh
-mvn -f example/producer/pom.xml package -Dcontractbroker.skip=false
-mvn -f example/consumer/pom.xml package -Dcontractbroker.skip=false
+mvn -f example/producer/pom.xml package
+mvn -f example/consumer/pom.xml package
 ```
+
+Each service is registered to the team of the token on its first build; nothing has to be granted.
 
 The map page of the broker then shows a line from `example-consumer` to `example-producer`.
 Publishing happens only on the `main` branch (`-Dcontractbroker.branch=main` forces it).

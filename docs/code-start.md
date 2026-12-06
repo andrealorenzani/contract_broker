@@ -26,7 +26,7 @@ What a caller sees of the database is a `DatabaseView` (`src/store/mod.rs`), use
 - Migration `0003_map.sql` (PostgreSQL) adds the alias, the calls of each version and the faults.
 - `src/map.rs` builds the map and the notifications without I/O: red for a direct caller of a faulty service, yellow for a service it calls.
 - Routes: `GET /map`, `GET /faults`, `PUT /services/{s}/alias` (team token), `PUT|DELETE /services/{s}/fault` (team token), `PUT|DELETE /admin/services/{s}/fault` (writer or administrator).
-- Page `/map`, drawn by `static/app.js` as SVG.
+- Pages `/map` (SVG by `static/app.js`: one circle per team, filters by status, team and name, a click opens `/api?service=`), `/api` (endpoint list with filters), `/teams`.
 
 ## MCP
 

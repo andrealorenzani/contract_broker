@@ -182,7 +182,7 @@ pub enum Role {
     Untrusted,
     /// Views the broker data.
     Reader,
-    /// Also manages teams, write tokens and service grants.
+    /// Also manages teams and write tokens.
     Writer,
     /// Also manages users and roles.
     Admin,

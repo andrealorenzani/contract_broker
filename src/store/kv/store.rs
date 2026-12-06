@@ -12,15 +12,16 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Blob, KvBackend, KvStore, decode, encode};
+use super::{ATTEMPTS, Action, Blob, Changes, KvBackend, KvStore, Op, decode, encode};
 use crate::{
     map::{self, AffectedComponent, CallSummary, Fault, MapData, Node, RawCall},
     model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
     store::{
         Access, AccountStore, ActiveClients, ActiveToken, Actor, AdminStore, Consumer, Credentials,
         DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun, FaultEvent, Finding,
-        HistoryStore, MapStore, NewRun, NewSession, Publication, Result, Run, ServiceInfo,
-        SessionRecord, Status, Store, StoreError, TeamOverview, TokenInfo, User, VersionInfo,
+        HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, Result, Run,
+        ServiceInfo, SessionRecord, Status, Store, StoreError, TeamOverview, TokenInfo, User,
+        VersionInfo,
     },
 };
 
@@ -30,6 +31,8 @@ const ACCOUNTS: &str = "accounts";
 const NAMES: &str = "names";
 const SERVICES: &str = "services";
 const FAULTS: &str = "faults";
+/// Names of removed services, whose histories are still read.
+const ARCHIVED: &str = "archived";
 
 #[derive(Default, Serialize, Deserialize)]
 struct Teams {
@@ -40,6 +43,8 @@ struct Teams {
 #[derive(Default, Serialize, Deserialize)]
 struct Team {
     removed: bool,
+    /// Grants of releases before 0.4.0, read once at start-up to give services their team.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     grants: BTreeSet<String>,
     tokens: Vec<Token>,
 }
@@ -166,14 +171,33 @@ impl Accounts {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Name {
     alias: Option<String>,
+    /// The team that owns the service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    team: Option<String>,
     created: DateTime<Utc>,
+    /// The service is being removed: readers do not see it.
+    #[serde(default)]
+    removing: bool,
 }
 
 /// Every service with its alias: one record, so that names and aliases stay unique.
 type Names = BTreeMap<String, Name>;
+
+/// Refuses an alias that is the name or the alias of another service.
+fn check_alias(names: &Names, service: &ServiceName, alias: &ServiceName) -> Result<()> {
+    let taken = names.iter().any(|(name, entry)| {
+        name != service.as_str()
+            && (name == alias.as_str() || entry.alias.as_deref() == Some(alias.as_str()))
+    });
+    if taken {
+        Err(StoreError::NameTaken(alias.to_string()))
+    } else {
+        Ok(())
+    }
+}
 
 /// The service with this name or alias; a name wins.
 fn lookup<'a>(names: &'a Names, wanted: &str) -> Option<(&'a String, &'a Name)> {
@@ -208,6 +232,19 @@ struct Deployed {
     version: String,
     at: DateTime<Utc>,
     token_id: i64,
+}
+
+impl Teams {
+    /// The team of an active token.
+    fn writer(&self, token_id: i64) -> Result<&str> {
+        self.teams
+            .iter()
+            .find(|(_, team)| {
+                !team.removed && team.active().is_some_and(|token| token.id == token_id)
+            })
+            .map(|(name, _)| name.as_str())
+            .ok_or(StoreError::Unknown("token"))
+    }
 }
 
 impl Service {
@@ -245,10 +282,17 @@ struct StoredRun {
     created: DateTime<Utc>,
     token_id: i64,
     findings: Vec<Finding>,
+    /// The owner at the removal, kept with an archived run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    team: Option<String>,
 }
 
 fn runs_of(service: &str) -> String {
     format!("runs/{service}")
+}
+
+fn archive_of(service: &str) -> String {
+    format!("archive/{service}")
 }
 
 fn events_of(service: &str) -> String {
@@ -260,30 +304,184 @@ fn calls_provider(calls: &[CallSummary], names: &[&str]) -> bool {
 }
 
 impl<B: KvBackend> KvStore<B> {
+    /// The services that readers see.
     async fn names(&self) -> Result<Names> {
-        self.read(META, NAMES).await
+        let mut names: Names = self.read(META, NAMES).await?;
+        names.retain(|_, entry| !entry.removing);
+        Ok(names)
+    }
+
+    /// Checks that a write may be made: the service is in the broker and, with a token, the
+    /// token is active and its team owns the service. Returns the conditions under which
+    /// that still holds: every write is made in one transaction with them.
+    async fn permit(&self, service: &str, token_id: Option<i64>) -> Result<Vec<Op>> {
+        let mut conditions = Vec::new();
+        let team = match token_id {
+            Some(id) => {
+                let teams = self.latest::<Teams>(META, TEAMS).await?;
+                let team = teams.value.writer(id)?.to_owned();
+                conditions.extend(teams.unchanged());
+                Some(team)
+            }
+            None => None,
+        };
+        let names = self.latest::<Names>(META, NAMES).await?;
+        let listed = names
+            .value
+            .get(service)
+            .filter(|entry| !entry.removing)
+            .ok_or(StoreError::Unknown("service"))?;
+        if team.is_some() && listed.team != team {
+            return Err(StoreError::NotOwner);
+        }
+        conditions.extend(names.unchanged());
+        Ok(conditions)
+    }
+
+    /// Changes the record of a service, in one step with the check of the owner.
+    async fn write_service<R: Send>(
+        &self,
+        service: &str,
+        token_id: i64,
+        mut change: impl FnMut(&mut Service) -> Result<R> + Send,
+    ) -> Result<R> {
+        for attempt in 0..ATTEMPTS {
+            let ops = self.permit(service, Some(token_id)).await?;
+            let mut record = self.latest::<Service>(SERVICES, service).await?;
+            let result = change(&mut record.value)?;
+            let mut changes = Changes {
+                ops,
+                ..Changes::default()
+            };
+            self.replacing(&mut changes, &record).await?;
+            if self.apply(changes).await? {
+                return Ok(result);
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
     }
 
     async fn service(&self, name: &str) -> Result<Service> {
         self.read(SERVICES, name).await
     }
 
-    /// Creates the service if it is new, unless its name is already the alias of another one.
-    async fn ensure_service(&self, service: &str) -> Result<()> {
+    /// Finishes the removal of every service marked for it: those of a team being removed,
+    /// and those a crash left. Safe to run again.
+    pub(super) async fn sweep(&self) -> Result<()> {
+        let names: Names = self.read(META, NAMES).await?;
+        for (name, listed) in names {
+            if listed.removing {
+                self.remove_service(&name).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies the steps only while the service is still marked for removal: once another
+    /// sweep released the name, a new service of that name is not touched. False when the
+    /// service is not marked any more.
+    async fn while_removing(&self, service: &str, ops: &[Op]) -> Result<bool> {
+        for attempt in 0..ATTEMPTS {
+            let names = self.latest::<Names>(META, NAMES).await?;
+            if !names.value.get(service).is_some_and(|e| e.removing) {
+                return Ok(false);
+            }
+            let mut all: Vec<Op> = names.unchanged().into_iter().collect();
+            all.extend_from_slice(ops);
+            if self.backend.transact(all).await? {
+                return Ok(true);
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
+    }
+
+    /// Deletes everything stored for a service that is marked for removal. No write can
+    /// reach it: each one requires an unmarked name. Each step can be repeated; the name is
+    /// released last.
+    async fn remove_service(&self, service: &str) -> Result<()> {
+        let names: Names = self.read(META, NAMES).await?;
+        let Some(listed) = names.get(service).filter(|e| e.removing) else {
+            return Ok(());
+        };
+        let team = listed.team.clone().unwrap_or_default();
+        let runs = runs_of(service);
+        for (key, mut run) in self.all::<StoredRun>(&runs).await? {
+            if run.outcome == Status::Fail {
+                run.team.get_or_insert_with(|| team.clone());
+                run.findings
+                    .retain(|finding| finding.status == Status::Fail);
+                self.write(&archive_of(service), &key, &run).await?;
+            }
+            let delete = [Op::new(&runs, &key, Action::Delete)];
+            if !self.while_removing(service, &delete).await? {
+                return Ok(());
+            }
+        }
+        let publications = format!("publications/{service}");
+        for (key, _) in self.backend.list(&publications).await? {
+            self.backend.delete(&publications, &key).await?;
+        }
+        let record = self.service(service).await?;
+        // Read before the check: the chunks are those of the removed service.
+        if !self.while_removing(service, &[]).await? {
+            return Ok(());
+        }
+        for version in record.versions {
+            let blobs = version.endpoints.iter().chain(&version.clients);
+            for blob in blobs.chain(version.externals.values()) {
+                self.delete_blob(blob).await?;
+            }
+        }
+        for attempt in 0..ATTEMPTS {
+            let mut names = self.latest::<Names>(META, NAMES).await?;
+            if !names.value.get(service).is_some_and(|e| e.removing) {
+                return Ok(());
+            }
+            names.value.remove(service);
+            let mut changes = Changes::default();
+            self.replacing(&mut changes, &names).await?;
+            changes.ops.extend([
+                Op::new(SERVICES, service, Action::Delete),
+                Op::new(FAULTS, service, Action::Delete),
+            ]);
+            changes
+                .replaced
+                .extend(self.latest::<Service>(SERVICES, service).await?.blob);
+            if self.apply(changes).await? {
+                return Ok(());
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
+    }
+
+    /// Gives the services of the grants of earlier releases their team: with several grants the
+    /// first team by name, as key-value teams have no number. Safe to run again.
+    pub(super) async fn adopt_grants(&self) -> Result<()> {
+        let teams = self.teams_record().await?;
+        if teams.teams.values().all(|team| team.grants.is_empty()) {
+            return Ok(());
+        }
         self.update::<Names, ()>(META, NAMES, |names| {
-            if names.contains_key(service) {
-                return Ok((false, ()));
+            let mut changed = false;
+            for (team, record) in &teams.teams {
+                for service in &record.grants {
+                    if let Some(entry) = names.get_mut(service).filter(|e| e.team.is_none()) {
+                        entry.team = Some(team.clone());
+                        changed = true;
+                    }
+                }
             }
-            if lookup(names, service).is_some() {
-                return Err(StoreError::NameTaken(service.to_owned()));
-            }
-            names.insert(
-                service.to_owned(),
-                Name {
-                    alias: None,
-                    created: Utc::now(),
-                },
-            );
+            Ok((changed, ()))
+        })
+        .await?;
+        self.change_teams(|record| {
+            record
+                .teams
+                .values_mut()
+                .for_each(|team| team.grants.clear());
             Ok((true, ()))
         })
         .await
@@ -356,35 +554,51 @@ impl<B: KvBackend> KvStore<B> {
         Ok(active)
     }
 
-    async fn known(&self, service: &ServiceName) -> Result<()> {
-        if self.names().await?.contains_key(service.as_str()) {
-            Ok(())
-        } else {
-            Err(StoreError::Unknown("service"))
-        }
+    /// The steps that record an event of the outage history.
+    async fn event_step(&self, changes: &mut Changes, event: &FaultEvent) -> Result<()> {
+        let (record, blob) = self.pack(event).await?;
+        let events = events_of(&event.service);
+        changes
+            .ops
+            .push(Op::new(&events, &event.id, Action::Put(record)));
+        changes.written.extend(blob);
+        Ok(())
     }
 
-    async fn add_event(&self, event: &FaultEvent) -> Result<()> {
-        self.write(&events_of(&event.service), &event.id, event)
-            .await
-    }
-
+    /// The mark and its history entry: both, or neither.
     async fn mark(&self, service: &ServiceName, actor: &Actor, event: FaultEvent) -> Result<()> {
-        self.known(service).await?;
-        // The history first: a failure in between leaves an entry, never a silent change.
-        self.add_event(&event).await?;
         let mark = Mark {
             set_by: actor.to_string(),
             set_at: event.at,
         };
-        self.write(FAULTS, service.as_str(), &mark).await
+        for attempt in 0..ATTEMPTS {
+            let mut changes = Changes {
+                ops: self.permit(service.as_str(), actor.token()).await?,
+                ..Changes::default()
+            };
+            // A mark is small: never in chunks.
+            let (record, _) = self.pack(&mark).await?;
+            changes
+                .ops
+                .push(Op::new(FAULTS, service.as_str(), Action::Put(record)));
+            self.event_step(&mut changes, &event).await?;
+            if self.apply(changes).await? {
+                return Ok(());
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
     }
 
     /// The services whose history is asked for.
     async fn history_of(&self, service: Option<&ServiceName>) -> Result<Vec<String>> {
         Ok(match service {
             Some(service) => vec![service.to_string()],
-            None => self.names().await?.into_keys().collect(),
+            None => {
+                let mut all: BTreeSet<String> = self.read(META, ARCHIVED).await?;
+                all.extend(self.names().await?.into_keys());
+                all.into_iter().collect()
+            }
         })
     }
 
@@ -427,14 +641,73 @@ impl<B: KvBackend> Store for KvStore<B> {
 
     async fn access(&self, token_hash: &[u8], service: &str) -> Result<Option<Access>> {
         let record = self.teams_record().await?;
-        Ok(record.teams.values().find_map(|team| {
+        let found = record.teams.iter().find_map(|(name, team)| {
             let token = team.tokens.iter().find(|t| t.hash == token_hash)?;
-            Some(Access {
-                token_id: token.id,
-                revoked: token.revoked.is_some(),
-                granted: team.grants.contains(service),
-            })
+            Some((name, token.id, token.revoked.is_some()))
+        });
+        let Some((team, token_id, revoked)) = found else {
+            return Ok(None);
+        };
+        let names = self.names().await?;
+        let entry = names.get(service);
+        Ok(Some(Access {
+            token_id,
+            revoked,
+            known: entry.is_some(),
+            owned: entry.is_some_and(|e| e.team.as_ref() == Some(team)),
         }))
+    }
+
+    async fn register(
+        &self,
+        service: &ServiceName,
+        alias: Option<&ServiceName>,
+        token_id: i64,
+    ) -> Result<Registration> {
+        for attempt in 0..ATTEMPTS {
+            let teams = self.latest::<Teams>(META, TEAMS).await?;
+            let team = teams.value.writer(token_id)?.to_owned();
+            let mut names = self.latest::<Names>(META, NAMES).await?;
+            let (outcome, mut entry) = match names.value.get(service.as_str()) {
+                Some(entry) => match &entry.team {
+                    Some(owner) if *owner != team => return Ok(Registration::OtherTeam),
+                    // Its removal is being finished.
+                    _ if entry.removing => return Ok(Registration::OtherTeam),
+                    Some(_) => (Registration::Owned, entry.clone()),
+                    None => (Registration::Registered, entry.clone()),
+                },
+                None => {
+                    if lookup(&names.value, service.as_str()).is_some() {
+                        return Err(StoreError::NameTaken(service.to_string()));
+                    }
+                    let entry = Name {
+                        alias: None,
+                        team: None,
+                        created: Utc::now(),
+                        removing: false,
+                    };
+                    (Registration::Registered, entry)
+                }
+            };
+            if let Some(alias) = alias {
+                check_alias(&names.value, service, alias)?;
+                entry.alias = Some(alias.to_string());
+            }
+            if outcome == Registration::Owned && alias.is_none() {
+                return Ok(outcome);
+            }
+            entry.team = Some(team);
+            names.value.insert(service.to_string(), entry);
+            // Name, alias and owner change together, while the token is still active.
+            let mut changes = Changes::default();
+            changes.ops.extend(teams.unchanged());
+            self.replacing(&mut changes, &names).await?;
+            if self.apply(changes).await? {
+                return Ok(outcome);
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
     }
 
     async fn publish(
@@ -445,7 +718,8 @@ impl<B: KvBackend> Store for KvStore<B> {
         document: &Value,
         token_id: i64,
     ) -> Result<()> {
-        self.ensure_service(service.as_str()).await?;
+        // Refused before anything is written, and again when the record is replaced.
+        self.permit(service.as_str(), Some(token_id)).await?;
         // Written first; the compare-and-set of the service record makes it visible.
         let blob = self.write_blob(&encode(document)?).await?;
         let calls = match publication {
@@ -453,7 +727,7 @@ impl<B: KvBackend> Store for KvStore<B> {
             _ => Vec::new(),
         };
         let replaced = self
-            .update::<Service, Option<Blob>>(SERVICES, service.as_str(), |record| {
+            .write_service(service.as_str(), token_id, |record| {
                 let now = Utc::now();
                 let position = record
                     .versions
@@ -487,9 +761,16 @@ impl<B: KvBackend> Store for KvStore<B> {
                         target.externals.insert(provider.to_string(), blob.clone())
                     }
                 };
-                Ok((true, old))
+                Ok(old)
             })
-            .await?;
+            .await;
+        let replaced = match replaced {
+            Ok(replaced) => replaced,
+            Err(refused) => {
+                self.delete_blob(&blob).await?;
+                return Err(refused);
+            }
+        };
         if let Some(old) = replaced {
             self.delete_blob(&old).await?;
         }
@@ -513,7 +794,7 @@ impl<B: KvBackend> Store for KvStore<B> {
         version: &Version,
         token_id: i64,
     ) -> Result<()> {
-        self.update::<Service, ()>(SERVICES, service.as_str(), |record| {
+        self.write_service(service.as_str(), token_id, |record| {
             if record.version(version.as_str()).is_none() {
                 return Err(StoreError::Unknown("version"));
             }
@@ -525,7 +806,7 @@ impl<B: KvBackend> Store for KvStore<B> {
                     token_id,
                 },
             );
-            Ok((true, ()))
+            Ok(())
         })
         .await
     }
@@ -538,6 +819,7 @@ impl<B: KvBackend> Store for KvStore<B> {
             .map(|(name, entry)| ServiceInfo {
                 name,
                 created_at: entry.created,
+                team: entry.team,
             })
             .collect())
     }
@@ -683,7 +965,8 @@ impl<B: KvBackend> Store for KvStore<B> {
         run: &NewRun,
         token_id: i64,
     ) -> Result<i64> {
-        self.ensure_service(service.as_str()).await?;
+        self.permit(service.as_str(), Some(token_id)).await?;
+        // A refused run leaves a gap in the numbers, nothing else.
         let id = self
             .update::<i64, i64>(META, "run_seq", |last| {
                 *last += 1;
@@ -699,10 +982,23 @@ impl<B: KvBackend> Store for KvStore<B> {
             created: Utc::now(),
             token_id,
             findings: run.findings.clone(),
+            team: None,
         };
-        self.write(&runs_of(service.as_str()), &format!("{id:020}"), &stored)
-            .await?;
-        Ok(id)
+        let (runs, key) = (runs_of(service.as_str()), format!("{id:020}"));
+        for attempt in 0..ATTEMPTS {
+            let mut changes = Changes {
+                ops: self.permit(service.as_str(), Some(token_id)).await?,
+                ..Changes::default()
+            };
+            let (record, blob) = self.pack(&stored).await?;
+            changes.ops.push(Op::new(&runs, &key, Action::Put(record)));
+            changes.written.extend(blob);
+            if self.apply(changes).await? {
+                return Ok(id);
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
     }
 
     async fn runs(&self, service: &ServiceName, limit: i64) -> Result<Vec<Run>> {
@@ -731,22 +1027,6 @@ impl<B: KvBackend> AdminStore for KvStore<B> {
             }
             record.teams.insert(team.to_string(), Team::default());
             Ok((true, ()))
-        })
-        .await
-    }
-
-    async fn grant(&self, team: &TeamName, service: &ServiceName) -> Result<()> {
-        self.change_teams(|record| {
-            let added = record.team(team)?.grants.insert(service.to_string());
-            Ok((added, ()))
-        })
-        .await
-    }
-
-    async fn remove_grant(&self, team: &TeamName, service: &ServiceName) -> Result<bool> {
-        self.change_teams(|record| {
-            let removed = record.team(team)?.grants.remove(service.as_str());
-            Ok((removed, removed))
         })
         .await
     }
@@ -791,32 +1071,81 @@ impl<B: KvBackend> AdminStore for KvStore<B> {
     }
 
     async fn teams(&self) -> Result<Vec<TeamOverview>> {
+        let names = self.names().await?;
         Ok(self
             .teams_record()
             .await?
             .teams
             .into_iter()
             .map(|(name, team)| TeamOverview {
-                name,
                 removed: team.removed,
                 token: team.active().map(|token| ActiveToken {
                     id: token.id,
                     created_at: token.created,
                 }),
-                services: team.grants.into_iter().collect(),
+                services: names
+                    .iter()
+                    .filter(|(_, entry)| entry.team.as_ref() == Some(&name))
+                    .map(|(service, _)| service.clone())
+                    .collect(),
+                name,
             })
             .collect())
     }
 
     async fn remove_team(&self, team: &TeamName) -> Result<()> {
-        self.change_teams(|record| {
-            let team = record.team(team)?;
-            team.revoke_active();
-            team.grants.clear();
-            team.removed = true;
-            Ok((true, ()))
-        })
-        .await
+        for attempt in 0..ATTEMPTS {
+            let mut teams = self.latest::<Teams>(META, TEAMS).await?;
+            let record = teams.value.team(team)?;
+            record.revoke_active();
+            record.removed = true;
+            // In one step: the token dies, no team writes, and its services disappear.
+            let mut names = self.latest::<Names>(META, NAMES).await?;
+            let mut marked = Vec::new();
+            for (service, entry) in &mut names.value {
+                if entry.team.as_deref() == Some(team.as_str()) {
+                    entry.removing = true;
+                    marked.push(service.clone());
+                }
+            }
+            let mut changes = Changes::default();
+            self.replacing(&mut changes, &teams).await?;
+            // Written even when unchanged: a registration made meanwhile must not be missed.
+            self.replacing(&mut changes, &names).await?;
+            if !marked.is_empty() {
+                let mut archived = self.latest::<BTreeSet<String>>(META, ARCHIVED).await?;
+                archived.value.extend(marked);
+                self.replacing(&mut changes, &archived).await?;
+            }
+            if self.apply(changes).await? {
+                // Then what is stored for them is deleted, step by step.
+                return self.sweep().await;
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
+    }
+
+    async fn assign_service(&self, service: &ServiceName, team: &TeamName) -> Result<()> {
+        for attempt in 0..ATTEMPTS {
+            let mut teams = self.latest::<Teams>(META, TEAMS).await?;
+            teams.value.team(team)?;
+            let mut names = self.latest::<Names>(META, NAMES).await?;
+            names
+                .value
+                .get_mut(service.as_str())
+                .filter(|entry| !entry.removing)
+                .ok_or(StoreError::Unknown("service"))?
+                .team = Some(team.to_string());
+            let mut changes = Changes::default();
+            changes.ops.extend(teams.unchanged());
+            self.replacing(&mut changes, &names).await?;
+            if self.apply(changes).await? {
+                return Ok(());
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
     }
 
     async fn replace_token(&self, team: &TeamName, token_hash: &[u8]) -> Result<i64> {
@@ -858,6 +1187,17 @@ impl<B: KvBackend> AccountStore for KvStore<B> {
                 return Err(StoreError::Exists("account"));
             }
             record.add(username, password_hash, role, false);
+            Ok((true, ()))
+        })
+        .await
+    }
+
+    async fn add_user(&self, username: &Username, password_hash: &str, role: Role) -> Result<()> {
+        self.change_accounts(|record| {
+            if record.users.contains_key(username.as_str()) {
+                return Err(StoreError::Exists("account"));
+            }
+            record.add(username, password_hash, role, true);
             Ok((true, ()))
         })
         .await
@@ -1058,39 +1398,65 @@ impl<B: KvBackend> AccountStore for KvStore<B> {
 }
 
 impl<B: KvBackend> MapStore for KvStore<B> {
-    async fn set_alias(&self, service: &ServiceName, alias: Option<&ServiceName>) -> Result<()> {
-        self.update::<Names, ()>(META, NAMES, |names| {
-            if let Some(alias) = alias {
-                let taken = names.iter().any(|(name, entry)| {
-                    name != service.as_str()
-                        && (name == alias.as_str()
-                            || entry.alias.as_deref() == Some(alias.as_str()))
-                });
-                if taken {
-                    return Err(StoreError::NameTaken(alias.to_string()));
+    async fn set_alias(
+        &self,
+        service: &ServiceName,
+        alias: Option<&ServiceName>,
+        token_id: Option<i64>,
+    ) -> Result<()> {
+        for attempt in 0..ATTEMPTS {
+            // With a token: only for a service of its team, which this never creates.
+            let mut changes = Changes::default();
+            let mut team = None;
+            if let Some(id) = token_id {
+                let teams = self.latest::<Teams>(META, TEAMS).await?;
+                team = Some(teams.value.writer(id)?.to_owned());
+                changes.ops.extend(teams.unchanged());
+            }
+            let mut names = self.latest::<Names>(META, NAMES).await?;
+            if team.is_some() {
+                // The names record is the one replaced below: its condition is enough.
+                let entry = names.value.get(service.as_str()).filter(|e| !e.removing);
+                let entry = entry.ok_or(StoreError::Unknown("service"))?;
+                if entry.team != team {
+                    return Err(StoreError::NotOwner);
                 }
-                if !names.contains_key(service.as_str()) {
-                    if lookup(names, service.as_str()).is_some() {
+            }
+            let names_value = &mut names.value;
+            if names_value
+                .get(service.as_str())
+                .is_some_and(|e| e.removing)
+            {
+                return Err(StoreError::Unknown("service"));
+            }
+            if let Some(alias) = alias {
+                check_alias(names_value, service, alias)?;
+                if !names_value.contains_key(service.as_str()) {
+                    if lookup(names_value, service.as_str()).is_some() {
                         return Err(StoreError::NameTaken(service.to_string()));
                     }
-                    names.insert(
+                    names_value.insert(
                         service.to_string(),
                         Name {
                             alias: None,
+                            team: None,
                             created: Utc::now(),
+                            removing: false,
                         },
                     );
                 }
             }
-            match names.get_mut(service.as_str()) {
-                Some(entry) => {
-                    entry.alias = alias.map(ServiceName::to_string);
-                    Ok((true, ()))
-                }
-                None => Ok((false, ())),
+            match names_value.get_mut(service.as_str()) {
+                Some(entry) => entry.alias = alias.map(ServiceName::to_string),
+                None => return Ok(()),
             }
-        })
-        .await
+            self.replacing(&mut changes, &names).await?;
+            if self.apply(changes).await? {
+                return Ok(());
+            }
+            self.pause(attempt).await;
+        }
+        Err(Self::contended())
     }
 
     async fn resolve_name(&self, name: &ServiceName) -> Result<Option<ServiceName>> {
@@ -1118,6 +1484,7 @@ impl<B: KvBackend> MapStore for KvStore<B> {
                 .map(|(name, entry)| Node {
                     name,
                     alias: entry.alias,
+                    team: entry.team,
                 })
                 .collect(),
             calls,
@@ -1126,10 +1493,13 @@ impl<B: KvBackend> MapStore for KvStore<B> {
     }
 
     async fn faults(&self) -> Result<Vec<Fault>> {
+        let names = self.names().await?;
         let mut faults: Vec<Fault> = self
             .all::<Mark>(FAULTS)
             .await?
             .into_iter()
+            // A service being removed is not shown.
+            .filter(|(service, _)| names.contains_key(service))
             .map(|(service, mark)| Fault {
                 service,
                 set_by: mark.set_by,
@@ -1157,14 +1527,28 @@ impl<B: KvBackend> MapStore for KvStore<B> {
     }
 
     async fn clear_fault(&self, service: &ServiceName, actor: &Actor) -> Result<bool> {
-        self.known(service).await?;
-        if self.find::<Mark>(FAULTS, service.as_str()).await?.is_none() {
-            return Ok(false);
+        for attempt in 0..ATTEMPTS {
+            let mut changes = Changes {
+                ops: self.permit(service.as_str(), actor.token()).await?,
+                ..Changes::default()
+            };
+            let mark = self
+                .latest::<Option<Mark>>(FAULTS, service.as_str())
+                .await?;
+            let Some(version) = mark.version else {
+                return Ok(false);
+            };
+            changes
+                .ops
+                .push(Op::new(FAULTS, service.as_str(), Action::DeleteAt(version)));
+            let event = FaultEvent::new(service.as_str(), EventKind::Clear, actor, None);
+            self.event_step(&mut changes, &event).await?;
+            if self.apply(changes).await? {
+                return Ok(true);
+            }
+            self.pause(attempt).await;
         }
-        let event = FaultEvent::new(service.as_str(), EventKind::Clear, actor, None);
-        self.add_event(&event).await?;
-        self.backend.delete(FAULTS, service.as_str()).await?;
-        Ok(true)
+        Err(Self::contended())
     }
 }
 
@@ -1198,15 +1582,19 @@ impl<B: KvBackend> HistoryStore for KvStore<B> {
     ) -> Result<Vec<FailedRun>> {
         let mut runs = Vec::new();
         for name in self.history_of(service).await? {
+            let mut stored = self.stored_runs(&name).await?;
+            let archived = self.all::<StoredRun>(&archive_of(&name)).await?;
+            stored.extend(archived.into_iter().map(|(_, run)| run));
             runs.extend(
-                self.stored_runs(&name)
-                    .await?
+                stored
                     .into_iter()
                     .filter(|run| run.outcome == Status::Fail)
                     .filter(|run| before.is_none_or(|before| run.id < before)),
             );
         }
         runs.sort_by_key(|run| std::cmp::Reverse(run.id));
+        // A removal interrupted between the copy and the deletion leaves both.
+        runs.dedup_by_key(|run| run.id);
         runs.truncate(usize::try_from(limit).unwrap_or(0));
         Ok(runs
             .into_iter()

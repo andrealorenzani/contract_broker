@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! Cassandra: one table `kv` in the keyspace, partitioned by collection. Conditional writes are
-//! lightweight transactions. Only prepared or constant statements are used.
+//! Cassandra: one table `kv` in the keyspace. Conditional writes are lightweight transactions,
+//! which are atomic within one partition only: every record that takes part in a transaction
+//! (`meta`, `services`, `faults`, `events/*`, `runs/*`) is in the one partition `core`, with its
+//! collection at the start of its key. The other collections (documents, archive, publication
+//! log) have a partition each. Only prepared or constant statements are used.
 
 use std::{sync::Arc, time::Duration};
 
@@ -12,15 +15,39 @@ use scylla::{
     client::{
         execution_profile::ExecutionProfile, session::Session, session_builder::SessionBuilder,
     },
-    statement::{Consistency, SerialConsistency, prepared::PreparedStatement},
-    value::Row,
+    statement::{
+        Consistency, SerialConsistency,
+        batch::{Batch, BatchType},
+        prepared::PreparedStatement,
+    },
+    value::{CqlValue, Row},
 };
 
-use super::{Item, KvBackend};
+use super::{Action, Item, KvBackend, Op};
 use crate::{
     model::DatabaseName,
     store::{Result, StoreError},
 };
+
+/// The partition of the records that change together.
+const CORE: &str = "core";
+/// Between the collection and the key inside [`CORE`]; no name holds a control character.
+const SEPARATOR: char = '\u{1}';
+
+fn is_core(collection: &str) -> bool {
+    matches!(collection, "meta" | "services" | "faults")
+        || collection.starts_with("events/")
+        || collection.starts_with("runs/")
+}
+
+/// The partition and clustering key of a record.
+fn place(collection: &str, key: &str) -> (String, String) {
+    if is_core(collection) {
+        (CORE.to_owned(), format!("{collection}{SEPARATOR}{key}"))
+    } else {
+        (collection.to_owned(), key.to_owned())
+    }
+}
 
 /// How to reach a Cassandra cluster. It has no `Debug`: it holds a password.
 pub struct CassandraOptions {
@@ -49,6 +76,11 @@ pub struct CassandraBackend {
     replace: PreparedStatement,
     delete: PreparedStatement,
     list: PreparedStatement,
+    list_core: PreparedStatement,
+    check: PreparedStatement,
+    delete_at: PreparedStatement,
+    delete_existing: PreparedStatement,
+    table: String,
 }
 
 fn failure(error: impl std::fmt::Display) -> StoreError {
@@ -113,6 +145,23 @@ impl CassandraBackend {
         .await?;
         let delete = prepare(format!("DELETE FROM {table} WHERE coll = ? AND key = ?")).await?;
         let list = prepare(format!("SELECT key, value FROM {table} WHERE coll = ?")).await?;
+        let list_core = prepare(format!(
+            "SELECT key, value FROM {table} WHERE coll = ? AND key >= ? AND key < ?"
+        ))
+        .await?;
+        // Sets the version it requires: a condition that changes nothing.
+        let check = prepare(format!(
+            "UPDATE {table} SET version = ? WHERE coll = ? AND key = ? IF version = ?"
+        ))
+        .await?;
+        let delete_at = prepare(format!(
+            "DELETE FROM {table} WHERE coll = ? AND key = ? IF version = ?"
+        ))
+        .await?;
+        let delete_existing = prepare(format!(
+            "DELETE FROM {table} WHERE coll = ? AND key = ? IF EXISTS"
+        ))
+        .await?;
         Ok(Self {
             session: Arc::new(session),
             get,
@@ -121,7 +170,68 @@ impl CassandraBackend {
             replace,
             delete,
             list,
+            list_core,
+            check,
+            delete_at,
+            delete_existing,
+            table,
         })
+    }
+
+    /// Releases before 0.4.0 gave every collection its own partition: the records that now
+    /// change together are moved to [`CORE`], keeping their versions. Safe to run again.
+    /// Called when the broker opens the database, not by a test of the connection.
+    pub async fn adopt_layout(&self) -> Result<()> {
+        let table = &self.table;
+        let partitions: Vec<(String,)> = self
+            .session
+            .query_iter(format!("SELECT DISTINCT coll FROM {table}"), ())
+            .await
+            .map_err(failure)?
+            .rows_stream::<(String,)>()
+            .map_err(failure)?
+            .map_err(failure)
+            .try_collect()
+            .await?;
+        for (collection,) in partitions {
+            if !is_core(&collection) {
+                continue;
+            }
+            let rows: Vec<(String, Vec<u8>, i64)> = self
+                .session
+                .query_iter(
+                    format!("SELECT key, value, version FROM {table} WHERE coll = ?"),
+                    (&collection,),
+                )
+                .await
+                .map_err(failure)?
+                .rows_stream::<(String, Vec<u8>, i64)>()
+                .map_err(failure)?
+                .map_err(failure)
+                .try_collect()
+                .await?;
+            for (key, value, version) in rows {
+                let (partition, key) = place(&collection, &key);
+                self.session
+                    .query_unpaged(
+                        format!(
+                            "INSERT INTO {table} (coll, key, value, version) \
+                             VALUES (?, ?, ?, ?) IF NOT EXISTS"
+                        ),
+                        (partition, key, value, version),
+                    )
+                    .await
+                    .map_err(failure)?;
+            }
+            self.session
+                .query_unpaged(
+                    format!("DELETE FROM {table} WHERE coll = ?"),
+                    (&collection,),
+                )
+                .await
+                .map_err(failure)?;
+        }
+        Ok(())
     }
 
     async fn ensure(session: &Session, options: &CassandraOptions) -> Result<()> {
@@ -210,7 +320,7 @@ impl KvBackend for CassandraBackend {
     async fn get(&self, collection: &str, key: &str) -> Result<Option<Item>> {
         let rows = self
             .session
-            .execute_unpaged(&self.get, (collection, key))
+            .execute_unpaged(&self.get, place(collection, key))
             .await
             .map_err(failure)?
             .into_rows_result()
@@ -223,15 +333,17 @@ impl KvBackend for CassandraBackend {
     }
 
     async fn put(&self, collection: &str, key: &str, value: Vec<u8>) -> Result<()> {
+        let (partition, key) = place(collection, key);
         self.session
-            .execute_unpaged(&self.put, (collection, key, value))
+            .execute_unpaged(&self.put, (partition, key, value))
             .await
             .map_err(failure)?;
         Ok(())
     }
 
     async fn create(&self, collection: &str, key: &str, value: Vec<u8>) -> Result<bool> {
-        self.conditional(&self.create, (collection, key, value))
+        let (partition, key) = place(collection, key);
+        self.conditional(&self.create, (partition, key, value))
             .await
     }
 
@@ -243,30 +355,120 @@ impl KvBackend for CassandraBackend {
         value: Vec<u8>,
     ) -> Result<bool> {
         let expected = i64::try_from(expected).map_err(failure)?;
+        let (partition, key) = place(collection, key);
         self.conditional(
             &self.replace,
-            (value, expected + 1, collection, key, expected),
+            (value, expected + 1, partition, key, expected),
         )
         .await
     }
 
     async fn delete(&self, collection: &str, key: &str) -> Result<()> {
+        // A plain delete of a record written by lightweight transactions may be ordered
+        // before them: inside `core` it is one too.
+        let statement = if is_core(collection) {
+            &self.delete_existing
+        } else {
+            &self.delete
+        };
         self.session
-            .execute_unpaged(&self.delete, (collection, key))
+            .execute_unpaged(statement, place(collection, key))
             .await
             .map_err(failure)?;
         Ok(())
     }
 
     async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
-        self.session
-            .execute_iter(self.list.clone(), (collection,))
-            .await
+        let prefix = format!("{collection}{SEPARATOR}");
+        let pager = if is_core(collection) {
+            let end = format!("{collection}\u{2}");
+            self.session
+                .execute_iter(self.list_core.clone(), (CORE, &prefix, end))
+                .await
+        } else {
+            self.session
+                .execute_iter(self.list.clone(), (collection,))
+                .await
+        };
+        let mut found: Vec<(String, Vec<u8>)> = pager
             .map_err(failure)?
             .rows_stream::<(String, Vec<u8>)>()
             .map_err(failure)?
             .map_err(failure)
             .try_collect()
+            .await?;
+        if is_core(collection) {
+            for (key, _) in &mut found {
+                key.drain(..prefix.len().min(key.len()));
+            }
+        }
+        Ok(found)
+    }
+
+    /// One conditional batch on the partition `core`.
+    async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
+        let version = |at: u64| i64::try_from(at).map(CqlValue::BigInt).map_err(failure);
+        let mut batch = Batch::new(BatchType::Logged);
+        let mut values: Vec<Vec<Option<CqlValue>>> = Vec::new();
+        for op in ops {
+            if !is_core(&op.collection) {
+                return Err(failure("a transaction outside its partition"));
+            }
+            let (partition, key) = place(&op.collection, &op.key);
+            let at_key = [CqlValue::Text(partition), CqlValue::Text(key)].map(Some);
+            let (statement, row) = match op.action {
+                Action::Check(at) => {
+                    let mut row = vec![Some(version(at)?)];
+                    row.extend(at_key);
+                    row.push(Some(version(at)?));
+                    (&self.check, row)
+                }
+                Action::Create(value) => {
+                    let mut row = at_key.to_vec();
+                    row.push(Some(CqlValue::Blob(value)));
+                    (&self.create, row)
+                }
+                Action::Replace(at, value) => {
+                    let mut row = vec![Some(CqlValue::Blob(value)), Some(version(at + 1)?)];
+                    row.extend(at_key);
+                    row.push(Some(version(at)?));
+                    (&self.replace, row)
+                }
+                Action::Put(value) => {
+                    let mut row = at_key.to_vec();
+                    row.push(Some(CqlValue::Blob(value)));
+                    (&self.put, row)
+                }
+                Action::Delete => (&self.delete, at_key.to_vec()),
+                Action::DeleteAt(at) => {
+                    let mut row = at_key.to_vec();
+                    row.push(Some(version(at)?));
+                    (&self.delete_at, row)
+                }
+            };
+            batch.append_statement(statement.clone());
+            values.push(row);
+        }
+        let rows = self
+            .session
+            .batch(&batch, values)
             .await
+            .map_err(failure)?
+            .into_rows_result();
+        // A batch without any condition returns no rows.
+        let Ok(rows) = rows else { return Ok(true) };
+        let row: Option<Row> = rows
+            .rows::<Row>()
+            .map_err(failure)?
+            .next()
+            .transpose()
+            .map_err(failure)?;
+        Ok(row.is_none_or(|row| {
+            row.columns
+                .first()
+                .and_then(Option::as_ref)
+                .and_then(CqlValue::as_boolean)
+                .unwrap_or(false)
+        }))
     }
 }

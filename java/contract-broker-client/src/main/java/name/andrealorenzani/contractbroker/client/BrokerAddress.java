@@ -14,12 +14,8 @@ public final class BrokerAddress {
 
   private BrokerAddress() {}
 
-  /**
-   * The base URL without a trailing slash. Plain HTTP is accepted only for a loopback address,
-   * unless it is explicitly allowed, because the token would travel unencrypted. Host names are not
-   * looked up.
-   */
-  public static URI parse(String url, boolean allowInsecureHttp) {
+  /** The base URL without a trailing slash. */
+  public static URI parse(String url) {
     if (url == null || url.isBlank()) {
       throw new IllegalArgumentException("no broker URL: set <brokerUrl> or -Dcontractbroker.url");
     }
@@ -37,12 +33,15 @@ public final class BrokerAddress {
       throw new IllegalArgumentException(
           "the broker URL must not hold credentials, a query or a fragment");
     }
-    if (scheme.equals("http") && !allowInsecureHttp && !isLoopback(uri.getHost())) {
-      throw new IllegalArgumentException(
-          "plain HTTP to " + uri.getHost() + " is refused because the token would not be encrypted:"
-              + " use https, or set contractbroker.allowInsecureHttp=true");
-    }
     return uri;
+  }
+
+  /**
+   * Whether requests to this address leave the machine without encryption, the team token with
+   * them. Host names are not looked up.
+   */
+  public static boolean isPlainToAnotherMachine(URI uri) {
+    return uri.getScheme().equalsIgnoreCase("http") && !isLoopback(uri.getHost());
   }
 
   static boolean isLoopback(String host) {

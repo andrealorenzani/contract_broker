@@ -24,8 +24,8 @@ pub enum ApiError {
     /// Missing, unknown or revoked token.
     #[error("a valid bearer token is required")]
     Unauthorized,
-    /// Valid token whose team may not write for the service.
-    #[error("the token does not cover this service")]
+    /// Valid token whose team does not own the service.
+    #[error("the team of the token does not own this service")]
     Forbidden,
     /// No sign-in session, or one that ended, or a disabled account.
     #[error("sign in first")]
@@ -51,6 +51,9 @@ pub enum ApiError {
     /// The database given at set-up does not answer; the reason never holds the password.
     #[error("{0}")]
     DatabaseUnreachable(String),
+    /// A page, sign-in or account call over plain HTTP from another machine.
+    #[error("this is served over HTTPS, or over plain HTTP from the broker's own machine only")]
+    HttpsRequired,
     /// A request for another host name or from another origin.
     #[error("this broker is not served under that host name or origin")]
     ForbiddenHost,
@@ -91,6 +94,7 @@ impl ApiError {
             Self::DatabaseUnreachable(_) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, "database_unreachable")
             }
+            Self::HttpsRequired => (StatusCode::FORBIDDEN, "https_required"),
             Self::ForbiddenHost => (StatusCode::FORBIDDEN, "forbidden_host"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
@@ -104,6 +108,10 @@ impl ApiError {
 impl From<StoreError> for ApiError {
     fn from(error: StoreError) -> Self {
         match error {
+            // The token was revoked, or its team removed, while the request ran.
+            StoreError::Unknown("token") => Self::Unauthorized,
+            StoreError::Unknown("service") => Self::NotFound("unknown service".into()),
+            StoreError::NotOwner => Self::Forbidden,
             StoreError::Unknown(what) => Self::Invalid(format!("unknown {what}")),
             conflict @ (StoreError::Exists(_)
             | StoreError::LastAdmin

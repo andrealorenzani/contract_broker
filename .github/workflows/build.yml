@@ -112,8 +112,8 @@ jobs:
       - name: Maven settings of this build (mirror of Maven Central)
         run: install -D -m 644 java/ci-settings.xml "$HOME/.m2/settings.xml"
       - run: mvn -B -ntp -f java/pom.xml install -DskipTests
-      - run: mvn -B -ntp -f example/producer/pom.xml package
-      - run: mvn -B -ntp -f example/consumer/pom.xml package
+      - run: mvn -B -ntp -f example/producer/pom.xml package -Dcontractbroker.skip=true
+      - run: mvn -B -ntp -f example/consumer/pom.xml package -Dcontractbroker.skip=true
 
   maven-central:
     name: publish to Maven Central (tags v* only)

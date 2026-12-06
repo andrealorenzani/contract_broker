@@ -13,5 +13,6 @@ mod outage;
 mod setup;
 mod store;
 mod support;
+mod teams;
 mod transport;
 mod web;

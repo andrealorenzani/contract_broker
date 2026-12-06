@@ -8,7 +8,11 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{TryRng, rngs::SysRng};
 use sha2::{Digest, Sha256};
 
-use crate::{error::ApiError, model::ServiceName, store::Store};
+use crate::{
+    error::ApiError,
+    model::ServiceName,
+    store::{Access, Store},
+};
 
 /// Prefix of every token, so that secret scanners can find leaked ones.
 pub const TOKEN_PREFIX: &str = "cbt_";
@@ -52,14 +56,14 @@ pub struct Writer {
     pub token_id: i64,
 }
 
-/// Accepts a write to `service`: 401 for a missing, unknown or revoked token, then 422 for an
-/// invalid name, then 403 for a service the team may not write. Revocations and grants are read
-/// on every call, so they take effect at once.
-pub async fn authorize<S: Store>(
+/// The active token of the request and whether its team owns `service`: 401 for a missing,
+/// unknown or revoked token, then 422 for an invalid name. Revocations are read on every call, so
+/// they take effect at once.
+async fn identify<S: Store>(
     store: &S,
     headers: &HeaderMap,
     service: &str,
-) -> Result<Writer, ApiError> {
+) -> Result<(ServiceName, Access), ApiError> {
     let token = bearer(headers).ok_or(ApiError::Unauthorized)?;
     let name = ServiceName::new(service);
     let scope = name.as_ref().map_or("", ServiceName::as_str);
@@ -68,8 +72,38 @@ pub async fn authorize<S: Store>(
         .await?
         .filter(|access| !access.revoked)
         .ok_or(ApiError::Unauthorized)?;
-    let service = name?;
-    if !access.granted {
+    Ok((name?, access))
+}
+
+/// The caller of a registration: any active token, for a valid name that may not exist yet.
+pub async fn registrant<S: Store>(
+    store: &S,
+    headers: &HeaderMap,
+    service: &str,
+) -> Result<Writer, ApiError> {
+    let (service, access) = identify(store, headers, service).await?;
+    Ok(Writer {
+        service,
+        token_id: access.token_id,
+    })
+}
+
+/// Refuses a write to `service` before its body is read: after [`registrant`]'s checks, 404 for
+/// a service that is not in the broker (only a registration creates one), then 403 for a service
+/// of another team or of no team. This is an early answer only: the owner may change while the
+/// body arrives, so the store checks token and owner again in the step that writes.
+pub async fn authorize<S: Store>(
+    store: &S,
+    headers: &HeaderMap,
+    service: &str,
+) -> Result<Writer, ApiError> {
+    let (service, access) = identify(store, headers, service).await?;
+    if !access.known {
+        return Err(ApiError::NotFound(format!(
+            "unknown service {service}: register it first"
+        )));
+    }
+    if !access.owned {
         return Err(ApiError::Forbidden);
     }
     Ok(Writer {

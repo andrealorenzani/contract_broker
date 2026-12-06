@@ -12,7 +12,7 @@ use axum::{
     http::{HeaderMap, StatusCode, Uri},
     routing::{delete, get, post, put},
 };
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::{ApiResult, AppState, account::read_input};
@@ -24,7 +24,7 @@ use crate::{
     model::{Role, ServiceName, TeamName, Username},
     rights::Right,
     session::{self, Session},
-    settings::{Change, DatabaseSettings},
+    settings::{Change, DatabaseSettings, RunningChange, StartupChange},
     store::{Broker, DatabaseStatus, StoreError},
 };
 
@@ -33,21 +33,20 @@ const BODY_LIMIT: usize = 16 * 1024;
 
 pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
-        .route("/admin/users", get(users::<S>))
+        .route("/admin/users", get(users::<S>).post(add_user::<S>))
         .route("/admin/users/{name}/role", put(set_role::<S>))
         .route("/admin/users/{name}/disabled", put(set_disabled::<S>))
         .route("/admin/users/{name}/password", put(reset_password::<S>))
         .route("/admin/teams", get(teams::<S>).post(add_team::<S>))
         .route("/admin/teams/{team}", delete(remove_team::<S>))
-        .route(
-            "/admin/teams/{team}/services/{service}",
-            put(grant::<S>).delete(remove_grant::<S>),
-        )
+        .route("/admin/services/{service}/team", put(assign_service::<S>))
         .route(
             "/admin/teams/{team}/token",
             post(issue_token::<S>).delete(revoke_token::<S>),
         )
-        .route("/admin/settings", get(settings::<S>).put(put_settings::<S>))
+        .route("/admin/settings", get(settings::<S>))
+        .route("/admin/settings/running", put(put_running::<S>))
+        .route("/admin/settings/startup", put(put_startup::<S>))
         .route("/admin/settings/database", put(put_database::<S>))
 }
 
@@ -90,6 +89,35 @@ async fn users<S: Broker>(
     reader(&state, &headers, Right::ManageUsers).await?;
     let users = state.store.users().await?;
     Ok(Json(json!({ "users": users })))
+}
+
+/// No `Debug`: it holds a password.
+#[derive(Deserialize)]
+struct UserBody {
+    username: String,
+    password: String,
+    role: Role,
+}
+
+/// Creates an account with a temporary password, which must be changed at its first sign-in.
+async fn add_user<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let session = writer(&state, &headers, &uri, Right::ManageUsers).await?;
+    let UserBody {
+        username,
+        password,
+        role,
+    } = read_input(body, BODY_LIMIT).await?;
+    let username = Username::new(&username)?;
+    check_password(&username, &password)?;
+    let hash = state.passwords.hash(password).await?;
+    state.store.add_user(&username, &hash, role).await?;
+    tracing::info!(actor = session.username(), user = %username, %role, "account created");
+    Ok(StatusCode::CREATED)
 }
 
 #[derive(Deserialize)]
@@ -196,45 +224,35 @@ async fn remove_team<S: Broker>(
     headers: HeaderMap,
     uri: Uri,
 ) -> ApiResult<StatusCode> {
-    let session = writer(&state, &headers, &uri, Right::ManageTeams).await?;
+    let session = writer(&state, &headers, &uri, Right::RemoveTeams).await?;
     let team = TeamName::new(team)?;
     state.store.remove_team(&team).await.map_err(missing)?;
     tracing::info!(actor = session.username(), %team, "team removed");
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn grant<S: Broker>(
-    State(state): State<AppState<S>>,
-    Path((team, service)): Path<(String, String)>,
-    headers: HeaderMap,
-    uri: Uri,
-) -> ApiResult<StatusCode> {
-    let session = writer(&state, &headers, &uri, Right::ManageTeams).await?;
-    let (team, service) = (TeamName::new(team)?, ServiceName::new(service)?);
-    state.store.grant(&team, &service).await.map_err(missing)?;
-    tracing::info!(actor = session.username(), %team, %service, "service granted");
-    Ok(StatusCode::NO_CONTENT)
+#[derive(Deserialize)]
+struct AssignBody {
+    team: TeamName,
 }
 
-async fn remove_grant<S: Broker>(
+/// Gives a service to another team.
+async fn assign_service<S: Broker>(
     State(state): State<AppState<S>>,
-    Path((team, service)): Path<(String, String)>,
+    Path(service): Path<String>,
     headers: HeaderMap,
     uri: Uri,
+    body: Body,
 ) -> ApiResult<StatusCode> {
-    let session = writer(&state, &headers, &uri, Right::ManageTeams).await?;
-    let (team, service) = (TeamName::new(team)?, ServiceName::new(service)?);
-    let removed = state
+    let session = writer(&state, &headers, &uri, Right::AssignServices).await?;
+    let service = ServiceName::new(service)?;
+    let AssignBody { team } = read_input(body, BODY_LIMIT).await?;
+    state
         .store
-        .remove_grant(&team, &service)
+        .assign_service(&service, &team)
         .await
         .map_err(missing)?;
-    if !removed {
-        return Err(ApiError::NotFound(format!(
-            "team {team} had no grant for {service}"
-        )));
-    }
-    tracing::info!(actor = session.username(), %team, %service, "grant removed");
+    tracing::info!(actor = session.username(), %service, %team, "service assigned");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -310,20 +328,39 @@ fn control<S>(state: &AppState<S>) -> ApiResult<&Control> {
         .ok_or_else(|| ApiError::Conflict("this broker has no settings to change".into()))
 }
 
-async fn put_settings<S: Broker>(
-    State(state): State<AppState<S>>,
+/// Saves a part of the start-up settings for the next start.
+async fn save_settings<S: Broker, C: DeserializeOwned + Into<Change>>(
+    state: AppState<S>,
     headers: HeaderMap,
     uri: Uri,
     body: Body,
 ) -> ApiResult<StatusCode> {
     let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
-    let change: Change = read_input(body, BODY_LIMIT).await?;
-    control(&state)?.change(change).await?;
+    let change: C = read_input(body, BODY_LIMIT).await?;
+    control(&state)?.change(change.into()).await?;
     tracing::info!(
         actor = session.username(),
         "settings saved for the next start"
     );
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_running<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    save_settings::<S, RunningChange>(state, headers, uri, body).await
+}
+
+async fn put_startup<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    save_settings::<S, StartupChange>(state, headers, uri, body).await
 }
 
 async fn put_database<S: Broker>(

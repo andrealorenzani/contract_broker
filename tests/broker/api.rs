@@ -56,6 +56,18 @@ async fn every_write_needs_a_valid_token_that_covers_the_service() {
             assert_eq!(reply.json()["error"], "unauthorized");
         }
     }
+    // A service the broker does not know is not created by a write.
+    for (method, path, body) in writes("shop") {
+        let reply = app
+            .send(method, &path, Some(&token), body.to_string())
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(reply.json()["error"], "not_found");
+    }
+    let listed = app.get("/api/v1/services").await.json();
+    assert_eq!(listed["services"].as_array().unwrap().len(), 1, "{listed}");
+    // Another team's service is refused, whatever the kind of write.
+    app.db.team("blue", &["shop"]).await;
     for (method, path, body) in writes("shop") {
         let reply = app
             .send(method, &path, Some(&token), body.to_string())
@@ -70,15 +82,8 @@ async fn every_write_needs_a_valid_token_that_covers_the_service() {
             .await;
         assert!(reply.status.is_success(), "{path}: {}", reply.text);
     }
-    // A removed grant, then a revoked token, are refused at once.
-    let (team, billing) = ("red".parse().unwrap(), "billing".parse().unwrap());
-    assert!(app.db.store.remove_grant(&team, &billing).await.unwrap());
+    // A revoked token is refused at once.
     let (method, path, body) = writes("billing").remove(0);
-    let reply = app
-        .send(method.clone(), &path, Some(&token), body.to_string())
-        .await;
-    assert_eq!(reply.status, StatusCode::FORBIDDEN);
-    app.db.store.grant(&team, &billing).await.unwrap();
     assert!(app.db.store.revoke_token(id).await.unwrap());
     let reply = app
         .send(method, &path, Some(&token), body.to_string())
@@ -241,10 +246,16 @@ async fn invalid_names_documents_and_sizes_are_refused() {
             "{path}"
         );
     }
-    // Nothing was written.
+    // Nothing was written: the registered service is the only one and has no version.
+    let services = app.get("/api/v1/services").await.json();
     assert_eq!(
-        app.get("/api/v1/services").await.json(),
-        json!({"services": []})
+        services["services"].as_array().unwrap().len(),
+        1,
+        "{services}"
+    );
+    assert_eq!(
+        app.get("/api/v1/services/billing/versions").await.json(),
+        json!({"versions": []})
     );
 }
 

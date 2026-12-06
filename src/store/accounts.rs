@@ -91,6 +91,15 @@ pub trait AccountStore: Send + Sync {
         role: Role,
     ) -> impl Future<Output = Result<()>> + Send;
 
+    /// Creates an account whose password is temporary: it must be changed at the first
+    /// sign-in.
+    fn add_user(
+        &self,
+        username: &Username,
+        password_hash: &str,
+        role: Role,
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// The credentials of an account.
     fn credentials(
         &self,

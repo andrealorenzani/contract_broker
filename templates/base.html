@@ -8,7 +8,25 @@
   {% block head %}{% endblock %}
 </head>
 <body>
-  <header><a href="/">Contract broker</a> <a href="/map">Map</a> <a href="/history">History</a> <a href="/config">Account and configuration</a></header>
+  <header>
+    <a class="brand" href="/">Contract broker</a>
+    <nav>
+      {% if menu.view %}
+      <details class="teams">
+        <summary>Teams</summary>
+        <ul>
+          <li><a href="/teams">All teams</a></li>
+          {% for team in &menu.teams %}<li><a href="/teams/{{ team }}">{{ team }}</a></li>{% endfor %}
+        </ul>
+      </details>
+      <a href="/map">Map</a>
+      <a href="/api">API</a>
+      <a href="/history">History</a>
+      {% endif %}
+      {% if menu.manage %}<a href="/config">Configuration</a>{% endif %}
+    </nav>
+    {% if let Some(user) = &menu.user %}<a class="user" href="/account">{{ user }}</a>{% else %}<a class="user" href="/login">Sign in</a>{% endif %}
+  </header>
   {% if let Some(info) = &database.details %}
   <p class="database">Database: {{ info.label() }}</p>
   {% else if database.connected %}

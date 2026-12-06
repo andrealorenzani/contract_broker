@@ -70,6 +70,7 @@ class PublishMojoTest {
     goal.execute();
     assertEquals(
         List.of(
+            "PUT /services/billing/registration",
             "PUT " + BASE + "endpoints",
             "PUT /services/billing/alias",
             "PUT " + BASE + "clients",
@@ -77,12 +78,13 @@ class PublishMojoTest {
         broker.lines());
     assertTrue(
         broker.requests.stream().allMatch(r -> r.authorization().equals("Bearer cbt_env")));
-    JsonNode endpoints = broker.requests.get(0).json();
+    assertTrue(broker.requests.get(0).json().isEmpty(), broker.requests.get(0).body());
+    JsonNode endpoints = broker.requests.get(1).json();
     assertTrue(endpoints.path("paths").has("/invoices/{id}"), endpoints.toString());
     // No class names the service: the broker is told there is no alias.
-    assertTrue(broker.requests.get(1).json().path("alias").isNull());
-    assertTrue(broker.requests.get(1).json().has("alias"));
-    JsonNode clients = broker.requests.get(2).json();
+    assertTrue(broker.requests.get(2).json().path("alias").isNull());
+    assertTrue(broker.requests.get(2).json().has("alias"));
+    JsonNode clients = broker.requests.get(3).json();
     assertEquals(1, clients.path("schemaVersion").asInt());
     assertEquals("1.0.0-SNAPSHOT", clients.path("version").asText());
     assertEquals("billing", clients.path("service").asText());
@@ -97,10 +99,20 @@ class PublishMojoTest {
       }
     }
     assertEquals(1, clients.path("unresolved").size());
-    JsonNode external = broker.requests.get(3).json();
+    JsonNode external = broker.requests.get(4).json();
     assertTrue(external.path("openapi").asText().startsWith("3."), external.toString());
     assertTrue(maven.log.text().contains("converted"), maven.log.text());
     assertFalse(maven.log.text().contains("cbt_env"));
+  }
+
+  // covers: REQ-031, REQ-072
+  @Test
+  void aRefusedRegistrationPublishesNothing() {
+    broker.answer("PUT /services/billing/registration", 403, "{\"message\":\"not yours\"}");
+    MojoFailureException refused =
+        assertThrows(MojoFailureException.class, () -> goal().execute());
+    assertTrue(refused.getMessage().contains("not yours"), refused.getMessage());
+    assertEquals(List.of("PUT /services/billing/registration"), broker.lines());
   }
 
   // covers: REQ-053, REQ-054
@@ -128,18 +140,22 @@ class PublishMojoTest {
     goal().execute();
     assertEquals(
         List.of(
-            "PUT " + BASE + "endpoints", "PUT /services/billing/alias", "PUT " + BASE + "clients"),
+            "PUT /services/billing/registration",
+            "PUT " + BASE + "endpoints",
+            "PUT /services/billing/alias",
+            "PUT " + BASE + "clients"),
         broker.lines());
-    assertEquals("BillingEngine", broker.requests.get(1).json().path("alias").asText());
+    assertEquals("BillingEngine", broker.requests.get(0).json().path("alias").asText());
+    assertEquals("BillingEngine", broker.requests.get(2).json().path("alias").asText());
     // The name in the annotation is sent as written; the broker resolves it.
-    assertTrue(broker.requests.get(2).body().contains("\"BookingEngine\""));
+    assertTrue(broker.requests.get(3).body().contains("\"BookingEngine\""));
 
     broker.requests.clear();
     broker.answer("PUT /services/billing/alias", 409, "{\"message\":\"already taken\"}");
     MojoFailureException refused =
         assertThrows(MojoFailureException.class, () -> goal().execute());
     assertTrue(refused.getMessage().contains("already taken"), refused.getMessage());
-    assertEquals(2, broker.requests.size(), "no calls are published");
+    assertEquals(3, broker.requests.size(), "no calls are published");
   }
 
   // covers: REQ-068
@@ -195,7 +211,7 @@ class PublishMojoTest {
     Files.writeString(directory.resolve(".git/HEAD"), "ref: refs/heads/release\n");
     goal.publishBranch = "release";
     goal.execute();
-    assertEquals(3, broker.requests.size());
+    assertEquals(4, broker.requests.size());
     Files.delete(directory.resolve(".git/HEAD"));
     Files.delete(directory.resolve(".git"));
   }

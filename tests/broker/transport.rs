@@ -64,8 +64,7 @@ impl Certificate {
 
     fn mode(&self) -> Mode {
         let (certificate, key) = self.files();
-        let any: SocketAddr = "0.0.0.0:8443".parse().unwrap();
-        transport::prepare(any, Some(&certificate), Some(&key)).unwrap()
+        transport::prepare(Some(&certificate), Some(&key)).unwrap()
     }
 
     /// A client that trusts only this certificate.
@@ -205,6 +204,57 @@ async fn plain_loopback_http_has_no_hsts_and_still_secures_the_cookie() {
     server.stop().await;
 }
 
+/// An address of this machine that is not loopback, when it has one. Nothing is sent.
+fn outward_address() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    Some(socket.local_addr().ok()?.ip()).filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+}
+
+// covers: REQ-043, REQ-044, REQ-045
+#[tokio::test]
+async fn a_real_connection_from_a_network_address_gets_token_calls_only() {
+    let Some(outward) = outward_address() else {
+        eprintln!("this machine has no network address: the peer rule is tested without one");
+        return;
+    };
+    let app = App::new().await;
+    app.account("ada", Role::Reader).await;
+    let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let router = app.router.clone();
+    let server = tokio::spawn(transport::serve(
+        listener,
+        router,
+        Mode::Plain,
+        Limits::default(),
+        async {
+            let _ = stopped.await;
+        },
+    ));
+    let host = SocketAddr::new(outward, port);
+    let send = async |request: String| {
+        let stream = TcpStream::connect(host).await.unwrap();
+        soon(exchange(stream, &request)).await
+    };
+    let read = send(request_for("/api/v1/services", host)).await;
+    assert!(read.starts_with("HTTP/1.1 200"), "{read}");
+    assert!(!read.contains("strict-transport-security"), "{read}");
+    for refused in [sign_in("ada", host), request_for("/login", host)] {
+        let reply = send(refused).await;
+        assert!(reply.starts_with("HTTP/1.1 403"), "{reply}");
+        assert!(reply.contains("https_required"), "{reply}");
+    }
+    // The same listener gives the machine itself every route.
+    let local = SocketAddr::from(([127, 0, 0, 1], port));
+    let stream = TcpStream::connect(local).await.unwrap();
+    let signed_in = soon(exchange(stream, &sign_in("ada", local))).await;
+    assert!(signed_in.starts_with("HTTP/1.1 200"), "{signed_in}");
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
 // covers: REQ-044, REQ-046
 #[tokio::test]
 async fn the_plain_listener_answers_only_to_its_own_names() {
@@ -312,7 +362,7 @@ async fn stopping_finishes_open_requests_but_not_forever() {
     }
 }
 
-// covers: REQ-043, REQ-044
+// covers: REQ-043, REQ-044, REQ-051
 #[tokio::test]
 async fn the_service_starts_only_with_a_safe_listener() {
     // An unsafe or broken setting stops before the database is contacted: there is none here.
@@ -326,8 +376,7 @@ async fn the_service_starts_only_with_a_safe_listener() {
         app::run(cli, async {}, &mut std::io::empty(), &mut Vec::new()).await
     };
     for (extra, expected) in [
-        (&["--listen", "0.0.0.0:0"][..], "loopback address only"),
-        (&["--tls-cert", crt], "CONTRACTBROKER_TLS_KEY"),
+        (&["--tls-cert", crt][..], "CONTRACTBROKER_TLS_KEY"),
         (&["--tls-key", key], "CONTRACTBROKER_TLS_CERT"),
         (&["--tls-cert", crt, "--tls-key", crt], "tls.crt"),
     ] {
@@ -340,6 +389,46 @@ async fn the_service_starts_only_with_a_safe_listener() {
     let https = ["--listen", "0.0.0.0:0", "--tls-cert", crt, "--tls-key", key];
     soon(run(&db.url, &https)).await.unwrap();
     assert_eq!(db.store.users().await.unwrap().len(), 1);
+    // Without one, plain HTTP is served wherever the operator says, and a further plain
+    // listener can stand next to either.
+    soon(run(&db.url, &["--listen", "0.0.0.0:0"]))
+        .await
+        .unwrap();
+    let both = [&https[..], &["--http-listen", "0.0.0.0:0"]].concat();
+    soon(run(&db.url, &both)).await.unwrap();
+    // The memory store is refused as soon as any listener is open to other machines.
+    let folder = TempDir::new("memory");
+    let file = folder.path().join("settings.toml");
+    std::fs::write(&file, "[database]\nengine = \"memory\"\n").unwrap();
+    for http in ["0.0.0.0:0", "127.0.0.1:0"] {
+        let fixed = ["contract_broker", "serve", "--listen", "127.0.0.1:0"];
+        let file = [
+            "--settings-file",
+            file.to_str().unwrap(),
+            "--http-listen",
+            http,
+        ];
+        let cli = Cli::try_parse_from([&fixed[..], &file].concat()).unwrap();
+        let outcome = soon(app::run(
+            cli,
+            async {},
+            &mut std::io::empty(),
+            &mut Vec::new(),
+        ))
+        .await;
+        match outcome {
+            Err(AppError::MemoryNotLoopback) => assert_eq!(http, "0.0.0.0:0"),
+            other => {
+                assert_eq!(http, "127.0.0.1:0");
+                other.unwrap();
+            }
+        }
+    }
+    let taken = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let busy = taken.local_addr().unwrap().to_string();
+    let extra = ["--listen", "127.0.0.1:0", "--http-listen", &busy];
+    let error = soon(run(&db.url, &extra)).await.unwrap_err();
+    assert!(matches!(error, AppError::Bind { .. }), "{error}");
 
     // The whole service over HTTPS, as the executable wires it.
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

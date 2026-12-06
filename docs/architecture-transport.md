@@ -8,13 +8,13 @@ The broker has exactly one listener. Which mode it runs in depends on the settin
 
 | Settings | Mode | What the broker does |
 |---|---|---|
-| `CONTRACTBROKER_TLS_CERT` and `CONTRACTBROKER_TLS_KEY` both set | HTTPS | serves HTTPS only, on `CONTRACTBROKER_LISTEN`, whatever the address. No plain HTTP listener exists. |
-| Neither set | plain HTTP, local only | serves plain HTTP only if `CONTRACTBROKER_LISTEN` is a numeric loopback address (`127.0.0.0/8` or `::1`). Any other address stops the start-up. |
+| `CONTRACTBROKER_TLS_CERT` and `CONTRACTBROKER_TLS_KEY` both set | HTTPS | serves HTTPS only, on `CONTRACTBROKER_LISTEN`, whatever the address. The optional token listener (0.4.0, `CONTRACTBROKER_HTTP_LISTEN`) is the only other plain one. |
+| Neither set | plain HTTP | serves plain HTTP on `CONTRACTBROKER_LISTEN` from 0.4.0 on any address, with the peer rule of [listeners](architecture-listeners.md) (ADR-100, ADR-101; before 0.4.0 only a loopback address, which the start-up enforced). |
 | Only one of the two set | refused | stops the start-up with a message that names the missing setting. |
 
 - The default `CONTRACTBROKER_LISTEN` is `127.0.0.1:8080`, so a broker started without any setting is in plain HTTP mode on loopback.
 - The address must be an IP address and a port. A host name such as `localhost` is refused, so the check does not depend on DNS; use `127.0.0.1`.
-- Without a certificate and key the broker never generates a self-signed certificate, and no option turns the loopback rule off (REQ-044). The one exception is the launcher, next section (ADR-082).
+- Without a certificate and key the broker never generates a self-signed certificate, and no option turns the loopback rule off (REQ-044; 0.4.0: the peer rule of ADR-101 applies). The one exception is the launcher, next section (ADR-082).
 - The check runs before the database is contacted, so a wrong setting fails at once.
 
 ## Launcher mode (0.2.0)
@@ -50,12 +50,12 @@ The no-command launcher (REQ-046) always serves HTTPS on its loopback listener, 
 ## Session cookie and credentials
 
 - The session cookie `cb_session` is always `HttpOnly`, `SameSite=Strict`, `Path=/` and `Secure`, in every mode. The former setting `CONTRACTBROKER_SECURE_COOKIES` is removed.
-- Passwords, write tokens and session cookies are accepted only over HTTPS, or on the plain listener of a loopback address. The broker itself never accepts a credential in clear from a non-loopback address, because in plain mode it has no non-loopback listener.
+- Passwords and session cookies are accepted only over HTTPS, or on a plain loopback connection; write tokens and reads are accepted over plain HTTP from any address (0.4.0, ADR-100, ADR-101). Remote plain connections use an allow-list and drop the `Cookie` header (ADR-118). The broker never accepts a password or session cookie in clear from a non-loopback address, because in plain mode it has no non-loopback listener.
 - Consequence to verify at release: Safari may not store a `Secure` cookie received over plain HTTP, even on loopback, so the plain mode of `serve` may not sign in there. The launcher is HTTPS, so the cookie is received over an origin the user accepted; Safari's behaviour with it is to verify on a Mac (ADR-082).
 
 ## Plugin
 
-- The Maven plugin refuses `http://` to a non-loopback broker unless the user sets `contractbroker.allowInsecureHttp=true` (REQ-015, implemented in 0.0.1). This is the one exception to REQ-045, and the user's own choice.
+- The Maven plugin warns about `http://` to a non-loopback broker (REQ-015; 0.4.0: no refusal, ADR-112).
 - A plugin with the opt-in still cannot reach a broker in plain mode from another machine: the broker does not listen there. The opt-in only matters for an intermediary the operator puts in front.
 
 ## Container
@@ -88,7 +88,7 @@ The no-command launcher (REQ-046) always serves HTTPS on its loopback listener, 
 - **Broker serves HTTPS itself** (ADR-059): one process, one listener, one protocol; no proxy needed to be secure. Alternatives: a reverse proxy (refused by the user), `axum-server`, `native-tls` or OpenSSL, TLS 1.2 as well.
 - **TLS 1.3 only** (ADR-059): the strictest set that the project's clients support (JDK 17, current browsers). Enforced in the server configuration, not by the build: TLS 1.2 code is compiled in through `sqlx`. Consequence: clients without TLS 1.3 cannot connect.
 - **HTTP/1.1 only, 30-second header timeout** (ADR-059, refinement at 0.1.0): the header timeout covers the first byte and the idle wait between kept-alive requests, so a slow or idle client cannot hold a slot.
-- **Plain HTTP only on loopback, checked on the address** (ADR-060): a numeric address check at start-up, not a check per request, so no network client can reach a plain listener.
+- **Plain HTTP by peer** (ADR-060, superseded in 0.4.0 by ADR-100 and ADR-101): the peer address decides the routes, see [listeners](architecture-listeners.md).
 - **Launcher HTTPS with a local certificate** (ADR-082, amends the rule of ADR-060 for the launcher only): the double-click start is HTTPS, so the `Secure` cookie works in every browser; the rule against generated certificates stays for `serve`.
 - **Local certificate: ECDSA P-256, 365 days, loopback names, reused while valid, in no trust store** (ADR-083). Alternatives: a new certificate at each start (a new browser exception each time), a trust-store installation (changes what the account trusts).
 - **PEM files by path, restart to renew** (ADR-061). Alternatives: key content in environment variables (visible to the process environment), PKCS#12 (a password in the configuration), hot reload.

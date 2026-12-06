@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Teams - Contract broker{% endblock %}
+{% block content %}
+<h1>Teams</h1>
+{% if teams.is_empty() %}
+<p>No team yet.</p>
+{% else %}
+<table class="wide">
+  <thead><tr><th>Team</th><th>Services</th></tr></thead>
+  <tbody>
+  {% for team in &teams %}
+    <tr><td><a href="/teams/{{ team.name }}">{{ team.name }}</a></td><td>{{ team.services.len() }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

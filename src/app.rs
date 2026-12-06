@@ -217,9 +217,16 @@ async fn run_service(
     let effective = context.effective()?;
     let database = effective.database.clone().ok_or(AppError::NoDatabase)?;
     let address = effective.listen.value;
-    let mode = transport::prepare(address, effective.certificate(), effective.key())?;
+    let mode = transport::prepare(effective.certificate(), effective.key())?;
     let memory = database.value.engine() == Some(Engine::Memory);
-    if memory && !address.ip().is_loopback() {
+    // The address that shows how far the broker is reachable: any listener beyond loopback.
+    let widest = effective
+        .http_listen
+        .as_ref()
+        .map(|http| http.value)
+        .filter(|http| !http.ip().is_loopback())
+        .unwrap_or(address);
+    if memory && !widest.ip().is_loopback() {
         return Err(AppError::MemoryNotLoopback);
     }
     let store = connect(&database.value, effective.pool()).await?;
@@ -230,19 +237,60 @@ async fn run_service(
              created again at each start"
         );
     }
-    let listener = TcpListener::bind(address)
-        .await
-        .map_err(|source| AppError::Bind { address, source })?;
+    let listener = bind(address).await?;
+    // The further plain listener for token calls, when one is set.
+    let plain = match &effective.http_listen {
+        Some(http) => Some(bind(http.value).await?),
+        None => None,
+    };
     let settings = RuntimeSettings::new(&effective);
     let backend = Backend::connected(store);
     let control =
-        Control::new(context, backend.clone(), effective.pool(), None).listening_on(address);
+        Control::new(context, backend.clone(), effective.pool(), None).listening_on(widest);
     let state = AppState {
         settings: Arc::new(settings),
         control: Some(Arc::new(control)),
         ..AppState::new(backend, effective.body_limit.value)
     };
-    serve(listener, state, effective.timeout(), mode, shutdown).await
+    let Some(plain) = plain else {
+        return serve(listener, state, effective.timeout(), mode, shutdown).await;
+    };
+    let router = api::router(state, effective.timeout());
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    // Both listeners end on the one shutdown signal.
+    let stopping = |mut stopped: tokio::sync::watch::Receiver<bool>| async move {
+        // An error means the sender is gone, which also ends the listener.
+        let _ = stopped.wait_for(|stop| *stop).await;
+    };
+    let signal = async {
+        shutdown.await;
+        let _ = stop.send(true);
+        Ok(())
+    };
+    tokio::try_join!(
+        signal,
+        transport::serve(
+            listener,
+            router.clone(),
+            mode,
+            Limits::default(),
+            stopping(stopped.clone()),
+        ),
+        transport::serve(
+            plain,
+            router,
+            Mode::Plain,
+            Limits::default(),
+            stopping(stopped),
+        ),
+    )?;
+    Ok(())
+}
+
+async fn bind(address: SocketAddr) -> Result<TcpListener, AppError> {
+    TcpListener::bind(address)
+        .await
+        .map_err(|source| AppError::Bind { address, source })
 }
 
 async fn connect(database: &DatabaseConfig, pool: PoolSettings) -> Result<AnyStore, AppError> {

@@ -7,11 +7,14 @@ use std::time::{Duration, Instant};
 
 use aws_sdk_dynamodb::config::{BehaviorVersion, Credentials, Region};
 use contract_broker::{
-    model::Engine,
+    model::{DatabaseName, Engine},
     settings::{DatabaseConfig, DatabaseSettings},
     store::{
         AnyStore, DatabaseStatus, Store,
-        kv::{AnyKv, DynamoBackend, KvStore},
+        kv::{
+            AnyKv, CassandraBackend, CassandraOptions, DynamoBackend, KvBackend, KvStore,
+            MemoryBackend, RedisBackend,
+        },
         postgres::PoolSettings,
         provision,
     },
@@ -19,7 +22,7 @@ use contract_broker::{
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection};
 
-use crate::{behaviour, containers};
+use crate::{behaviour, containers, transactions};
 
 fn pool() -> PoolSettings {
     PoolSettings {
@@ -80,6 +83,7 @@ async fn refused(config: &DatabaseConfig) -> String {
 // covers: REQ-062, REQ-064, REQ-065, REQ-069, REQ-070
 #[tokio::test]
 async fn memory_behaves_and_forgets() {
+    transactions::run(&MemoryBackend::default()).await;
     let memory = config(json!({"engine": "memory"}));
     let store = provision::open(&memory, pool()).await.unwrap();
     behaviour::run(&store).await;
@@ -217,6 +221,9 @@ async fn redis_behaves_in_its_namespace() {
         )
     };
     conforms(&fields("contracts")).await;
+    let url = format!("redis://{}:{}", server.host, server.port);
+    let backend = RedisBackend::connect(url.as_str(), "tx").await.unwrap();
+    transactions::run(&backend).await;
     // Another namespace of the same server is another database.
     let other = provision::open(&fields("other"), pool()).await.unwrap();
     assert!(other.services().await.unwrap().is_empty());
@@ -261,6 +268,13 @@ async fn dynamodb_creates_its_table_and_behaves() {
     };
     behaviour::run(&store).await;
     behaviour::survived(&open().await.unwrap()).await;
+    let sdk = aws_sdk_dynamodb::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("eu-west-1"))
+        .endpoint_url(&endpoint)
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+    transactions::run(&DynamoBackend::connect(sdk, "tx").await.unwrap()).await;
 
     // With the default chain: it works where AWS credentials exist, and says what is missing
     // where they do not.
@@ -288,4 +302,52 @@ async fn cassandra_creates_its_keyspace_and_behaves() {
     let fields = config(json!({"engine": "cassandra", "name": "contracts",
         "contact_points": format!("{}:{}", server.host, server.port)}));
     conforms(&fields).await;
+    cassandra_moves_old_records(&format!("{}:{}", server.host, server.port)).await;
+}
+
+/// Records written by an earlier release, one partition per collection, are moved to the
+/// partition of the transactions.
+// covers: REQ-062
+async fn cassandra_moves_old_records(node: &str) {
+    let options = CassandraOptions {
+        nodes: vec![node.to_owned()],
+        login: None,
+        tls: false,
+        keyspace: DatabaseName::new("older").unwrap(),
+        replication_factor: 1,
+        data_center: None,
+    };
+    let backend = CassandraBackend::connect(&options).await.unwrap();
+    transactions::run(&backend).await;
+    let session = scylla::client::session_builder::SessionBuilder::new()
+        .known_node(node)
+        .build()
+        .await
+        .unwrap();
+    for (collection, key) in [("meta", "names"), ("runs/old", "1")] {
+        session
+            .query_unpaged(
+                "INSERT INTO \"older\".kv (coll, key, value, version) VALUES (?, ?, ?, 7)",
+                (collection, key, b"old".to_vec()),
+            )
+            .await
+            .unwrap();
+    }
+    for _ in 0..2 {
+        let moved = CassandraBackend::connect(&options).await.unwrap();
+        moved.adopt_layout().await.unwrap();
+        let item = moved.get("meta", "names").await.unwrap().unwrap();
+        assert_eq!((item.value, item.version), (b"old".to_vec(), 7));
+        assert_eq!(
+            moved.list("runs/old").await.unwrap(),
+            [("1".to_owned(), b"old".to_vec())]
+        );
+    }
+    let left = session
+        .query_unpaged("SELECT key FROM \"older\".kv WHERE coll = 'runs/old'", ())
+        .await
+        .unwrap()
+        .into_rows_result()
+        .unwrap();
+    assert_eq!(left.rows_num(), 0);
 }

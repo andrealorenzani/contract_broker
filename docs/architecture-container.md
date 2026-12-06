@@ -14,14 +14,14 @@ Business rules: [broker, REQ-041 and REQ-042](business-broker.md); the transport
 
 - The image holds no certificate and no key. The operator mounts a directory that contains `tls.crt` (certificate chain, leaf first) and `tls.key` (private key) at `/run/contract-broker/tls`, read-only.
 - The key must be readable by UID 65532 and by no other account: for example `chown 65532 tls.key` and `chmod 0400 tls.key` on the host. The broker refuses a key readable by group or others (ADR-061).
-- Without the mounted files, or with a wrong mount, the container stops at start-up with a message that names the missing file. It never listens on `0.0.0.0` in plain HTTP (REQ-044).
+- Without the mounted files, or with a wrong mount, the container stops at start-up with a message that names the missing file. Plain HTTP only when the two TLS variables are set empty (0.4.0 departure, ADR-119): the container then listens in plain HTTP with the peer rule of [listeners](architecture-listeners.md); it never generates a certificate (REQ-044).
 - Example (Docker run): `docker run -v ./tls:/run/contract-broker/tls:ro -e CONTRACTBROKER_DATABASE_URL=... ghcr.io/andrealorenzani/contract_broker:0.1.0`. The image exposes 8443; map it to the host port the network needs.
 - Renewal: replace the two files and restart the container.
 
 ## Settings and secrets
 
 - All other settings come from environment variables at run time (database URL, pool size, and so on). The image holds no credential, no database address and no token (REQ-041).
-- The container serves HTTPS on port 8443 once it has the certificate and key; there is no plain HTTP listener on a network address.
+- The container serves HTTPS on port 8443 once it has the certificate and key; the plain token listener (0.4.0, ADR-100) is off unless set.
 
 ## Publication
 
@@ -35,7 +35,7 @@ Business rules: [broker, REQ-041 and REQ-042](business-broker.md); the transport
 
 - **Distroless runtime** (ADR-054): no shell or package manager to exploit, small. Alternatives: `debian:bookworm-slim` (shell and packages, larger); `scratch` with a static musl build (smallest, but a second build target to maintain).
 - **Certificate mounted, never baked in** (ADR-061): a certificate in the image would be public and fixed at build time; the operator's own certificate is mounted at run time.
-- **Port 8443 with HTTPS** (ADR-054, ADR-059): the container is reachable over a network only with TLS.
+- **Port 8443 with HTTPS** (ADR-054, ADR-059): the container is reachable over a network with TLS; plain HTTP is an operator choice with empty TLS variables (0.4.0, ADR-119).
 - **Latest stable Rust in the build stage**, not the crate's MSRV, as the project rule requires.
 - **Tags by version, `latest` on tags** (ADR-055). Alternatives: Docker Hub (needs another account, refused by the business); publishing on every push to `main` (cluttered registry).
 

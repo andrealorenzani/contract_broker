@@ -7,10 +7,10 @@ The broker is one Rust binary (`contract_broker`) with two modes: `serve` (the H
 | Module | Role |
 |---|---|
 | `config` | settings from environment variables and command-line flags: database URL, listen address, TLS certificate and key paths (0.1.0), body limit, pool size, request timeout |
-| `transport` | listener mode: HTTPS with a certificate and key, or plain HTTP on a loopback address only; certificate loading; TLS accept loop; HSTS (0.1.0; the launcher's local certificate 0.2.0, [transport](architecture-transport.md)) |
+| `transport` | listener mode: HTTPS with a certificate and key, or plain HTTP (0.4.0: peer rule, see [listeners](architecture-listeners.md)); certificate loading; TLS accept loop; HSTS (0.1.0; the launcher's local certificate 0.2.0, [transport](architecture-transport.md)) |
 | `model` | validated types: `ServiceName`, `Version`, `Environment`, `TeamName`, `ProviderName`, `Username`, `Role` (0.1.0); invalid input never reaches the store |
 | `store` | `Store`, `AdminStore` and `AccountStore` traits (async) with a PostgreSQL implementation (`sqlx`, parameterised queries, embedded migrations); 0.3.0 adds MySQL, SQLite, the key-value engines and the memory store ([database engines](architecture-storage.md)) |
-| `auth` | write tokens: reads the bearer token, hashes it, finds the token and its team, checks the revocation time and the team's grants |
+| `auth` | write tokens: reads the bearer token, hashes it, finds the token and its team, checks the revocation time and the owning team of the service (0.4.0) |
 | `account` | password policy and hashing (0.1.0) |
 | `session` | sign-in cookie, sessions, CSRF checks (0.1.0) |
 | `rights` | pure function: which role may do what (0.1.0) |
@@ -26,15 +26,15 @@ Detail: [accounts and sign-in](architecture-accounts.md), [configuration page an
 
 ## Data flow of a write
 
-1. `auth` hashes the bearer token (SHA-256); token, team and grants in one query; a missing, unknown or revoked token gives 401, before the body is read. (Session writes: see [configuration page](architecture-config-page.md).)
-2. `model` validates the path names; `auth` checks that the service is granted to the team; otherwise 403 (REQ-031).
+1. `auth` hashes the bearer token (SHA-256); token, team in one query; a missing, unknown or revoked token gives 401, before the body is read. (Session writes: see [configuration page](architecture-config-page.md).)
+2. `model` validates the path names; `auth` checks that the service is owned by the token team; otherwise 403 (REQ-031, REQ-072).
 3. The handler reads the body up to the body limit (10 MiB default); a larger body gives 413. Only authenticated writes buffer a body (ADR-038).
 4. `definitions` checks the document shape; the store writes the version row and a `publications` row in one transaction (REQ-008).
 5. The response is 204 (or 201 for a new verification run).
 
 ## Data model (PostgreSQL, migrations embedded in the binary)
 
-- `teams(id, name unique, removed_at null)`, `team_services(team_id, service)` primary key on both: the grants (REQ-030). `removed_at` set by a soft removal (ADR-051).
+- `teams(id, name unique, removed_at null)`, `services.team_id` (0.4.0): the owner of the service (REQ-072); the grant table `team_services` is dropped (ADR-102). `removed_at` set by a soft removal (ADR-051).
 - `api_tokens(id, team_id, token_hash unique, created_at, revoked_at null)`: no clear token is stored (REQ-004). One active token per team: partial unique index `api_tokens_active` on `team_id` where `revoked_at` is null (ADR-036).
 - `services(name primary key, created_at)`.
 - `service_versions(service, version, seq bigserial, created_at, endpoints jsonb null, clients jsonb null, endpoints_at, clients_at)`: primary key (service, version); `seq` is the insertion order (ADR-039). `created_at` is the first publication and orders "latest published"; re-publishing replaces `endpoints` or `clients` (last publish wins, REQ-008).
@@ -43,13 +43,13 @@ Detail: [accounts and sign-in](architecture-accounts.md), [configuration page an
 - `deployments(service, environment, version, deployed_at, token_id)`: primary key (service, environment); a new deployment replaces the row (REQ-003); `token_id` is the token that deployed (ADR-039). The version must already exist for the service.
 - `verification_runs(id, service, version, environment, outcome, created_at, token_id)` and `verification_findings(id, run_id, check, status, consumer, provider, call, counterpart_version, message)`: `status` in `fail`, `warn`, `pass`; findings in mode `ignore` are not sent (REQ-026).
 - 0.1.0, `users`, `sessions` (migration `0002_accounts.sql`): see [accounts](architecture-accounts.md).
-- 0.3.0 (planned): migration `0004` per SQL engine adds `service_calls.severity` and `details` and the table `fault_events`; key-value engines keep the same records as collections ([database engines](architecture-storage.md), [history](architecture-history.md)).
+- 0.3.0: migration `0004` per SQL engine adds `service_calls.severity` and `details` and the table `fault_events`; key-value engines keep the same records as collections ([database engines](architecture-storage.md), [history](architecture-history.md)). 0.4.0: owner migrations PostgreSQL `0005_owners`, MySQL and SQLite `0002_owners` (departure from the planned `0004`, ADR-119); the archive table of removed teams' broken contracts (ADR-116) in `0006_archive` (PostgreSQL) and `0003_archive` (MySQL, SQLite), see [removal](architecture-removal.md).
 
 Indexes: the primary keys above, `api_tokens(token_hash)` unique, `api_tokens_active` (one active token per team), `deployments(service)`, `verification_runs(service, created_at)`, `sessions(user_id)`.
 
 ## REST API (JSON, base path `/api/v1`)
 
-Writes with a team token need `Authorization: Bearer <token>` and a granted service (REQ-004, REQ-031). Account and administration routes use the session cookie: [configuration page](architecture-config-page.md).
+Writes with a team token need `Authorization: Bearer <token>` and a service owned by the token team (REQ-004, REQ-031, REQ-072). Account and administration routes use the session cookie: [configuration page](architecture-config-page.md).
 
 - `PUT /services/{service}/versions/{version}/endpoints`: body OpenAPI 3.x JSON (REQ-001). 204.
 - `PUT /services/{service}/versions/{version}/clients`: body client definition, `schemaVersion` 1 (REQ-002). 204.
@@ -76,7 +76,7 @@ Server-rendered HTML with askama. Read pages: service list (`/`), one service (`
 
 ## Administration (command line, kept)
 
-- `contract_broker admin team add|grant|revoke|remove <...>`.
+- `contract_broker admin team add|remove <...>` (`team revoke` removed, ADR-119); `contract_broker admin service assign <service> <team>` (ADR-114).
 - `contract_broker admin token issue <team>`: prints the token once; the broker keeps the hash only. `admin token revoke <id>`: sets `revoked_at`; the next request with that token is refused (REQ-030). `admin token list`: id, team, created and revoked times, never the token.
 - `contract_broker admin user list|role|enable|disable|set-password`: operator recovery of accounts; `set-password` reads the password from standard input.
 
@@ -88,7 +88,7 @@ The command line needs a shell on the broker host and the database URL.
 - Connection pool with a fixed maximum (default 10) and a statement timeout.
 - Migrations run at start-up in one transaction each; a failed migration stops the start.
 - Logs (`tracing`) carry method, path, status, duration and, for administration, the acting account and the change; never a token, a session, a password or a document body.
-- Transport: HTTPS served by the broker itself when given a certificate and key (TLS 1.3 only); without them, plain HTTP on a loopback address only, otherwise the broker does not start; the launcher (no command) always serves HTTPS on loopback, with its local certificate when none is configured (0.2.0) (see [transport](architecture-transport.md)).
+- Transport: HTTPS served by the broker itself when given a certificate and key (TLS 1.3 only); without them, plain HTTP (0.4.0: see [listeners](architecture-listeners.md)); the launcher (no command) always serves HTTPS on loopback, with its local certificate when none is configured (0.2.0) (see [transport](architecture-transport.md)).
 - Container image: see [container image](architecture-container.md).
 
 ## Decisions

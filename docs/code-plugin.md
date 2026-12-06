@@ -52,7 +52,7 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `publishBranch` | `contractbroker.publishBranch` | `main` |
 | `publish` | `contractbroker.publish` | `true` |
 | `currentBranch` | `contractbroker.branch` | read from `.git/HEAD` |
-| `allowInsecureHttp` | `contractbroker.allowInsecureHttp` | `false` |
+| `allowInsecureHttp` | `contractbroker.allowInsecureHttp` | ignored: plain HTTP is accepted, with a warning in the build log unless the host is loopback |
 | `externalProviders` | none | empty |
 | `externalSwaggers` (provider to file) | none | empty |
 | `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
@@ -63,6 +63,10 @@ The team token comes from `-Dcontractbroker.token`, from a property of the Maven
 ## Severity
 
 `@ContractProvider` has `severity` (`WARNING`, `HIGH` by default, `CRITICAL`). The nearest annotation gives it together with the name (`clients/Provider.java`); a call named by an annotation always carries it, other calls carry none and count as `HIGH` in the broker.
+
+## Registration
+
+`verify` and `publish` first register the service (with the alias, if any) to the team of the token; `verify` does it only when a token is set. A refusal (the service belongs to another team) fails the build before anything else is written.
 
 ## Aliases
 
