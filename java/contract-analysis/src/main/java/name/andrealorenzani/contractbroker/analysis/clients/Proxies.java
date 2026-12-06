@@ -71,13 +71,21 @@ final class Proxies {
 
   private void register(Invocation call) {
     if (call.arg(0) instanceof Value.TypeValue type) {
-      Obj bound = call.target() == null ? Obj.of("proxy", TypeRef.OBJECT) : call.target();
-      Optional<Provider> provider = Engine.provider(call.frame(), bound);
-      if (provider.isPresent()) {
-        bound = provider.get().applyTo(bound);
-      }
-      // The first factory evaluated is the one with the injected values.
-      clients.putIfAbsent(type.type().name(), bound);
+      bind(
+          call,
+          type.type().name(),
+          call.target() == null ? Obj.of("proxy", TypeRef.OBJECT) : call.target());
     }
+  }
+
+  /** Remembers the client that serves an interface, with the provider written around the call. */
+  void bind(Invocation call, String type, Obj client) {
+    Obj bound = client;
+    Optional<Provider> provider = Engine.provider(call.frame(), bound);
+    if (provider.isPresent()) {
+      bound = provider.get().applyTo(bound);
+    }
+    // The first factory evaluated is the one with the injected values.
+    clients.putIfAbsent(type, bound);
   }
 }

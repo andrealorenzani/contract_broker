@@ -46,6 +46,7 @@ final class Engine {
   private final Injection injection;
   private final Observations observations = new Observations();
   private final Proxies proxies = new Proxies();
+  private final Map<String, RestOperation> rest = new java.util.TreeMap<>();
 
   Engine(ProjectClasses classes, ApplicationConfig config) {
     this.classes = classes;
@@ -72,6 +73,18 @@ final class Engine {
 
   Proxies proxies() {
     return proxies;
+  }
+
+  /** Keeps a REST DSL operation; of several states of one chain the one saying most wins. */
+  void rest(RestOperation operation) {
+    rest.merge(
+        operation.verb() + " " + operation.path(),
+        operation,
+        (old, added) -> added.detail() >= old.detail() ? added : old);
+  }
+
+  List<RestOperation> restOperations() {
+    return List.copyOf(rest.values());
   }
 
   // Method calls.
@@ -106,6 +119,15 @@ final class Engine {
     }
     if (OkHttpModel.handles(owner)) {
       return OkHttpModel.invoke(this, call);
+    }
+    if (HttpClient5Model.handles(owner)) {
+      return HttpClient5Model.invoke(this, call);
+    }
+    if (RetrofitModel.handles(owner)) {
+      return RetrofitModel.invoke(this, call);
+    }
+    if (CamelModel.handles(this, call)) {
+      return CamelModel.invoke(this, call);
     }
     if (UriModel.handles(owner)) {
       return UriModel.invoke(call);

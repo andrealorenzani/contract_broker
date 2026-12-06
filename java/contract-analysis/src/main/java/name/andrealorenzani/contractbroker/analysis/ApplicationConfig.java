@@ -28,6 +28,9 @@ import java.util.stream.Stream;
  * counts when all of them agree.
  */
 public final class ApplicationConfig {
+  private static final java.util.regex.Pattern CAMEL_PLACEHOLDER =
+      java.util.regex.Pattern.compile("\\{\\{([^{}]+)}}");
+
   private static final Pattern FILE =
       Pattern.compile("application(-[A-Za-z0-9_.-]+)?\\.(properties|yml|yaml)");
   private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -170,6 +173,26 @@ public final class ApplicationConfig {
   /** Replaces {@code ${key:default}} placeholders; empty when a key is unknown. */
   public Optional<String> resolve(String text) {
     return resolve(text, 0);
+  }
+
+  /**
+   * Replaces the Camel property placeholders {@code {{key:default}}}, which are read from the same
+   * files as the Spring ones; empty when a key is unknown. Camel's {@code ${...}} is its own
+   * expression language and stays as it is.
+   */
+  public Optional<String> resolvePlaceholders(String text) {
+    java.util.regex.Matcher matcher = CAMEL_PLACEHOLDER.matcher(text);
+    StringBuilder result = new StringBuilder();
+    int end = 0;
+    while (matcher.find()) {
+      Optional<String> value = resolve("${" + matcher.group(1) + "}", 0);
+      if (value.isEmpty()) {
+        return value;
+      }
+      result.append(text, end, matcher.start()).append(value.get());
+      end = matcher.end();
+    }
+    return Optional.of(result.append(text, end, text.length()).toString());
   }
 
   private Optional<String> resolve(String text, int nesting) {

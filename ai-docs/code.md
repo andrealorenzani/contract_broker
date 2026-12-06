@@ -12,14 +12,13 @@
 - docs/code-broker.md § Administration — L77-96 (20 lines)
 - docs/code-broker.md § REST API — L97-121 (25 lines)
 - docs/code-broker.md § Main patterns — L122-131 (10 lines)
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-12 (8 lines)
-- docs/code.md § Layout — L13-27 (15 lines)
-- docs/code.md § Requirements to build and test — L28-34 (7 lines)
-- docs/code.md § Commands — L35-56 (22 lines)
-- docs/code.md § Maven downloads in CI — L57-64 (8 lines)
-- docs/code.md § Conventions — L65-72 (8 lines)
-- docs/code.md § Testing approach — L73-80 (8 lines)
+- docs/code-libraries.md § Code: Camel, HttpClient 5, Retrofit and local HTTPS (0.5.0) — L1-4 (4 lines)
+- docs/code-libraries.md § Where each model is registered — L5-16 (12 lines)
+- docs/code-libraries.md § Camel — L17-28 (12 lines)
+- docs/code-libraries.md § Test libraries — L29-32 (4 lines)
+- docs/code-libraries.md § Skip switches of the goals (confirmed from the plugin sources) — L33-47 (15 lines)
+- docs/code-libraries.md § HTTP and HTTPS on localhost (REQ-123), checked — L48-57 (10 lines)
+- docs/code-libraries.md § Tests — L58-69 (12 lines)
 - docs/code-plugin.md § Code: Maven plugin — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-14 (10 lines)
 - docs/code-plugin.md § Using the plugin — L15-63 (49 lines)
@@ -53,6 +52,14 @@
 - docs/code-storage.md § Settings and addresses — L53-80 (28 lines)
 - docs/code-storage.md § Outages and history — L81-87 (7 lines)
 - docs/code-storage.md § Tests — L88-90 (3 lines)
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-13 (9 lines)
+- docs/code.md § Layout — L14-28 (15 lines)
+- docs/code.md § Requirements to build and test — L29-35 (7 lines)
+- docs/code.md § Commands — L36-57 (22 lines)
+- docs/code.md § Maven downloads in CI — L58-65 (8 lines)
+- docs/code.md § Conventions — L66-73 (8 lines)
+- docs/code.md § Testing approach — L74-81 (8 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
@@ -246,3 +253,12 @@ Debt: yanked sha2 and pin-project-lite versions in Cargo.lock (cargo deny warnin
 
 ## 0.4.2
 guava pinned to 33.7.2-android in `java/pom.xml` dependencyManagement (GHSA-xxph-c9ww-hj94). The CI `advisories` job scans the CycloneDX SBOM `java/target/bom.json` (`osv-scanner scan source -L`), not the pom files (sibling modules do not resolve). `tests/broker/delivery.rs` (REQ-088) asserts that exact command string: change both together.
+
+## 0.5.0 (REQ-116..123: Camel 4, HttpClient 5, Retrofit, localhost HTTP and HTTPS; plan ai-docs/architecture-plan-0.5.0.md)
+
+Details: docs/code-libraries.md (models, Camel rules, skip switches, HTTPS checks, tests).
+Where registered: `Engine.library` (HttpClient5Model, RetrofitModel, CamelModel by owner; CamelModel also by Camel return type for inherited `from`/`rest`/`constant`); `ClientTypes` (library names for injection); `InterfaceClients.analyse` (Retrofit interfaces next to `@HttpExchange`); `Proxies.bind` (Retrofit `create` shares the map of `createClient`); `ClientAnalyzer.createsProxy` also true for `Retrofit.create`; `ClientAnalyzer.Result.rest()` -> `ProjectAnalyzer` (clients now analysed BEFORE endpoints) -> `EndpointExtractor.extract(service, version, rest)`; `Injection.componentProvider` (bean returning HttpComponent); `ApplicationConfig.resolvePlaceholders` (`{{key}}` only).
+Gotchas: Camel 4.18 names the REST parameter class `ParamDefinition` (older `RestOperationParamDefinition`); a RouteBuilder helper must not be named like a `BuilderSupport` method (`body`, `simple` clash in fixtures); `ClassicRequestBuilder` lives in core5 (`io.support`); REST params are committed at `endParam` only; Retrofit 3 pulls OkHttp 4 (excluded in the pom); camel `${header.x}` after the host is a path variable, everything else in simple language is unresolved.
+Deviations: test classpath has `camel-core-model` + `camel-http` 4.18.6 instead of the Spring Boot BOM and starter (examples use the starter); Camel/HttpClient 5 responses never recorded (ADR-143/144); example folders `camel-producer`, `camel-consumer` (ADR-149); `/release`-time measures of the 20% analysis-time target not taken.
+REQ -> tests: 116 ConfigurationTest, CamelAnalysisTest; 117,118,119 CamelAnalysisTest; 120 HttpClient5AnalysisTest; 121 RetrofitAnalysisTest; 122 CamelExampleTest (+ CI job `example`, manual run with SQLite broker, plain and HTTPS); 123 TrustedCertificatesTest (2), broker/transport.rs `https_on_loopback_answers_to_localhost_and_the_ip_address_alike`.
+Debt: Camel XML/YAML DSL, data formats and `BindingMode` not read; the default method of a Camel call without a header is GET (POST with a body step), a guess documented in the user docs; no `@GET`-style Retrofit `Observable` array wrapping; MySQL-in-Docker README steps not run (SQLite used).

@@ -52,6 +52,12 @@ record Obj(
     return new Obj(kind, type, fields, Collections.unmodifiableMap(all), query, items);
   }
 
+  Obj queryFrom(Obj other) {
+    Map<String, Value> all = new LinkedHashMap<>(query);
+    all.putAll(other.query);
+    return new Obj(kind, type, fields, headers, Collections.unmodifiableMap(all), items);
+  }
+
   Obj item(Value value) {
     List<Value> all = new ArrayList<>(items);
     all.add(value);

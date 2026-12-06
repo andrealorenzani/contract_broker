@@ -46,6 +46,8 @@ flowchart LR
 - [Team removal, reassignment and owner checks](architecture-removal.md) (0.4.0; REQ-081, REQ-082): what a removal deletes, the reassignment, the atomic owner check per engine, the broken-contract archive.
 - [Interface menu, pages and filters](architecture-ui.md) (0.4.0): Teams, Map and API pages, Configuration sections, account page.
 - [Listeners and token calls](architecture-listeners.md) (0.4.0): HTTPS main listener, plain token listener, peer rule and its allow-list.
+- [Libraries](architecture-libraries.md) (0.5.0, planned): Apache Camel 4 routes and REST DSL, Apache HttpClient 5 and Retrofit calls, bytecode models and their limits.
+- [Localhost](architecture-localhost.md) (0.5.0, planned): HTTP and HTTPS on `localhost`, the operator's certificate, the plugin's CA file.
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
 - [Hardening](architecture-hardening.md) (0.4.1): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, browser and measurement checks; measured results in [measures](architecture-measures.md).
@@ -69,5 +71,7 @@ flowchart LR
 - 0.3.0: six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and the memory store behind the same store traits; a missing database is created; SQL engines keep their constraints, key-value engines use reservations and one pointer write per visible change in 0.3.0, and one atomic transaction per change from 0.4.0 (ADR-086 to ADR-094, ADR-117). Client calls carry a severity; the outage endpoint answers the affected components; the history keeps declarations and broken contracts (ADR-095 to ADR-097).
 
 - 0.4.0: team ownership replaces grants, the registration route claims a service for a token team, the token listener serves token calls over plain HTTP, the peer rule decides the routes of plain connections, the interface gets Teams, Map filters, an API page, a five-section Configuration page and an account page (ADR-100 to ADR-112). Removing a team deletes its services; an administrator reassigns a service; every write checks the owner in its own atomic step; the broken-contract history of a removed team is archived (ADR-113 to ADR-120; [removal](architecture-removal.md)).
+
+- 0.5.0 (planned): Camel 4 and two more HTTP libraries as bytecode models of the same analysis, no runtime dependency added; localhost over HTTP and HTTPS with the operator's certificate and the plugin's CA file, no broker behaviour change.
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

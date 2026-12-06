@@ -1,8 +1,8 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.4.2-blue)
+![version](https://img.shields.io/badge/version-0.5.0-blue)
 ![coverage](https://img.shields.io/badge/coverage-96.5%25-brightgreen)
-![java_coverage](https://img.shields.io/badge/java_coverage-93.0%25-green)
+![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
 ![axum](https://img.shields.io/badge/axum-0.8.9-blue)
@@ -12,20 +12,29 @@
 ![clap](https://img.shields.io/badge/clap-4.6.10-blue)
 [![build](https://github.com/andrealorenzani/contract_broker/actions/workflows/build.yml/badge.svg)](https://github.com/andrealorenzani/contract_broker/actions/workflows/build.yml)
 
+## Contents
+
+- [What the project is](#what-the-project-is)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Documentation](#documentation)
+- [Licence](#licence)
+
 ## What the project is
 
 contract_broker keeps the API contracts of Spring Boot services in one place. It tells teams, at build time, when a change in one service would break another service that calls it, or that it calls.
 
-It has two parts:
+It has three parts:
 
-- **Broker** (Rust): stores the endpoint definitions (OpenAPI/Swagger) and client definitions of each service, per version, and the version deployed in each environment, in the database the operator chooses (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB or Redis; memory only when the broker listens on loopback). It offers a REST API and a web page showing who calls whom, the services declared down with the callers they affect, and an audit history of outages and broken contracts.
+- **Broker** (Rust): keeps the contracts of each service, per version, and the version deployed in each environment; it offers a REST API and a web page that shows who calls whom and which services are down.
 - **Maven plugin** (Java): added to a Spring Boot 3.x or later project, it publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
+- **Annotations library** (Java, `contract-annotations`): two annotations that name a service and the provider of its HTTP calls, so that the plugin knows where each call goes.
 
 Teams get a single view of their callers and providers, and the build fails before a breaking change is merged.
 
 ## Installation
 
-No version has been released yet, so there are no published executables or artefacts: build from source, or build the container image.
+No GitHub Release is published yet: until one is, build from source, or build the container image.
 
 - **Container image** (broker): `docker build -t contract_broker .` in the repository root. Once a version is released, the image is published to `ghcr.io/andrealorenzani/contract_broker`.
 - **Broker** (Rust): install the latest stable Rust, clone the repository and run `cargo build --release`. The executable is `target/release/contract_broker`.
@@ -35,75 +44,94 @@ Prebuilt executables and the Maven artefacts will be attached to the GitHub Rele
 
 ## Usage
 
-**Starting with a double click.** Double-clicking the executable starts the broker on `127.0.0.1:8080` over HTTPS, with a certificate generated on your machine, and opens the user interface in your browser. The browser shows a certificate warning because that certificate is not issued by a known authority: accept it for this local address only. On Windows a console window shows the broker output; on macOS a Terminal window does. macOS may ask you to allow the unsigned executable before it opens (not verified). With no database configured, the interface opens on a set-up screen: choose the database engine, then its settings (for a server database, the host, port, database name, user and password); the connection is tested before the settings are saved. Every page shows whether a database is connected: without one the broker still starts, and its API and MCP calls return an error. Every administration action of the interface is also available on the command line.
+The steps below run a broker on your machine over plain HTTP and publish one service to it. Prerequisites: Docker, Java 17 or later, Maven and Rust. Each step links to the document that holds every detail; the whole list is in the [usage documents](docs/usage.md).
 
-**Service aliases.** A service can declare an alias with `@ContractServiceName("name")` on its Spring Boot application class. `@ContractProvider` accepts either a service name or an alias, and an alias is unique in the broker.
+1. **Start a database**: MySQL 8 in Docker, on the loopback address only ([database](docs/usage-database.md)).
 
-**Interaction map.** The broker page draws one node per service and a line between two services when the first one calls the second. A writer or an administrator can mark a service as faulty on the map. While it is faulty, the services that call it show a red notification, and the services it calls show a yellow one, until the fault is cleared. The REST API and the MCP endpoint offer the same map, faults and notifications. A service that goes down declares it with its team token (`POST /api/v1/services/{service}/outage`): the broker answers with the services that call it and the severity of their calls, and the outage enters an audit history of outages and broken contracts.
+   ```sh
+   docker run -d --name contract-broker-mysql -p 127.0.0.1:3306:3306 \
+     -e MYSQL_ROOT_PASSWORD=change-me mysql:8
+   ```
 
-**Running the broker over HTTPS.** Set the database, the address, and the certificate and key in PEM format (the certificate chain, leaf first). The tables are created or updated at start-up. A database on another machine must be reached over TLS; to use one without TLS, add `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true` (details in the usage details):
+2. **Start the broker** in plain HTTP on `127.0.0.1:8080`, from the repository root ([broker](docs/usage-broker.md)).
 
-```sh
-export CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database
-export CONTRACTBROKER_LISTEN=0.0.0.0:8443
-export CONTRACTBROKER_TLS_CERT=/etc/contract-broker/tls.crt
-export CONTRACTBROKER_TLS_KEY=/etc/contract-broker/tls.key
-contract_broker serve
-```
+   ```sh
+   cargo build --release
+   export CONTRACTBROKER_DATABASE_URL=mysql://root:change-me@127.0.0.1:3306/contract_broker
+   ./target/release/contract_broker serve
+   ```
 
-Without a certificate and key the broker serves plain HTTP on the address it is given, which may be any address. Team tokens and reads then travel in clear, so use it for local trials or on a network you trust. Passwords and session cookies are accepted only from the local machine. To accept team tokens and reads from other machines over plain HTTP next to an HTTPS broker, set `CONTRACTBROKER_HTTP_LISTEN` (or `--http-listen`) to a further address.
+3. **Sign in, change the password, create a team and its token** ([configuration](docs/usage-configuration.md)). Open `http://127.0.0.1:8080/login`, sign in as `admin` with `password`, and set a new password at once. Then, in a second terminal in the repository root:
 
-**First sign-in.** On a new database the broker creates the account `admin` with the password `password`. Sign in at `https://broker.example.com:8443/login` and change that password at once, before the broker is reachable by anyone else.
+   ```sh
+   export CONTRACTBROKER_DATABASE_URL=mysql://root:change-me@127.0.0.1:3306/contract_broker
+   ./target/release/contract_broker admin team add demo
+   ./target/release/contract_broker admin token issue demo
+   export CONTRACTBROKER_TOKEN=paste-the-token-printed-above
+   ```
 
-**Teams and tokens.** Operators create a team and issue its write token (shown once). A service belongs to one team: its first `verify` or `publish` registers it to the team of the token, and only that team can write it afterwards. Removing a team deletes its services; an administrator can move a service to another team. The configuration page at `/config` does the same:
+   The token is printed once.
 
-```sh
-contract_broker admin team add payments-team
-contract_broker admin token issue payments-team
-contract_broker admin service assign billing payments-team
-```
+4. **Add the plugin to the POM** ([plugin](docs/usage-plugin.md)). Install the libraries first, as in [Installation](#installation).
 
-The token is never written in a POM: the plugin reads it from `CONTRACTBROKER_TOKEN` or `-Dcontractbroker.token`.
+   ```xml
+   <dependency>
+     <groupId>name.andrealorenzani.contractbroker</groupId>
+     <artifactId>contract-annotations</artifactId>
+     <version>0.5.0</version>
+   </dependency>
 
-**Container.** The image serves HTTPS on port 8443 and needs the certificate and key in a mounted directory; a database on another machine needs TLS too (see above):
+   <plugin>
+     <groupId>name.andrealorenzani.contractbroker</groupId>
+     <artifactId>contract-maven-plugin</artifactId>
+     <version>0.5.0</version>
+     <configuration>
+       <brokerUrl>http://127.0.0.1:8080</brokerUrl>
+       <environment>test</environment>
+     </configuration>
+     <executions>
+       <execution>
+         <goals>
+           <goal>verify</goal>
+           <goal>publish</goal>
+         </goals>
+       </execution>
+     </executions>
+   </plugin>
+   ```
 
-```sh
-docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
-  -e CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database contract_broker
-```
+5. **Decorate the HTTP client and the provider application** ([decoration](docs/usage-decoration.md)). The provider takes an alias, and the client names its provider:
 
-**Health, renewal and sign-in limits.** `GET /health` answers 200 when the broker can read its store and 503 when it cannot, with no sign-in and no details. `contract_broker health` asks it from the same machine, and the container image uses that command as its health check. An administrator can reload a renewed certificate from the configuration page without a restart. Five failed sign-ins for one account within ten minutes lock that account for 15 minutes, and registration accepts ten attempts per client address per hour.
+   ```java
+   @SpringBootApplication
+   @ContractServiceName("BookingEngine")
+   public class ProducerApplication {
+     public static void main(String[] args) {
+       SpringApplication.run(ProducerApplication.class, args);
+     }
+   }
+   ```
 
-**Maven plugin.** Add the annotations and the plugin to a Spring Boot 3.x or later project, and set `brokerUrl` and `environment`:
+   ```java
+   @Bean
+   @ContractProvider("BookingEngine")
+   RestTemplate bookings() {
+     return new RestTemplate();
+   }
+   ```
 
-```xml
-<dependency>
-  <groupId>name.andrealorenzani.contractbroker</groupId>
-  <artifactId>contract-annotations</artifactId>
-  <version>0.4.2</version>
-</dependency>
+6. **Run `mvn install`** in the project, with the token exported in the same terminal. It runs `verify` and `publish`; `publish` acts only on the `main` branch. The switches that skip a goal, and how to avoid them, are in [goals that are skipped](docs/usage-plugin.md#goals-that-are-skipped).
 
-<plugin>
-  <groupId>name.andrealorenzani.contractbroker</groupId>
-  <artifactId>contract-maven-plugin</artifactId>
-  <version>0.4.2</version>
-  <configuration>
-    <brokerUrl>https://broker.example.com:8443</brokerUrl>
-    <environment>test</environment>
-  </configuration>
-</plugin>
-```
+   ```sh
+   mvn install
+   ```
 
-The goal `verify` checks the contracts against the broker at test time, and `publish` sends them after the build. Builds fail on broken contracts by default. For a server signed by an internal certificate authority, set `caCertificate` to the PEM or DER file of that authority (or the environment variable `CONTRACTBROKER_CA_CERTIFICATE`). The first `verify` or `publish` of a service registers it to the team of the token.
-
-**Example.** The [`example/`](example/) folder holds two Spring Boot projects: `producer`, which offers `GET /bookings/{id}` and declares the alias `BookingEngine` with `@ContractServiceName`, and `consumer`, which calls it through a `RestTemplate` client marked with `@ContractProvider("BookingEngine")`. Their POMs publish to `http://127.0.0.1:8080`, so start the broker in plain HTTP on that address (set `CONTRACTBROKER_DATABASE_URL` and no certificate; the double-click start serves HTTPS, so it does not fit these POMs as they are). Create a team and issue its write token (see **Teams and tokens** above), and set the token in `CONTRACTBROKER_TOKEN`; the first publish registers the two services to that team. Build each project with Maven: the POMs run the plugin goals `verify` and `publish` during the build. Then open the broker page: the line between the two services appears once both are published.
-
-The details of every setting, the certificates, the accounts, the container, the commands, the external providers and the rules for naming and matching calls are in the [usage details](docs/usage.md).
+7. **Examples**: [example/](example/README.md) holds two Spring Boot services and two Apache Camel services that publish in the same way.
 
 ## Documentation
 
-- [Usage details](docs/usage.md): broker options, HTTPS and certificates, plain HTTP, accounts, teams and ownership, configuration page, upgrading, container, commands, plugin settings, known limitations, latest changes.
-- [Example](example/README.md): the producer and consumer services and how to run them.
+- [Usage](docs/usage.md): every usage step in detail, the broker options, HTTPS, accounts, the plugin, the decorations, the known limitations and the latest changes.
+- [Example](example/README.md): the Spring Boot and Apache Camel services and how to run them.
 - [Business](docs/business.md): purpose, users, requirements.
 - [Architecture](docs/architecture.md)
 - [Code](docs/code.md)

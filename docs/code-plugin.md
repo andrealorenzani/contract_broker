@@ -91,7 +91,7 @@ A declared file that cannot be read or converted is a finding of the `brokenCont
 
 - Classes are read with ASM; no class of the project is loaded.
 - `clients.Interpreter` evaluates each method on symbolic values (constants, texts with unknown parts, builder objects) over all branches, following helper methods of the project up to three levels. `Injection` models what Spring injects: `@Value`, `@Bean`, `@Qualifier`, `@Primary`, configuration properties, fields set by constructors.
-- One model per library (`RestTemplateModel`, `FluentModel` for RestClient and WebClient, `OkHttpModel`, `UriModel`, `JdkModel`); OpenFeign and `@HttpExchange` interfaces are read from their annotations (`InterfaceClients`).
+- One model per library (`RestTemplateModel`, `FluentModel` for RestClient and WebClient, `OkHttpModel`, `HttpClient5Model`, `RetrofitModel`, `CamelModel` with `CamelRest`, `UriModel`, `JdkModel`); OpenFeign and `@HttpExchange` interfaces are read from their annotations (`InterfaceClients`).
 - `UrlResolver` turns a URL into a path template and parameters, or gives the reason it cannot; nothing is guessed.
 - Configuration comes from `application*.properties|yml` of the build output; active profiles override the base files.
 - Endpoint definitions are OpenAPI 3.0.3. `x-open-query` and `x-open-headers` mark operations that accept any query parameter or header.
@@ -100,7 +100,7 @@ A declared file that cannot be read or converted is a finding of the `brokenCont
 
 - A value computed at run time inside a path is accepted as a path variable only when it fills a segment (or is a number or a UUID); otherwise the call is unresolved.
 - A method that builds a client or URL beyond three helper levels is not followed.
-- OkHttp request bodies and responses are not typed.
+- OkHttp request bodies and responses are not typed; the responses of HttpClient 5 and Camel calls carry no fields ([libraries](code-libraries.md)).
 - Meta-annotations on controllers and mappings are not followed; `@FeignClient` and other client interfaces must be in the project itself.
 
 ## Comparison rules

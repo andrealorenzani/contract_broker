@@ -16,8 +16,12 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Broker-side Swagger 2.0 conversion** — only the Maven plugin converts Swagger 2.0 files in 0.0.1; the broker could convert them too (source: 0.0.1, postponed in the architecture decisions).
 - **Gradle support** — the Maven plugin only covers Maven builds (source: 0.0.1, out of scope).
 - **Spring Boot 2.x support** — projects on Spring Boot 2.x are refused today (source: 0.0.1, out of scope).
-- **More HTTP libraries** — Apache HttpClient and Retrofit are not analysed yet (source: 0.0.1, out of scope).
 - **Other protocols** — gRPC, GraphQL and messaging contracts are not checked (source: 0.0.1, out of scope).
+- **Camel XML and YAML DSL** — Camel routes written in XML or YAML are not analysed; only the Java DSL is covered by 0.5.0 (source: 0.5.0, postponed from the 0.5.0 request).
+- **Other Camel components** — only `camel-http` is analysed; other Camel components are not checked (source: 0.5.0, postponed from the 0.5.0 request).
+- **JDK HTTP client and Jersey client** — calls made with `java.net.http` and with the Jersey client are not analysed; the JDK client needs no extra library (source: 0.5.0, postponed from the 0.5.0 request).
+- **HttpClient async API and HttpClient 4** — the asynchronous API of Apache HttpClient 5 and the HttpClient 4 library are not analysed (source: 0.5.0, postponed from the 0.5.0 request, ADR-144).
+- **Spring Boot 4 with Camel 4.19 and later** — the analysis and the example run on Spring Boot 3.5 with the Camel 4.18 line; verify the Camel analysis on Spring Boot 4, which Camel 4.19 and later need together with JDK 21 for the starter (source: 0.5.0, known limitation, ADR-148).
 - **Editing in the web page** — the web page is read-only for contract definitions (source: 0.0.1, out of scope).
 - **Pagination of the lists** — the REST API list responses and the user and team lists of the configuration page are not paged, which would matter for large catalogues (source: 0.0.1 and 0.1.0, known limitation).
 - **Accounts cannot be deleted** — an account can only be disabled, so the user list only grows (source: 0.1.0, business future work).
@@ -38,6 +42,7 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 
 ## Performance
+- **Analysis time and jar size at release** — measure the analysis time of a project and the size of the Maven plugin jar, with the Camel, Apache HttpClient 5 and Retrofit libraries, at each release (source: 0.5.0, quality measure).
 
 - **Cassandra core partition growth** — the `core` partition holds the verification results and the outage history and is never purged, so it grows with use; a purge rule or a split of the partition would bound it. Owner decision: yes (retention rule). (source: 0.4.0, known limitation).
 - **Contention on the shared records** — with 50 simultaneous writers DynamoDB Local reached a p95 of about 4 s and 798 retries, caused by the shared meta record (REQ-115, measured); a layout with fewer shared records would cut the retries. Owner decision: yes (whether to change the layout). (source: 0.4.1, measurement of REQ-115)
@@ -45,6 +50,7 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Key-value backfill alignment** — former grants go to the team with the first name in byte order on key-value engines, but to the team with the lowest id on SQL engines; one rule would make the upgrade the same on every engine. Owner decision: yes (which rule to keep). (source: 0.4.0, deviation as built).
 
 ## Verification
+- **Camel default HTTP method** — a Camel call with no `httpMethod` and no method header is taken as `POST` when its route has a body and as `GET` otherwise; confirm this against real camel-http calls, and correct the analysis if it differs (source: 0.5.0, assumption, see [usage limitations](usage-limitations.md)).
 
 - **Runtime or replay verification** — checks that run the application or replay traffic would catch what static analysis misses (source: 0.0.1, out of scope).
 - **Calls computed only at runtime** — calls whose target is known only at runtime are reported as unresolved; a better way to resolve them would reduce the unresolved findings (source: 0.0.1, known limitation).
@@ -101,6 +107,7 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Quality
 
+- **Response fields for HttpClient 5 and Camel calls** — the response type of these calls is not recorded, so a breaking change of a response field used by a consumer is not detected for them, the same limit as OkHttp (source: 0.5.0, known limitation, ADR-143 and ADR-144).
 - **Advisory gate by severity** — the RustSec advisory check of REQ-088 fails on every vulnerability advisory, because RustSec entries do not always carry a severity; a rule by advisory class would let known low-impact entries pass (source: 0.4.1, known limitation).
 - **Confirm the first CI run on 0.1.1** — the Google mirror and the Maven cache changes are unproven until the first CI run after 0.1.1 is green; check the logs and the mirror use (source: 0.1.1, CI fix).
 - **Lint the workflow file** — `actionlint` is not run on `.github/workflows/build.yml` (REQ-108, planned), so a broken workflow is found only when it runs; adding it to the checks would catch that earlier. (source: 0.1.1, CI review; 0.4.1 REQ-108)
@@ -109,6 +116,8 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Check on a Mac and in browsers before release** — check by hand that Finder opens the macOS executable and that the release notes give the Gatekeeper allow step, that Safari, Chrome and Firefox accept the launcher certificate after the warning, and that the set-up, configuration and map pages work in a browser (source: 0.2.0, architecture risk and manual checks).
 - **Docker for the Rust coverage gate** — the Rust tests of the database engines run against PostgreSQL, MySQL, Cassandra, DynamoDB Local and Redis containers, so the coverage gate needs Docker on the machine (source: 0.3.0, architecture quality).
 - **Licence and advisory check of the new dependencies** — the dependency trees of the new database drivers are checked for licences by hand; an automated licence and advisory check would keep it current (source: 0.3.0, architecture security).
+- **Automated check of the README steps** — the usage steps of the README are not run by continuous integration; a copy-paste check would catch a stale step (source: 0.5.0, postponed from the 0.5.0 request).
+- **MySQL steps run by hand** — the Docker MySQL 8 steps of the README and of [database usage](usage-database.md) have not been run against a real MySQL server yet; the assumption is that they work as written on a clean machine (root account, loopback port, MySQL 8 sign-in). Run them by hand and record the result (source: 0.5.0, assumption).
 - **Size and build time at release** — measure the container image size, the executable size and the build time at each release, since the new database drivers add weight (source: 0.3.0, architecture risk).
 
 - **Real AWS DynamoDB and multi-node Cassandra** — not tested yet against the real AWS DynamoDB service or a Cassandra cluster of several nodes; the TLS tests of MySQL, Redis and Cassandra run against containers (REQ-112), and TLS conformance tests are not done. Owner decision: no. (source: 0.3.0 and 0.4.0, architecture quality)

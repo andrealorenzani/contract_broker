@@ -193,6 +193,8 @@ jobs:
       - run: mvn -B -ntp -f java/pom.xml install -DskipTests
       - run: mvn -B -ntp -f example/producer/pom.xml package -Dcontractbroker.skip=true
       - run: mvn -B -ntp -f example/consumer/pom.xml package -Dcontractbroker.skip=true
+      - run: mvn -B -ntp -f example/camel-producer/pom.xml package -Dcontractbroker.skip=true
+      - run: mvn -B -ntp -f example/camel-consumer/pom.xml package -Dcontractbroker.skip=true
 
   maven-central:
     name: publish to Maven Central (tags v* only)

@@ -2,6 +2,20 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.5.0 — 2026-12-06 10:13 +0000
+### Added
+- Business requirements for the Apache Camel, HTTP library and usage version (REQ-116 to REQ-123): the plugin analyses Apache Camel 4 Java DSL projects on Spring Boot 3.x or later (`camel-http` calls, REST DSL endpoints and `@ContractProvider` decoration), Apache HttpClient 5 classic API and Retrofit calls, an example of Camel producer and consumer, and a README of short usage steps with linked usage documents, working over HTTP and HTTPS on localhost (`docs/business-camel.md`, `docs/business-usage.md`).
+- Architecture for the Camel, HTTP library and usage version (built): Camel 4 Java DSL routes and REST DSL endpoints analysed with the starter, Apache HttpClient 5 and Retrofit call models, HTTP and HTTPS on `localhost` with the plugin's `caCertificate` (`docs/architecture-libraries.md`, `docs/architecture-localhost.md`, decisions ADR-140 to ADR-149 in `ai-docs/architecture.md`).
+- Roadmap: the postponed items of the version are listed (JDK and Jersey clients, Camel XML and YAML DSL, other Camel components, HttpClient async API and HttpClient 4, response fields of HttpClient 5 and Camel calls, README steps check).
+
+- Code (built): Apache Camel 4 Java DSL routes and REST DSL endpoints, Apache HttpClient 5 classic calls and Retrofit calls are analysed by the Maven plugin (REQ-116 to REQ-121); the Camel producer and consumer example (`example/camel-producer`, `example/camel-consumer`, REQ-122); HTTP and HTTPS on `localhost`, with the broker serving HTTPS on loopback and the plugin trusting the local certificate through `caCertificate` (REQ-123).
+
+### Changed
+- README: a contents list, a short description of the project, the installation and seven usage steps that run a local broker over plain HTTP on `127.0.0.1`; the details moved to the usage documents (`docs/usage.md` and `docs/usage-*.md`) and the Camel example to `example/README.md`. The installation states that no GitHub Release is published yet.
+
+### Quality
+- Rust line coverage 96.5%, Java line coverage 92.9%, feature coverage 119 of 119 implemented requirements with a test.
+
 ## 0.4.2 — 2026-12-06 09:46 +0000
 ### Fixed
 - Continuous integration: the `advisories` job builds a CycloneDX list of the resolved Maven dependencies (cyclonedx-maven-plugin 2.9.1, test and provided scopes excluded) and osv-scanner scans that list. Before, osv-scanner could not resolve the sibling Maven modules from the pom files and checked nothing.

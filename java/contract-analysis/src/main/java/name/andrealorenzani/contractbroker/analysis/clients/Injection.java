@@ -249,6 +249,36 @@ final class Injection {
     return beans;
   }
 
+  /**
+   * The provider written on the bean that builds the Camel HTTP component, if the project has
+   * one: it names the target of the HTTP endpoints no nearer annotation names.
+   */
+  Optional<Provider> componentProvider() {
+    for (Member bean : beans()) {
+      String type = Type.getReturnType(bean.method().desc).getInternalName();
+      if (isHttpComponent(type)) {
+        Optional<Provider> found =
+            Provider.of(Annotations.of(bean.method()))
+                .or(() -> Provider.of(Annotations.of(bean.owner())));
+        if (found.isPresent()) {
+          return found;
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  private boolean isHttpComponent(String type) {
+    String current = type;
+    while (current != null) {
+      if (current.equals("org/apache/camel/component/http/HttpComponent")) {
+        return true;
+      }
+      current = engine.classes().find(current).map(c -> c.superName).orElse(null);
+    }
+    return false;
+  }
+
   private static List<String> names(Member bean) {
     List<String> names =
         Annotations.find(Annotations.of(bean.method()), BEAN)

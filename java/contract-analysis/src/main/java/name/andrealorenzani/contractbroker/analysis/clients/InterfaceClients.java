@@ -58,6 +58,9 @@ final class InterfaceClients {
         node.methods.forEach(
             m -> Mappings.exchange(Annotations.of(m))
                 .ifPresent(mapping -> exchange(node, m, mapping)));
+        node.methods.stream()
+            .filter(RetrofitModel::isRetrofit)
+            .forEach(m -> RetrofitModel.declare(engine, node, m));
       }
     }
   }

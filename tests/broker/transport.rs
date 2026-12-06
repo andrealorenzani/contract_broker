@@ -188,6 +188,31 @@ async fn with_a_certificate_everything_is_https_with_tls_1_3_only() {
     server.stop().await;
 }
 
+// covers: REQ-123
+#[tokio::test]
+async fn https_on_loopback_answers_to_localhost_and_the_ip_address_alike() {
+    let certificate = Certificate::new("https-names");
+    let server = Running::start(hello(), certificate.mode(), Limits::default()).await;
+    let port = server.address.port();
+    let name = ServerName::try_from("localhost").unwrap();
+    // The Host rule of the plain mode does not apply behind TLS: any of the names works, with or
+    // without the port, so that only the scheme and the port change between the two modes.
+    for host in [
+        format!("localhost:{port}"),
+        server.address.to_string(),
+        "localhost".to_owned(),
+    ] {
+        let stream = certificate
+            .client(&TLS13)
+            .connect(name.clone(), server.connect().await)
+            .await
+            .unwrap();
+        let reply = soon(exchange(stream, &request_for("/", &host))).await;
+        assert!(reply.contains("hello"), "{host}: {reply}");
+    }
+    server.stop().await;
+}
+
 // covers: REQ-044, REQ-045
 #[tokio::test]
 async fn plain_loopback_http_has_no_hsts_and_still_secures_the_cookie() {

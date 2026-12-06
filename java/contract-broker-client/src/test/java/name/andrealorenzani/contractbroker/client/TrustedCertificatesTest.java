@@ -81,6 +81,84 @@ class TrustedCertificatesTest {
     }
   }
 
+  private HttpsServer localhostServer(String... extensions) throws Exception {
+    List<String> arguments = new java.util.ArrayList<>(List.of(
+        "-genkeypair", "-keystore", "local.p12", "-keyalg", "EC", "-dname", "CN=localhost",
+        "-validity", "2", "-ext", "san=dns:localhost,ip:127.0.0.1"));
+    arguments.addAll(List.of(extensions));
+    keytool(arguments.toArray(String[]::new));
+    keytool("-exportcert", "-keystore", "local.p12", "-rfc", "-file", "local.pem");
+    KeyStore keys = KeyStore.getInstance("PKCS12");
+    try (InputStream in = Files.newInputStream(directory.resolve("local.p12"))) {
+      keys.load(in, PASSWORD);
+    }
+    KeyManagerFactory managers =
+        KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+    managers.init(keys, PASSWORD);
+    SSLContext serving = SSLContext.getInstance("TLS");
+    serving.init(managers.getKeyManagers(), null, null);
+    HttpsServer server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.setHttpsConfigurator(new HttpsConfigurator(serving));
+    server.createContext(
+        "/",
+        exchange -> {
+          exchange.sendResponseHeaders(204, -1);
+          exchange.close();
+        });
+    server.start();
+    return server;
+  }
+
+  // covers: REQ-123, REQ-105
+  @Test
+  void aSelfSignedLocalhostCertificateIsTrustedThroughItsFileWithOrWithoutTheCaFlag()
+      throws Exception {
+    // The leaf of the launcher has no CA flag; the JDK accepts a self-signed trust entry either way.
+    for (String[] extensions : new String[][] {{}, {"-ext", "bc:c"}}) {
+      HttpsServer server = localhostServer(extensions);
+      try {
+        Duration wait = Duration.ofSeconds(5);
+        SSLContext trusting = TrustedCertificates.with(directory.resolve("local.pem"));
+        for (String host : List.of("localhost", "127.0.0.1")) {
+          URI base = URI.create("https://" + host + ":" + server.getAddress().getPort());
+          try (BrokerClient client = new BrokerClient(base, "cbt_x", wait, trusting)) {
+            client.register("billing", null);
+          }
+          try (BrokerClient client = new BrokerClient(base, "cbt_x", wait)) {
+            assertThrows(UnreachableBrokerException.class, () -> client.register("billing", null));
+          }
+        }
+      } finally {
+        server.stop(0);
+        Files.deleteIfExists(directory.resolve("local.p12"));
+        Files.deleteIfExists(directory.resolve("local.pem"));
+      }
+    }
+  }
+
+  // covers: REQ-123
+  @Test
+  void theSameClientReachesALoopbackBrokerOverPlainHttp() throws Exception {
+    com.sun.net.httpserver.HttpServer server =
+        com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          exchange.sendResponseHeaders(204, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      URI base = BrokerAddress.parse("http://localhost:" + server.getAddress().getPort() + "/");
+      assertTrue(!BrokerAddress.isPlainToAnotherMachine(base));
+      try (BrokerClient client = new BrokerClient(base, "cbt_x", Duration.ofSeconds(5))) {
+        client.register("billing", null);
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
   // covers: REQ-105
   @Test
   void aFileThatIsMissingOrHasNoCertificateIsRefused() throws Exception {

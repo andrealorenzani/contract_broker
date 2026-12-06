@@ -195,6 +195,21 @@ class ConfigurationTest {
     assertEquals(2, probe.settings.size());
   }
 
+  // covers: REQ-116, REQ-017
+  @Test
+  void aCamelProjectIsAcceptedThroughTheSpringBootStarterOnly() throws Exception {
+    MavenFixture maven = maven();
+    Probe probe = maven.goal(new Probe(), "https://b");
+    maven.artifacts("org.apache.camel:camel-core-model:4.18.6", "org.apache.camel:camel-http:4.18.6");
+    assertTrue(refusal(probe).contains("not a Spring Boot project"));
+    maven.artifacts(
+        "org.apache.camel.springboot:camel-spring-boot-starter:4.18.6",
+        "org.apache.camel:camel-http:4.18.6",
+        "org.springframework.boot:spring-boot:3.5.16");
+    run(probe);
+    assertEquals(1, probe.settings.size());
+  }
+
   @Test
   void skippedAndPomProjectsDoNothing() throws Exception {
     MavenFixture maven = maven();

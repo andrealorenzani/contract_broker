@@ -4,8 +4,8 @@
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
 - docs/architecture.md § Component map — L10-30 (21 lines)
-- docs/architecture.md § Sub-documents — L31-52 (22 lines)
-- docs/architecture.md § Main technical decisions — L53-73 (21 lines)
+- docs/architecture.md § Sub-documents — L31-54 (24 lines)
+- docs/architecture.md § Main technical decisions — L55-77 (23 lines)
 - docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
 - docs/architecture-start.md § Launch — L5-12 (8 lines)
 - docs/architecture-start.md § Platforms — L13-22 (10 lines)
@@ -75,17 +75,19 @@
 - docs/architecture-container.md § Known limitations — L42-47 (6 lines)
 - docs/architecture-plugin.md § Architecture: Maven plugin — L1-4 (4 lines)
 - docs/architecture-plugin.md § Modules — L5-16 (12 lines)
-- docs/architecture-plugin.md § Analysis approach (bytecode, static) — L17-32 (16 lines)
-- docs/architecture-plugin.md § Client definition (wire format, `schemaVersion` 1) — L33-36 (4 lines)
-- docs/architecture-plugin.md § Publication goal (after the build, REQ-010, REQ-016) — L37-44 (8 lines)
-- docs/architecture-plugin.md § External API files (REQ-009, REQ-019) — L45-50 (6 lines)
-- docs/architecture-plugin.md § Verification goal (test time, REQ-018 to REQ-024, REQ-026) — L51-58 (8 lines)
-- docs/architecture-plugin.md § Breaking-change rules (REQ-025), in `contract-core` — L59-62 (4 lines)
-- docs/architecture-plugin.md § Configuration in the POM (REQ-015) — L63-66 (4 lines)
-- docs/architecture-plugin.md § Decisions — L67-81 (15 lines)
-- docs/architecture-plugin.md § Service alias (0.2.0; REQ-053, REQ-054) — L82-87 (6 lines)
-- docs/architecture-plugin.md § Severity (0.3.0, planned; REQ-068) — L88-95 (8 lines)
-- docs/architecture-plugin.md § Risks and limits (for the roadmap) — L96-101 (6 lines)
+- docs/architecture-plugin.md § Analysis approach (bytecode, static) — L17-33 (17 lines)
+- docs/architecture-plugin.md § Client definition (wire format, `schemaVersion` 1) — L34-37 (4 lines)
+- docs/architecture-plugin.md § Publication goal (after the build, REQ-010, REQ-016) — L38-45 (8 lines)
+- docs/architecture-plugin.md § External API files (REQ-009, REQ-019) — L46-51 (6 lines)
+- docs/architecture-plugin.md § Verification goal (test time, REQ-018 to REQ-024, REQ-026) — L52-59 (8 lines)
+- docs/architecture-plugin.md § Breaking-change rules (REQ-025), in `contract-core` — L60-63 (4 lines)
+- docs/architecture-plugin.md § Configuration in the POM (REQ-015) — L64-67 (4 lines)
+- docs/architecture-plugin.md § Decisions — L68-82 (15 lines)
+- docs/architecture-plugin.md § Service alias (0.2.0; REQ-053, REQ-054) — L83-88 (6 lines)
+- docs/architecture-plugin.md § Severity (0.3.0; REQ-068) — L89-96 (8 lines)
+- docs/architecture-plugin.md § Risks and limits (for the roadmap) — L97-102 (6 lines)
+- docs/architecture-libraries.md § Apache Camel 4 (REQ-116 to REQ-119, REQ-122) — L5-14 (10 lines); § Apache HttpClient 5, classic API (REQ-120) — L15-21 (7 lines); § Retrofit (REQ-121) — L22-28 (7 lines); § Decisions (0.5.0) — L29-35 (7 lines); § Security — L36-41 (6 lines); § Limits — L42-47 (6 lines)
+- docs/architecture-localhost.md (0.5.0, planned): § Broker side (`serve`) — L5-11; § Certificate for a local HTTPS test — L12-17; § Maven plugin side (REQ-105, ADR-133) — L18-24; § Launcher (existing, 0.2.0) — L25-28; § Decisions (0.5.0) — L29-36; § Known limits — L37-43; § Security — L44-48
 - docs/architecture-quality.md § Architecture: quality and dependencies — L1-2 (2 lines)
 - docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-19 (17 lines)
 - docs/architecture-quality.md § Testing approach — L20-26 (7 lines)
@@ -182,6 +184,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 ## Sub-documents (ai-docs)
 
+- ai-docs/architecture-plan-0.5.0.md — PLAN 0.5.0 (not built; REQ-116 to REQ-123; ADR-140 to ADR-151): Camel 4 models (routes, `to`/`toD`, `ProducerTemplate`, REST DSL), HttpClient 5 classic model, Retrofit model, localhost HTTP and HTTPS with the plugin's `caCertificate`, examples, ordered steps 1 to 16 for the Principal Engineer, tests per REQ, NFR, security, risks, deviations. Human docs: docs/architecture-libraries.md, docs/architecture-localhost.md.
 - ai-docs/architecture-plan-0.4.1.md — PLAN 0.4.1 (hardening, REQ-083 to REQ-115; ADR-121 to ADR-139; three batches with ordered steps for the Principal Engineer, tests per REQ, security and NFR targets, deviations, risks, future work). Human doc: docs/architecture-hardening.md.
 - ai-docs/architecture-plan-0.4.0.md — PLAN 0.4.0 (built; REFINE 1 done: Q1 and Q2 answered; REFINE 2: REQ-081, REQ-082, steps 13 to 24, departures ADR-119; REFINE 3: built state section, steps 14, 16, 17 aligned with the build): listeners and peer rule, team ownership and registration, pages and filters, admin routes, plugin change, ordered steps 1 to 12 for the Principal Engineer, tests per REQ, NFR and security targets, risks, open questions. Human docs: docs/architecture-teams.md, docs/architecture-ui.md, docs/architecture-listeners.md.
 - ai-docs/architecture-plan-0.3.0.md — PLAN 0.3.0: components, settings per engine, data flows, SQL migration 0004 per dialect, KV layout and engine mapping, atomicity per operation, outage rules, test plan (conformance suite), ordered steps 1 to 14 for the Principal Engineer, NFR, security, risks. Human docs: docs/architecture-storage.md, docs/architecture-outage.md, docs/architecture-history.md.
@@ -201,7 +204,11 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 - 0.4.1: PLAN done, unattended (no question asked; REQ-083 to REQ-115 planned in docs/business-hardening.md; ADR-121 to ADR-139; plan in ai-docs/architecture-plan-0.4.1.md; human doc docs/architecture-hardening.md). Three batches for the Principal Engineer: 1 security and data, 2 robustness, 3 quality, CI and usability. Deviations recorded in the plan: command-line certificate reload postponed (REQ-091); advisory gate stricter than high or critical (REQ-088). Status of each batch: see the code notes.
 
+- 0.5.0: PLAN done (REQ-116 to REQ-123; ADR-140 to ADR-151; plan in ai-docs/architecture-plan-0.5.0.md; human docs architecture-libraries and architecture-localhost). No question open; not built.
+
 ## Open questions
+
+- 0.5.0 (PLAN): none SEVERE. TECHNICAL decisions: ADR-143 and ADR-144 (no response fields for Camel and HttpClient 5 calls, same limit as OkHttp; Product Manager to confirm against the REQ-120 wording), ADR-146 (JDK acceptance of the non-CA launcher certificate decided by the test), ADR-148 (Camel line on Spring Boot 3.5, verify).
 
 - 0.4.0 Q1 closed (user answer A, REFINE 1: a token writes only the services its team owns, REQ-031; an unknown service is registered to that team by the registration route, ADR-103; B refused). Details: ai-docs/architecture-plan-0.4.0.md.
 - 0.4.0 Q2 closed (user answer A, REFINE 1: without a certificate the main listener is plain on any address; non-loopback peers get token calls and reads only, login and web page for loopback peers only; ADR-100, ADR-101). Details: ai-docs/architecture-plan-0.4.0.md.
@@ -375,6 +382,18 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - ADR-137 Measurement and concurrency (REQ-114, REQ-115) — `scripts/measure.sh` and `scripts/concurrency.sh` write `docs/architecture-measures.md` (generated, linked from the quality document), an ignored Rust test, a KV retry counter (`AtomicU64`) — in the quality suite (too slow and Docker-bound), a benchmark crate — the scripts keep the suite fast; the generated document is the quality record.
 - ADR-138 One TLS rule for database connections (REQ-085, REQ-086) — `connection_tls(engine, address, opt_out)` used by every engine and checked for Cassandra nodes; start-up warning when opted out — per-engine checks (drift, the state before 0.4.1) — one rule, one test per engine.
 - ADR-139 TLS test containers (REQ-112) — rcgen certificate in a temporary directory, mounted into the MySQL, Redis and Cassandra test containers; Cassandra may be postponed if unreliable — skipping TLS tests (not acceptable), a TLS proxy in front of plain containers (one more component) — tests the real driver path.
+- ADR-140 Camel scope (REQ-116, REQ-017) — Camel 4 routes in Java DSL in Spring Boot 3.x or later through `camel-spring-boot-starter`; plain Camel and XML/YAML DSL out — plain Camel without Spring (no bean context, REQ-017 kept), XML/YAML DSL (postponed) — business scope; the starter gives the beans the analysis reads.
+- ADR-141 Camel as models of the existing interpreter (REQ-117, REQ-118) — `CamelModel` on `Engine`/`Interpreter`, `configure()` evaluated like a method, REST DSL emitted through `EndpointExtractor` and `SchemaBuilder` — separate bytecode pass (duplicates the evaluator), Camel's model at run time (refused: ADR-016) — reuse of the OkHttp and RestTemplate path.
+- ADR-142 Camel URIs and placeholders (REQ-117, REQ-028) — only `http` and `https` URIs are calls; `{{key}}` read like `${key}` from the same files and rules (REQ-012); `${...}` simple language and runtime values unresolved; user information never published — Camel's properties component at run time (refused), publishing user information (refused).
+- ADR-143 Camel decoration and routes (REQ-119, REQ-117) — nearest annotated element enclosing the instruction (method, class, `@Bean` method, as REQ-014); `direct:` and `seda:` links not followed (each HTTP call is found where written); no response fields for Camel calls — annotate each route (more typing), follow route links across methods (not needed for detection), response types through the deserialiser (postponed, same limit as OkHttp).
+- ADR-144 Apache HttpClient 5 classic model (REQ-120) — request constructors and `ClassicRequestBuilder` with a constant URI, emitted at `execute`, `execute(HttpHost, ...)` with a constant host; async API, HttpClient 4 and response fields out — async and response types (postponed, scope and effort) — same limit as OkHttp (ADR-020 family).
+- ADR-145 Retrofit model (REQ-121) — interface proxy created by `Retrofit.create` as in `InterfaceClients`/`Proxies` (Feign and HttpExchange pattern); annotations read from class bytes; response type from the generic return `Call<T>`; base URL from the `Retrofit.Builder` chain in the same bean method, else the provider of the bean — annotations only without base URL (provider unknown for a bean) — reuse of the existing pattern.
+- ADR-146 Localhost over HTTP and HTTPS (REQ-123, technical; no broker behaviour change) — the existing listener, TLS 1.3, Host (plain mode only) and peer rules already serve both schemes on loopback; the usage steps make a certificate with `openssl` (SAN `localhost`, `127.0.0.1`; `CA:TRUE` if the JDK check needs it, the test decides); the plugin trusts it through `caCertificate` (ADR-133). The launcher certificate is used by the plugin only if the JDK accepts a non-CA leaf — broker-generated certificate (refused: REQ-046, ADR-060), JDK trust-store installation (affects every program of the account), a trust-all option (refused), changing the launcher certificate to `CA:TRUE` (refused: browser behaviour and product change).
+- ADR-147 Test certificates and TLS test server (REQ-123, technical) — `keytool -genkeypair` with SAN and `bc:c` into a temporary folder, `-exportcert -rfc` for the PEM, `com.sun.net.httpserver.HttpsServer` (JDK) for the plugin test; the Rust side keeps `rcgen` (ADR-083) — committed PEM test key (key in git, expiry), BouncyCastle (new dependency), `openssl` at test time (external tool, not portable to Windows CI runners).
+- ADR-148 Test-scope libraries of the analysis (REQ-116 to REQ-121, technical) — `org.apache.httpcomponents.client5:httpclient5` 5.6.5, `com.squareup.retrofit2:retrofit` 3.0.0 (2.12.0 if the 3.0 annotations differ), `org.apache.camel.springboot:camel-spring-boot-bom` 4.x on the Spring Boot 3.5 line (4.18.x expected, verify), `camel-spring-boot-starter`, `camel-http`; all Apache-2.0, all test scope, none shipped (no runtime dependency added to the plugin) — stub classes in the fixtures (fallback if the test classpath clashes with Spring 6.2, less faithful to signatures).
+- ADR-149 Camel examples (REQ-122, technical) — new folders `example/camel-producer` and `example/camel-consumer` outside the reactor, POMs as the Spring Boot example (REQ-080), Spring Boot 3.5 line — extend `example/producer` and `example/consumer` (mixes frameworks, changes existing examples), Camel 4.19+ on Spring Boot 4 and JDK 21 (the example would need JDK 21).
+- ADR-150 Documentation structure of 0.5.0 (documentation items of docs/business-usage.md) — README short (table of contents, what the project is, installation, usage steps with links), usage documents `docs/usage-*.md` indexed by `docs/usage.md`, example README with a Camel section; architecture sub-documents `architecture-libraries.md` and `architecture-localhost.md` — one long usage document (too long for a first read), the README with every detail (business: short).
+- ADR-151 Unresolved policy for the new libraries (REQ-028, REQ-024, ADR-017, ADR-027) — the existing unresolved entries and the strict default `fail`, no new mode — guessing constants (refused, ADR-017), a `warn` default for Camel (weakens ADR-027) — the new libraries have the same rules as the old ones.
 
 ## Component map
 
@@ -383,6 +402,8 @@ See docs/architecture.md (diagram) and the sub-documents. Rust modules (0.1.0): 
 0.2.0 additions: Rust modules `launcher`, `settings`, `store::backend`, `map`, `mcp`; `transport::host_check`, `transport::local_cert`; `api` setup, status, map, faults, alias and settings routes; `web` map and set-up pages. Java: `@ContractServiceName` in contract-annotations, alias reading in contract-analysis, `putAlias` in contract-broker-client, alias publication in contract-maven-plugin. Example projects in `example/` (outside the reactor).
 
 0.3.0 additions: Rust `store::kv` (generic KV store, `KvBackend`), `store::kv::{memory,redis,dynamodb,cassandra}`, `store::mysql`, `store::sqlite`, `store::provision`, `model::{DatabaseName, Engine, Severity}`; `map::affected` (pure); API `outage` and `history` routes; pages `/history` and the engine fields of set-up. Java: `ContractProvider.severity`, `Severity` in contract-annotations, nearest severity in contract-analysis, the `severity` field of a call in contract-core and contract-maven-plugin. Human docs: architecture-storage, architecture-outage, architecture-history.
+
+0.5.0 additions (planned): `contract-analysis/clients` gets `CamelModel`, `HttpClient5Model`, `RetrofitModel`, `RouteBuilder` discovery, REST DSL endpoints in `EndpointExtractor`, `{{key}}` in `UrlResolver`; no change in `contract-core`, `contract-annotations`, `contract-broker-client` or the plugin goals; examples `example/camel-producer` and `example/camel-consumer`; the Rust broker is unchanged (tests of HTTPS on loopback added).
 
 ## NFR targets
 
@@ -440,11 +461,27 @@ See docs/architecture-quality.md § Crate and library shortlist (versions, licen
 
 - `rpassword` 7.5.5 (Apache-2.0, licence checked at coding time; ADR-123). No other new runtime crate. CI tools: cargo-deny 0.22.3, osv-scanner (pinned at coding time), raven-actions/actionlint (pinned by SHA). Test and build: maven-shade-plugin 3.6.2, license-maven-plugin 2.x, Spring Boot 4 BOM (test), @playwright/test 1.65.x (Node, not shipped). Full table in the plan.
 
+## NFR targets 0.5.0 (assumptions unless measured; detail in ai-docs/architecture-plan-0.5.0.md)
+
+- Plugin analysis: the three models add at most 20% to the 500-class measurement (60 s target kept); measured by scripts/measure.sh at release.
+- No new runtime dependency in any shipped artefact; shaded plugin jar grows by the new classes only.
+- Same bytecode, same client definition (sorted); no class loaded, no route or request executed.
+- README steps copy-pasteable on a clean machine (manual check, not in CI).
+
+## Crates 0.5.0 (test scope only, none shipped)
+
+- `org.apache.httpcomponents.client5:httpclient5` 5.6.5 (Apache-2.0); latest 5.7 is beta, not used.
+- `com.squareup.retrofit2:retrofit` 3.0.0 (Apache-2.0; 2.12.0 fallback, ADR-148).
+- `org.apache.camel.springboot:camel-spring-boot-bom` and `camel-spring-boot-starter`, `camel-http`: Camel 4 on the Spring Boot 3.5 line (4.18.x expected; latest Camel 4 is 4.24.0 and runs on Spring Boot 4 with JDK 21 from 4.19), Apache-2.0. Verify the chosen line and the dependency tree at coding time (ADR-148).
+- Rust: none new. Java runtime: none new.
+
 ## Status of the 0.4.1 batches
 
 - Batch 1 (security and data), batch 2 (robustness), batch 3 (quality, CI and usability): not started at PLAN time.
 
 ## Risks (for future work)
+
+- 0.5.0: Camel 4.19+ needs Spring Boot 4 and JDK 21 for the starter (example kept on Spring Boot 3.5); `localhost` may resolve to `::1` while `serve` listens on `127.0.0.1`; JDK path validation of a non-CA self-signed leaf; Camel and HttpClient 5 response fields not checked for breaking changes (ADR-143, ADR-144); copy-paste README steps not in CI; scope size (three libraries, README rewrite, seven usage documents, two examples).
 
 - 0.4.0: client-side filter logic has no JavaScript test runner (covered by served-asset checks only); migration owner choice (ADR-104) to announce in the changelog; removed teams' services unwritable (ADR-105); plain token calls expose the token on a network by user decision (ADR-100).
 

@@ -8,6 +8,7 @@ How the code is organised, built, tested and run.
 - [Start, settings, map and MCP](code-start.md): the launcher, the settings file, running without a database, aliases, faults, MCP, the example and Maven Central.
 - [Database engines, outages and history](code-storage.md): store modules per engine, settings, key-value rules, routes.
 - [Maven plugin](code-plugin.md): Java modules, plugin settings, how the analysis works.
+- [Camel, HttpClient 5, Retrofit and local HTTPS](code-libraries.md): where the new models are registered, Camel rules and limits, the skip switches of the goals, the HTTPS checks on localhost, the tests of REQ-116 to REQ-123.
 - [Limits, audit history, certificates and clean-up](code-security.md): sign-in limits, audit, certificate reload, host names, database TLS, supply chain.
 
 ## Layout
@@ -20,7 +21,7 @@ How the code is organised, built, tested and run.
 | `tests/measure.rs`, `tests/concurrency.rs` | measurements, ignored by `cargo test` and run by their scripts |
 | `tests/browser/` | the pages in headless Firefox (Node and Playwright, not shipped) |
 | `java/` | the Maven build of the plugin (five modules) |
-| `example/` | a producer and a consumer Spring Boot project that use the plugin |
+| `example/` | a producer and a consumer Spring Boot project, and a Camel producer and consumer (`camel-producer`, `camel-consumer`), that use the plugin |
 | `scripts/` | version, coverage and consistency scripts |
 | `Dockerfile`, `.dockerignore` | the container image of the broker |
 | `.github/workflows/` | CI: checks, executables, Maven artefacts, and on `v*` tags the container image |

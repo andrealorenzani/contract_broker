@@ -38,8 +38,9 @@ public final class ProjectAnalyzer {
       throws AnalysisException {
     try (ProjectClasses classes = ProjectClasses.open(classesDirectory, classpath)) {
       ApplicationConfig config = ApplicationConfig.load(classesDirectory);
-      ObjectNode endpoints = new EndpointExtractor(classes, config).extract(service, version);
       ClientAnalyzer.Result calls = ClientAnalyzer.analyse(classes, config);
+      ObjectNode endpoints =
+          new EndpointExtractor(classes, config).extract(service, version, calls.rest());
       List<String> warnings = new ArrayList<>(config.warnings());
       warnings.addAll(classes.warnings());
       warnings.addAll(calls.warnings());

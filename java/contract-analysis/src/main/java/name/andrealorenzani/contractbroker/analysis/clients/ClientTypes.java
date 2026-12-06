@@ -10,6 +10,12 @@ final class ClientTypes {
   static final String REST_CLIENT = "org/springframework/web/client/RestClient";
   static final String WEB_CLIENT = "org/springframework/web/reactive/function/client/WebClient";
   static final String OK_CLIENT = "okhttp3/OkHttpClient";
+  static final String HC5_CLIENT = "org/apache/hc/client5/http/impl/classic/CloseableHttpClient";
+  static final String HC5_INTERFACE = "org/apache/hc/client5/http/classic/HttpClient";
+  static final String HC5_BUILDER = "org/apache/hc/client5/http/impl/classic/HttpClientBuilder";
+  static final String RETROFIT = "retrofit2/Retrofit";
+  static final String PRODUCER_TEMPLATE = "org/apache/camel/ProducerTemplate";
+  static final String FLUENT_TEMPLATE = "org/apache/camel/FluentProducerTemplate";
 
   private ClientTypes() {}
 
@@ -20,6 +26,9 @@ final class ClientTypes {
       case REST_CLIENT -> "restclient";
       case WEB_CLIENT -> "webclient";
       case OK_CLIENT -> "okhttp";
+      case HC5_CLIENT, HC5_INTERFACE -> "httpclient5";
+      case RETROFIT -> "retrofit";
+      case PRODUCER_TEMPLATE, FLUENT_TEMPLATE -> "camel";
       default -> null;
     };
   }
@@ -37,6 +46,12 @@ final class ClientTypes {
     }
     if (type.equals(OK_CLIENT + "$Builder")) {
       return "okhttp";
+    }
+    if (type.equals(HC5_BUILDER)) {
+      return "httpclient5";
+    }
+    if (type.equals(RETROFIT + "$Builder")) {
+      return "retrofit";
     }
     return null;
   }

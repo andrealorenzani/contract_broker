@@ -14,6 +14,8 @@ Sub-documents:
 - [Database engines](business-storage.md): six database engines and an in-memory store, database created when missing, TLS for a remote database (0.3.0).
 - [Audit history](business-history.md): declared outages and broken contracts kept in histories (0.3.0).
 - [Hardening and quality](business-hardening.md): security, robustness, CI and quality items planned for 0.4.1.
+- [Apache Camel and more HTTP libraries](business-camel.md): Camel 4 routes, Apache HttpClient 5 and Retrofit calls, a Camel example (0.5.0).
+- [Usage documents and local use](business-usage.md): the README steps, the usage documents, HTTP and HTTPS on localhost (0.5.0).
 - [Left for later](business-later.md): roadmap items not in 0.4.1, with the reason (owner decision, external account, other systems, new scope).
 
 ## Purpose and problems solved
@@ -37,6 +39,8 @@ Sub-documents:
 - **Owners of external APIs** (outside the organisation): their Swagger file can be attached by a team, so calls to them are checked too.
 - **Operators on a workstation or in a small team** (0.2.0): start the broker by double-click and configure it without a terminal.
 - **Incident responders** (0.2.0): see which services depend on a failing service, and mark it faulty, on the map, by API or by a tool that speaks MCP.
+- **Apache Camel teams and teams using Apache HttpClient 5 or Retrofit** (0.5.0): the same build-time contract checks as Spring Boot services with REST calls.
+- **New users of the README** (0.5.0): they start the database, the broker, the team and the plugin by following short steps, each with its details in `docs/`.
 
 ## Scope of 0.0.1
 
@@ -77,6 +81,17 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Teams menu, a map wrapped per team with filters, an API page with filters, one Configuration menu with five full-width sections, and an account page (REQ-073 to REQ-079).
 - HTTPS for the interface and sign-in when a certificate is given; without one, plain HTTP on the configured addresses serves token calls and reads everywhere, and the web page and sign-in on loopback only; write tokens accepted over plain HTTP too (REQ-015, REQ-041, REQ-043 to REQ-045).
 - Example and README commands run the checks as written (REQ-080).
+
+## Scope of 0.5.0
+
+- Apache Camel 4 projects on Spring Boot 3.x or later: the Camel HTTP calls, the Camel REST DSL endpoints and the `@ContractProvider` decoration (REQ-116 to REQ-119, REQ-122).
+- Apache HttpClient 5 (classic API) and Retrofit calls, added to the libraries of the plugin (REQ-120, REQ-121).
+- A README of short usage steps, each linked to a usage document in `docs/` with every detail, and everything local working over HTTP and over HTTPS on localhost (REQ-123 and the documentation items of [usage documents](business-usage.md)).
+
+## Out of scope (0.5.0)
+
+- Camel XML or YAML DSL, Camel without Spring Boot; JDK `java.net.http` and Jersey clients (see [Apache Camel and more HTTP libraries](business-camel.md)).
+- Gradle, Kotlin, databases beyond the six, and any change to the verification rules.
 
 ## Out of scope (0.4.0)
 

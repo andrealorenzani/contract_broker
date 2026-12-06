@@ -95,6 +95,19 @@ final class MavenFixture {
     project.setArtifacts(Set.of(artifact));
   }
 
+  /** The resolved dependencies of the project, given as {@code group:artifact:version}. */
+  void artifacts(String... coordinates) {
+    Set<Artifact> all = new java.util.LinkedHashSet<>();
+    for (String coordinate : coordinates) {
+      String[] part = coordinate.split(":");
+      all.add(
+          new DefaultArtifact(
+              part[0], part[1], part[2], "compile", "jar", null,
+              new DefaultArtifactHandler("jar")));
+    }
+    project.setArtifacts(all);
+  }
+
   @SuppressWarnings("deprecation")
   <T extends AbstractContractMojo> T goal(T mojo, String brokerUrl) {
     MavenExecutionRequest request = new DefaultMavenExecutionRequest();

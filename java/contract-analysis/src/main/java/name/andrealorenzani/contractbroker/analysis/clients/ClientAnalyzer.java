@@ -29,7 +29,11 @@ public final class ClientAnalyzer {
   private ClientAnalyzer() {}
 
   /** The calls, those that cannot be read, and problems met while analysing. */
-  public record Result(List<Call> calls, List<Unresolved> unresolved, List<String> warnings) {}
+  public record Result(
+      List<Call> calls,
+      List<Unresolved> unresolved,
+      List<String> warnings,
+      List<RestOperation> rest) {}
 
   /** Analyses every method and every client interface of the project. */
   public static Result analyse(ProjectClasses classes, ApplicationConfig config) {
@@ -51,7 +55,8 @@ public final class ClientAnalyzer {
     methods.forEach(m -> run(engine, m, true, warnings));
     new InterfaceClients(engine).analyse();
     Observations.Selection selection = engine.observations().select(called::contains);
-    return new Result(numbered(selection.calls()), selection.unresolved(), warnings);
+    return new Result(
+        numbered(selection.calls()), selection.unresolved(), warnings, engine.restOperations());
   }
 
   /** The methods that other methods of the project call. */
@@ -91,8 +96,9 @@ public final class ClientAnalyzer {
 
   private static boolean createsProxy(Member member) {
     for (AbstractInsnNode instruction : member.method().instructions) {
-      if (instruction instanceof MethodInsnNode call && call.name.equals("createClient")
-          && Proxies.handles(call.owner)) {
+      if (instruction instanceof MethodInsnNode call
+          && (call.name.equals("createClient") && Proxies.handles(call.owner)
+              || RetrofitModel.createsProxy(call.owner, call.name))) {
         return true;
       }
     }

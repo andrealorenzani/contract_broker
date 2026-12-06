@@ -18,6 +18,7 @@ import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
+import name.andrealorenzani.contractbroker.analysis.clients.RestOperation;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -68,12 +69,18 @@ public final class EndpointExtractor {
 
   /** The OpenAPI 3.0.3 document. */
   public ObjectNode extract(String service, String version) {
+    return extract(service, version, List.of());
+  }
+
+  /** The OpenAPI 3.0.3 document, with the operations of the Camel REST DSL. */
+  public ObjectNode extract(String service, String version, List<RestOperation> rest) {
     Map<String, PathItem> paths = new java.util.TreeMap<>();
     for (ClassNode controller : classes.project()) {
       if (isController(controller)) {
         controller(controller, paths);
       }
     }
+    rest.forEach(operation -> rest(operation, paths));
     OpenAPI document = new OpenAPI();
     document.setOpenapi("3.0.3");
     document.setInfo(new Info().title(service).version(version));
@@ -86,6 +93,104 @@ public final class EndpointExtractor {
       document.setComponents(components);
     }
     return Json.mapper().valueToTree(document);
+  }
+
+  /** The context path Camel serves its REST DSL under: its own setting, else the servlet's. */
+  private String restContext() {
+    String context =
+        config
+            .get("camel.rest.context-path")
+            .or(() -> config.get("camel.servlet.mapping.context-path"))
+            .orElse("");
+    return context.endsWith("/*") ? context.substring(0, context.length() - 2) : context;
+  }
+
+  private void rest(RestOperation operation, Map<String, PathItem> paths) {
+    String server = config.get("server.servlet.context-path").orElse("");
+    String path = Mappings.join(server, restContext(), operation.path());
+    PathItem item = paths.computeIfAbsent(path, k -> new PathItem());
+    PathItem.HttpMethod method = PathItem.HttpMethod.valueOf(operation.verb());
+    if (item.readOperationsMap().containsKey(method)) {
+      return;
+    }
+    Operation result = new Operation();
+    result.setOperationId("rest." + operation.verb().toLowerCase(Locale.ROOT) + "." + path);
+    Map<String, Parameter> parameters = new LinkedHashMap<>();
+    Matcher variables = VARIABLE.matcher(path);
+    while (variables.find()) {
+      String name = variables.group(1);
+      parameters.put("path:" + name, parameter("path", name, TypeRef.STRING, true));
+    }
+    List<String> consumes =
+        operation.consumes().isEmpty() ? List.of("application/json") : operation.consumes();
+    for (RestOperation.Parameter declared : operation.params()) {
+      Schema<?> schema = dataType(declared.dataType());
+      switch (declared.kind()) {
+        case "path" -> {
+          if (parameters.containsKey("path:" + declared.name())) {
+            parameters.put("path:" + declared.name(), parameter("path", declared.name(), schema, true));
+          }
+        }
+        case "query", "header" ->
+            parameters.put(
+                declared.kind() + ":" + declared.name(),
+                parameter(declared.kind(), declared.name(), schema, declared.required()));
+        case "body" -> {
+          if (operation.body() == null) {
+            result.setRequestBody(body(new Schema<>(), consumes, declared.required()));
+          }
+        }
+        default -> {
+          // Form fields and cookies are not part of the compared contract.
+        }
+      }
+    }
+    if (operation.body() != null) {
+      result.setRequestBody(body(schemas.schema(operation.body()), consumes, true));
+    }
+    if (!parameters.isEmpty()) {
+      result.setParameters(new ArrayList<>(parameters.values()));
+    }
+    ApiResponse response = new ApiResponse().description("success");
+    if (operation.result() != null) {
+      Content content = new Content();
+      List<String> produces =
+          operation.produces().isEmpty() ? List.of("application/json") : operation.produces();
+      produces.forEach(
+          type -> content.addMediaType(type, new MediaType().schema(schemas.schema(operation.result()))));
+      response.setContent(content);
+    }
+    result.setResponses(new ApiResponses().addApiResponse("200", response));
+    item.operation(method, result);
+  }
+
+  private static RequestBody body(Schema<?> schema, List<String> types, boolean required) {
+    Content content = new Content();
+    types.forEach(type -> content.addMediaType(type, new MediaType().schema(schema)));
+    RequestBody body = new RequestBody();
+    body.setRequired(required);
+    body.setContent(content);
+    return body;
+  }
+
+  /** The schema of a Camel {@code dataType}. */
+  private static Schema<?> dataType(String name) {
+    return switch (name == null ? "string" : name) {
+      case "int", "integer", "short" -> new io.swagger.v3.oas.models.media.IntegerSchema();
+      case "long" -> new io.swagger.v3.oas.models.media.IntegerSchema().format("int64");
+      case "float", "double", "number" -> new io.swagger.v3.oas.models.media.NumberSchema();
+      case "boolean" -> new io.swagger.v3.oas.models.media.BooleanSchema();
+      default -> new io.swagger.v3.oas.models.media.StringSchema();
+    };
+  }
+
+  private static Parameter parameter(String in, String name, Schema<?> schema, boolean required) {
+    Parameter parameter = new Parameter();
+    parameter.setIn(in);
+    parameter.setName(name);
+    parameter.setRequired(required);
+    parameter.setSchema(schema);
+    return parameter;
   }
 
   /** The class, its superclasses and every interface they implement, nearest first. */

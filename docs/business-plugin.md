@@ -4,7 +4,7 @@ The plugin is a Maven plugin in `java/`. It is added to a Spring Boot 3.x projec
 
 ## Scope of analysis
 
-- Only Spring Boot 3.x (or later) projects are analysed. For any other project the plugin stops with a clear message (assumption: stated by the user, no fallback).
+- Only Spring Boot 3.x (or later) projects are analysed. For any other project the plugin stops with a clear message (assumption: stated by the user, no fallback). From 0.5.0, Apache Camel 4 routes in such a project are analysed too, and the HTTP calls of Apache HttpClient 5 and Retrofit (see [Apache Camel and more HTTP libraries](business-camel.md)).
 - Analysis is static: the code and its configuration are read; the application is not started.
 
 ## Requirements
