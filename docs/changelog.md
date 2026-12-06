@@ -2,6 +2,27 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.4.1 — 2026-12-06 02:02 +0000
+### Added
+- Business requirements for the hardening version (REQ-083 to REQ-115; REQ-088, REQ-089, REQ-091 and REQ-108 are planned and not built): stronger sign-in limits and password entry without the screen, TLS for every remote database connection, a health route and a container health check, paged reads of the Cassandra and DynamoDB stores, a pinned base image, a shared PostgreSQL between broker instances, Spring Boot 4 and Jackson 3 projects in the plugin, an internal certificate authority file for the plugin, and more checks in continuous integration (`docs/business-hardening.md`).
+- Business: the items that need an owner decision, an outside account, another system or new scope are listed in `docs/business-later.md`; they stay in the roadmap.
+- Architecture: the hardening design (ADR-121 to ADR-139; `docs/architecture-hardening.md`): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, and the quality measures (`docs/architecture-measures.md`, measured results recorded).
+- Code for the hardening version (implemented: REQ-083 to REQ-087, REQ-090, REQ-092 to REQ-107 and REQ-109 to REQ-115): the sign-in lock and the registration limit, the database TLS rule for Cassandra nodes and its opt-out warning, the start-up sweep of failed publications, the audit of configuration changes, the certificate reload on the configuration page and the expiry warning, the accepted host names setting, the health route, the `contract_broker health` command and the container health check, the set-up failure reason, paged Cassandra and DynamoDB reads, the pinned base image, two instances on one PostgreSQL, Spring Boot 4 and Jackson 3 projects in the plugin, the relocated plugin libraries and the `caCertificate` option, logs without colour codes in files, and the CI, test and measurement scripts (`scripts/measure.sh`, `scripts/concurrency.sh`).
+
+### Changed
+- Business: REQ-015 names the `externalSwaggers` setting of the plugin (`docs/business-plugin.md`).
+- `admin user set-password` reads the password without showing it, and the health route of the broker is served without sign-in.
+
+### Security
+- Sign-in: after 5 failed attempts within 10 minutes an account is refused for 15 minutes (the refusal looks like a wrong password).
+- Registration: at most 10 attempts per client address per hour; the 409 answer for a taken name is unchanged.
+- Database connections, including Cassandra nodes found from a contact point, follow the TLS rule unless the operator opts out, and the opt-out writes a warning at start-up.
+- Plain HTTP and the launcher accept only the listener's Host name by default; the accepted host names are set on the configuration page.
+- Certificates: a failed reload keeps the current certificate; a warning at start-up within 30 days of expiry, an error after it.
+
+### Quality
+- Feature coverage 111/111; line coverage 96.5% (Rust) and 93.0% (Java). REQ-106, REQ-107 and REQ-109 are verified only from the workflow text and local stand-ins, not yet by a run on GitHub.
+
 ## 0.4.0 — 2026-12-05 23:45 +0000
 ### Added
 - Business requirements for the fifth version (REQ-072 to REQ-082, implemented): services are registered by the team's write token on the first verify or publish, with no service grants, and team removal and service reassignment by an administrator (REQ-081, REQ-082) (`docs/business-broker.md`); a Teams menu, a map wrapped per team with filters, an API page with filters, a Configuration menu with five full-width sections and an account page (`docs/business-ui.md`, `docs/business-map.md`); example and README commands that run the checks as written (`docs/business-distribution.md`).

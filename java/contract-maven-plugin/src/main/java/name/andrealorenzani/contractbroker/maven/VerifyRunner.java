@@ -55,7 +55,8 @@ final class VerifyRunner {
     // The files of the POM need no broker, so they are checked even when it cannot be reached.
     checkDeclaredFiles(analysis.clients().calls());
     try (BrokerClient broker =
-        new BrokerClient(settings.brokerUrl(), settings.token(), settings.timeout())) {
+        new BrokerClient(
+            settings.brokerUrl(), settings.token(), settings.timeout(), settings.trust())) {
       boolean reached = true;
       try {
         // First, so that a new service exists before anything is written about it.

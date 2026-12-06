@@ -35,7 +35,7 @@ use crate::{
     control::Control,
     definitions,
     error::ApiError,
-    mcp,
+    health, mcp,
     model::{Environment, ProviderName, ServiceName, Version},
     resolve,
     store::{Broker, DatabaseStatus, DocumentKind, MapStore, NewRun, Publication, Store},
@@ -142,6 +142,7 @@ pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Route
     Router::new()
         .nest("/api/v1", api)
         .merge(web::routes::<S>())
+        .route("/health", get(health::route::<S>))
         .with_state(state)
         .merge(mcp)
         .layer(middleware::from_fn_with_state(store, require_database::<S>))
@@ -186,7 +187,10 @@ async fn log_request(request: Request, next: Next) -> Response {
     let response = next.run(request).await;
     let status = response.status().as_u16();
     let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
-    if matches!(status, 401 | 403 | 413 | 422) && method != axum::http::Method::GET {
+    if path == "/health" {
+        // Asked every few seconds by the container and the load balancer.
+        tracing::debug!(%method, path, status, elapsed_ms, "request");
+    } else if matches!(status, 401 | 403 | 413 | 422) && method != axum::http::Method::GET {
         tracing::warn!(%method, path, status, elapsed_ms, "write refused");
     } else {
         tracing::info!(%method, path, status, elapsed_ms, "request");

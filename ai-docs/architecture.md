@@ -4,8 +4,8 @@
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
 - docs/architecture.md § Component map — L10-30 (21 lines)
-- docs/architecture.md § Sub-documents — L31-51 (21 lines)
-- docs/architecture.md § Main technical decisions — L52-72 (21 lines)
+- docs/architecture.md § Sub-documents — L31-52 (22 lines)
+- docs/architecture.md § Main technical decisions — L53-73 (21 lines)
 - docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
 - docs/architecture-start.md § Launch — L5-12 (8 lines)
 - docs/architecture-start.md § Platforms — L13-22 (10 lines)
@@ -101,6 +101,17 @@
 - docs/architecture-security.md § Additions in 0.3.0 — L82-90 (9 lines)
 - docs/architecture-security.md § Additions in 0.4.0 — L91-100 (10 lines)
 - docs/architecture-security.md § Residual risks — L101-113 (13 lines)
+- docs/architecture-hardening.md § Architecture: hardening and quality (0.4.1) — L1-4 (4 lines)
+- docs/architecture-hardening.md § Approach — L5-12 (8 lines)
+- docs/architecture-hardening.md § Components — L13-28 (16 lines)
+- docs/architecture-hardening.md § Data flow of the new checks — L29-36 (8 lines)
+- docs/architecture-hardening.md § Security model (changes) — L37-44 (8 lines)
+- docs/architecture-hardening.md § Performance and reliability targets — L45-59 (15 lines)
+- docs/architecture-hardening.md § Build and delivery — L60-65 (6 lines)
+- docs/architecture-hardening.md § Dependencies added in 0.4.1 — L66-80 (15 lines)
+- docs/architecture-hardening.md § Postponed and deviations — L81-86 (6 lines)
+- docs/architecture-hardening.md § Known limits after 0.4.1 — L87-92 (6 lines)
+- docs/architecture-measures.md § Architecture: measured results — L1-10 (10 lines)
 - docs/architecture-transport.md § Architecture: transport and TLS (0.1.0, launcher 0.2.0) — L1-4 (4 lines)
 - docs/architecture-transport.md § Two modes, one listener — L5-19 (15 lines)
 - docs/architecture-transport.md § Launcher mode (0.2.0) — L20-31 (12 lines)
@@ -171,6 +182,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 ## Sub-documents (ai-docs)
 
+- ai-docs/architecture-plan-0.4.1.md — PLAN 0.4.1 (hardening, REQ-083 to REQ-115; ADR-121 to ADR-139; three batches with ordered steps for the Principal Engineer, tests per REQ, security and NFR targets, deviations, risks, future work). Human doc: docs/architecture-hardening.md.
 - ai-docs/architecture-plan-0.4.0.md — PLAN 0.4.0 (built; REFINE 1 done: Q1 and Q2 answered; REFINE 2: REQ-081, REQ-082, steps 13 to 24, departures ADR-119; REFINE 3: built state section, steps 14, 16, 17 aligned with the build): listeners and peer rule, team ownership and registration, pages and filters, admin routes, plugin change, ordered steps 1 to 12 for the Principal Engineer, tests per REQ, NFR and security targets, risks, open questions. Human docs: docs/architecture-teams.md, docs/architecture-ui.md, docs/architecture-listeners.md.
 - ai-docs/architecture-plan-0.3.0.md — PLAN 0.3.0: components, settings per engine, data flows, SQL migration 0004 per dialect, KV layout and engine mapping, atomicity per operation, outage rules, test plan (conformance suite), ordered steps 1 to 14 for the Principal Engineer, NFR, security, risks. Human docs: docs/architecture-storage.md, docs/architecture-outage.md, docs/architecture-history.md.
 - ai-docs/architecture-plan-0.2.0.md — PLAN 0.2.0 (not built yet; REFINE 5 applied): answered product questions Q1 (macOS plain executable, ADR-084) and Q2 (launcher HTTPS with a local certificate, ADR-082), TECHNICAL items, migration sketch `0003_map.sql`, ordered steps 1 to 15 for the Principal Engineer, tests per REQ, NFR and security acceptance, risks.
@@ -186,6 +198,8 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - 0.2.0: PLAN done (REQ-046 to REQ-061; ADR-064 to ADR-084; REFINE 5 applied (Q1, Q2); human docs architecture-start, architecture-map, architecture-distribution; plan in ai-docs/architecture-plan-0.2.0.md). Implemented per the business REQ statuses (REQ-046 to REQ-061). REFINE 6: REQ-048 visibility decided (ADR-085); the code as last read still returns the full database status to every visitor (open for the Principal Engineer). No product question open.
 - 0.3.0: PLAN done, implemented (state in ai-docs/code.md) (REQ-062 to REQ-070; ADR-086 to ADR-098; plan in ai-docs/architecture-plan-0.3.0.md). Human docs architecture-storage, architecture-outage, architecture-history (new). REFINE 1 done: Q1 and Q2 answered by the user (ADR-092, ADR-091). REFINE 2 done: ADR-090 amended (TLS also for addresses from a flag or the environment, opt-out `--database-allow-unencrypted`); ADR-099 records the deviations of the build; human docs updated; no question open.
 - 0.4.0: PLAN done (REQ-072 to REQ-080, REQ-015, REQ-030, REQ-031, REQ-039, REQ-043 to REQ-045, REQ-051; ADR-100 to ADR-112; plan in ai-docs/architecture-plan-0.4.0.md). REFINE 1 done: Q1 and Q2 answered by the user (ADR-100, ADR-101, ADR-102, ADR-103 amended); no question open. Built (state in ai-docs/code.md). REFINE 2 (user decision on REQ-081, REQ-082, REQ-036 rewritten; accepted departures): ADR-113 to ADR-120; plan steps 13 to 24 in ai-docs/architecture-plan-0.4.0.md; built (the removal, reassignment and owner-check work, REFINE 3 aligned the removal document and the plan with the build: ADR-115 to ADR-119 as built); human doc architecture-removal.md.
+
+- 0.4.1: PLAN done, unattended (no question asked; REQ-083 to REQ-115 planned in docs/business-hardening.md; ADR-121 to ADR-139; plan in ai-docs/architecture-plan-0.4.1.md; human doc docs/architecture-hardening.md). Three batches for the Principal Engineer: 1 security and data, 2 robustness, 3 quality, CI and usability. Deviations recorded in the plan: command-line certificate reload postponed (REQ-091); advisory gate stricter than high or critical (REQ-088). Status of each batch: see the code notes.
 
 ## Open questions
 
@@ -342,6 +356,25 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - ADR-118 Allow-list for remote plain connections (REQ-044, REQ-045; amends ADR-101 as built; user answer 0.4.0 departure) — routes not on the list answer `403 https_required` on a plain connection from a non-loopback peer; the list: token writes under `/api/v1/services/**` and the registration route, reads under `/api/v1/**` except the session, account, admin and set-up routes, and `/mcp`; the `Cookie` header is dropped before routing; a test classifies every router route — alternative: keep the deny-list (new routes open by default, refused).
 - ADR-119 Accepted departures of the 0.4.0 build (REFINE 2; user list; REFINE 3 extended the list) — (1) History menu kept (`/history`, as 0.3.0); (2) Teams dropdown rendered by the server in each page (`templates/base.html`), `GET /api/v1/teams` kept for other clients; (3) owner check in `auth` kept as a fast refusal (401 unknown token, 403 another team's service); the store re-checks inside the write (ADR-115); (4) key-value engines keep the owner in `meta/names` only (no copy in `services/<name>`, no start-up repair of a copy) and backfill the former grants by first team name (byte order; SQL keeps lowest id, ADR-104; the same former data can give other owners per engine: risk, see open questions; the former grants hold team names, as the build reads them); (5) PostgreSQL owner migration is `0005_owners`, MySQL and SQLite `0002_owners` (planned `0004`); (6) remote plain allow-list, set-up routes refused and cookies dropped (ADR-118); (7) memory store refused when the token listener `--http-listen` is not loopback (ADR-091 extended); (8) Dockerfile plain HTTP through empty TLS variables (ADR-054 and ADR-061 relaxed for the image); (9) `admin team revoke` removed (token revoke stays `admin token revoke`); (10) map stays at `/map`; (11) fault marking in the map's side panel (REQ-056); (12) broken-contract cursor is the run id, not (time, run id) (ADR-116); (13) the archived team name is stored but not exposed by any read; (14) one "assign a service" form on the team page, shown to administrators only (ADR-120; the route stays admin-only, ADR-114); (15) the key-value atomic step is `KvBackend::transact` on every key-value engine (ADR-117 amends ADR-094).
 - ADR-120 Removal controls and rights (REQ-036, REQ-081, REQ-082) — writers and administrators remove a team (REQ-036, as written: residual risk); the page asks the team name typed again before removal (TECHNICAL control, no API change); administrators only reassign; the rights are decided in the one pure function (`rights.rs`) with one new right per action; the CLI has `admin team remove` and `admin service assign` (REQ-050 parity) — alternative: a confirmation flag on the API (refused: the page is the only human path and CSRF already protects it).
+- ADR-121 Login and registration limits (REQ-084, REQ-094) — counters must be shared by instances (REQ-101) — one record per key (window start, count, lock end) with one atomic step per engine; keys `login:<account>` (5 failures in 10 min, lock 15 min, cleared by a success) and `register:<peer>` (10 per hour) — in-process memory (not shared, lost at restart), reverse-proxy limit (no proxy by default), a rate-limit crate (no shared state) — business decided; the shared store is the only way to keep one limit across instances.
+- ADR-122 Client address for the registration limit (REQ-094) — no proxy header is trusted — the connection peer address — trusted proxy list, forwarded header — a forwarded header is spoofable and no trusted-proxy setting exists; behind one proxy all clients share one bucket (risk, future work).
+- ADR-123 Password entry for `admin user set-password` and `user add` (REQ-083) — no echo on a terminal, first line of standard input otherwise — `rpassword` 7.5.5 — hand-written termios (unsafe, platform code) — small maintained crate; piped input kept for scripts.
+- ADR-124 Audit of configuration changes (REQ-090) — one event per change in the store (SQL table `audit_events`, KV family `audit/<uuid v7>`), secrets recorded as "changed" only — log lines only (not queryable), a separate file (not shared by instances) — the history must be shared and queryable; secrets are never stored.
+- ADR-125 Certificate reload (REQ-091) — `ResolvesServerCert` over a lock-protected certified key, checked before the swap, triggered on the configuration page — listener restart (drops connections), SIGHUP (Unix only), a local control route — no restart needed; the command-line form is postponed (a separate process cannot reach the running listener without a new channel; future work).
+- ADR-126 Certificate expiry (REQ-092) — `x509-parser` on the leaf certificate at start-up and at each reload; warning below 30 days, error when expired; start continues — external monitoring only — no new crate, the check is local.
+- ADR-127 Host names (REQ-093) — running setting `server.allowedHosts`, validated host names, read per request; empty keeps the listener rule — start-up setting (restart needed), wildcard names — a running setting matches the administration API of 0.4.0 (ADR-109) and needs no restart.
+- ADR-128 Health (REQ-095, REQ-096) — `GET /health` outside `/api/v1`, no sign-in, `200 ok` / `503 unavailable`, reachable for any plain peer; the container check is the same binary (`contract_broker health`), which trusts the mounted certificate as the only root — curl in the image (distroless has no shell or tools), a TCP-only check (does not prove the store), a verification skip (not acceptable).
+- ADR-129 Base image digests (REQ-100) — digest in `FROM`, tag kept in a comment, digests read at coding time with the date — tag only (0.1.0), an automated updater (new service or account) — reproducible rebuilds; updates are deliberate.
+- ADR-130 Supply-chain gate (REQ-088) — `cargo-deny` (advisories `vulnerability = "deny"`, licence allow-list in `deny.toml`), `osv-scanner` on `java/pom.xml`, licence allow-list of the Java report (`java/licence-allowed.txt`, `scripts/licence-check.sh`) — `cargo-audit` (no licence check), OWASP dependency-check (needs an NVD key account, slow) — no account needed; stricter than high or critical because RustSec entries often lack a severity; accepted advisories need a reason in `deny.toml`.
+- ADR-131 Log colour (REQ-103) — ANSI only when stderr is a terminal (`std::io::IsTerminal`) — always off, a flag — std only, no flag needed.
+- ADR-132 Plugin relocation (REQ-104) — `maven-shade-plugin` 3.6.2 in `contract-maven-plugin` only, relocating every bundled package under `name.andrealorenzani.contractbroker.shaded`, Maven API stays provided — no shading (clash risk, status quo of ADR-037), jarjar — the standard tool; the reduced POM drops the bundled dependencies for consumers; the CI zip carries the shaded jar.
+- ADR-133 Plugin CA file (REQ-105) — option `contractbroker.caCertificate` / `CONTRACTBROKER_CA_CERTIFICATE`, PEM or DER, added to the JDK trust store used by the plugin's own `HttpClient` only — a JVM-wide trust store (users do it today, affects other code), a bundled trust store — JDK only, no crate, scoped to the plugin.
+- ADR-134 Spring Boot 4 fixture (REQ-102) — test-scope fixture with the Spring Boot 4 BOM, Jackson 3 databind (`tools.jackson`) and annotations of `com.fasterxml.jackson.annotation` — no test (the requirement needs a check), a Spring Boot 4 project in `example/` — the test checks the behaviour; a code change only if the fixture fails.
+- ADR-135 Browser checks (REQ-110) — Playwright (`@playwright/test`, Node, CI and local, not shipped) with headless Firefox, `pageerror` fails the run, named fields checked — Selenium (Firefox script errors not captured), a Firefox screenshot (no DOM check), a Java test (Firefox in `mvn verify`) — maintained, reports page errors; Node is added to CI only.
+- ADR-136 CI order and delivery (REQ-106 to REQ-109) — container job `needs` check and java; pulls retried by a shell loop (3 tries); actionlint through a pinned action; Maven cache key with the month — a retry action from a third party, a `needs` on the whole pipeline — no new service; the shell loop avoids a third-party action.
+- ADR-137 Measurement and concurrency (REQ-114, REQ-115) — `scripts/measure.sh` and `scripts/concurrency.sh` write `docs/architecture-measures.md` (generated, linked from the quality document), an ignored Rust test, a KV retry counter (`AtomicU64`) — in the quality suite (too slow and Docker-bound), a benchmark crate — the scripts keep the suite fast; the generated document is the quality record.
+- ADR-138 One TLS rule for database connections (REQ-085, REQ-086) — `connection_tls(engine, address, opt_out)` used by every engine and checked for Cassandra nodes; start-up warning when opted out — per-engine checks (drift, the state before 0.4.1) — one rule, one test per engine.
+- ADR-139 TLS test containers (REQ-112) — rcgen certificate in a temporary directory, mounted into the MySQL, Redis and Cassandra test containers; Cassandra may be postponed if unreliable — skipping TLS tests (not acceptable), a TLS proxy in front of plain containers (one more component) — tests the real driver path.
 
 ## Component map
 
@@ -395,6 +428,21 @@ See docs/architecture-quality.md § Crate and library shortlist (versions, licen
 ## Crates 0.4.0
 
 - No new crate in Rust or Java (ADR-112). Existing: axum, tokio, sqlx and the engine crates, rustls (second listener), the Java HTTP client (registration call).
+
+## NFR targets 0.4.1 (assumptions unless measured; detail in ai-docs/architecture-plan-0.4.1.md)
+
+- Read p95 under 200 ms (1,000 services, 10 versions), map p95 under 300 ms (500 services, 5,000 calls), plugin analysis under 60 s (500 classes): measured by scripts/measure.sh (REQ-114) into docs/architecture-measures.md.
+- Login check: one store round trip; health route under 20 ms with PostgreSQL (assumptions, not measured).
+- Paged reads of Cassandra and DynamoDB: 500 items per store page (assumption).
+- Concurrent writes (Redis, DynamoDB Local): no threshold; retry count and response time recorded (REQ-115).
+
+## Crates 0.4.1
+
+- `rpassword` 7.5.5 (Apache-2.0, licence checked at coding time; ADR-123). No other new runtime crate. CI tools: cargo-deny 0.22.3, osv-scanner (pinned at coding time), raven-actions/actionlint (pinned by SHA). Test and build: maven-shade-plugin 3.6.2, license-maven-plugin 2.x, Spring Boot 4 BOM (test), @playwright/test 1.65.x (Node, not shipped). Full table in the plan.
+
+## Status of the 0.4.1 batches
+
+- Batch 1 (security and data), batch 2 (robustness), batch 3 (quality, CI and usability): not started at PLAN time.
 
 ## Risks (for future work)
 

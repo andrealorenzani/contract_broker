@@ -51,7 +51,8 @@ final class PublishRunner {
     }
     ProjectAnalyzer.Result analysis = build.analyse(settings, log);
     try (BrokerClient broker =
-        new BrokerClient(settings.brokerUrl(), settings.token(), settings.timeout())) {
+        new BrokerClient(
+            settings.brokerUrl(), settings.token(), settings.timeout(), settings.trust())) {
       // First: only a registration creates a service, and it refuses another team's one.
       broker.register(settings.service(), analysis.alias());
       broker.publishEndpoints(settings.service(), build.version(), analysis.endpoints());

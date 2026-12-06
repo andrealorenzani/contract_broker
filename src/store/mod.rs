@@ -12,6 +12,7 @@ mod map;
 pub mod mysql;
 pub mod postgres;
 pub mod provision;
+mod security;
 pub mod sqlite;
 
 use std::future::Future;
@@ -23,6 +24,7 @@ pub use history::{
     Actor, EventKind, FailedRun, FaultEvent, HISTORY_DEFAULT, HISTORY_MAX, HistoryStore,
 };
 pub use map::MapStore;
+pub use security::{AuditEvent, AuditKind, ORPHAN_AGE, SecurityStore};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::PgConnectOptions;
@@ -410,6 +412,9 @@ pub trait Store: Send + Sync + 'static {
     /// The database behind the store.
     fn database_status(&self) -> DatabaseStatus;
 
+    /// A cheap read that tells whether the database answers.
+    fn ping(&self) -> impl Future<Output = Result<()>> + Send;
+
     /// Looks a token up by its hash and tells whether its team owns `service`.
     fn access(
         &self,
@@ -554,9 +559,12 @@ pub struct ActiveToken {
 }
 
 /// Everything the broker service needs from its storage.
-pub trait Broker: Store + AdminStore + AccountStore + MapStore + HistoryStore {}
+pub trait Broker:
+    Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore
+{
+}
 
-impl<S: Store + AdminStore + AccountStore + MapStore + HistoryStore> Broker for S {}
+impl<S: Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore> Broker for S {}
 
 /// Teams and tokens, used by the administration commands and the configuration page.
 /// A removed team is unknown to every operation except the listings.
@@ -584,15 +592,22 @@ pub trait AdminStore: Send + Sync {
     /// Removes a team: its token is revoked and every service it owns is deleted with all that
     /// is stored for it, releasing names and aliases. The failed runs of those services are
     /// archived first and the outage history is not touched. The team's name stays reserved.
-    fn remove_team(&self, team: &TeamName) -> impl Future<Output = Result<()>> + Send;
+    /// The removal is entered in the audit history in the same step.
+    fn remove_team(
+        &self,
+        team: &TeamName,
+        actor: &Actor,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// Gives a service to another team, which is then the only one that may write it. Fails with
     /// `Unknown("team")` for an unknown or removed team and `Unknown("service")` for an unknown
-    /// service. Everything stored for the service is kept.
+    /// service. Everything stored for the service is kept. The change is entered in the audit
+    /// history in the same step.
     fn assign_service(
         &self,
         service: &ServiceName,
         team: &TeamName,
+        actor: &Actor,
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Revokes the active token, if any, and stores a new one, in one transaction; returns the

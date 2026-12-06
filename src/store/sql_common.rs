@@ -18,6 +18,7 @@ use super::{
     Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun, FaultEvent,
     Finding, HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, Run, ServiceInfo,
     SessionRecord, Status, Store, TeamOverview, TokenInfo, User, VersionInfo, history::merge_runs,
+    AuditEvent, AuditKind, SecurityStore,
 };
 use crate::{
     map::{self, AffectedComponent, Fault, MapData, Node, RawCall},
@@ -25,6 +26,7 @@ use crate::{
         Environment, NAME_MAX, ProviderName, Role, ServiceName, Severity, TeamName, Username,
         Version,
     },
+    throttle::{Tally, Throttle},
 };
 
 type Tx = Transaction<'static, Db>;
@@ -297,6 +299,28 @@ async fn add_event(tx: &mut Tx, event: &FaultEvent) -> Result<()> {
     Ok(())
 }
 
+const INSERT_AUDIT: &str = "INSERT INTO audit_events
+        (id, at, actor_type, actor, kind, subject, old_value, new_value)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+
+async fn insert_audit<'e>(
+    executor: impl sqlx::Executor<'e, Database = Db>,
+    event: &AuditEvent,
+) -> Result<()> {
+    sqlx::query(INSERT_AUDIT)
+        .bind(&event.id)
+        .bind(event.at.timestamp_micros())
+        .bind(&event.actor_type)
+        .bind(&event.actor)
+        .bind(event.kind.as_str())
+        .bind(&event.subject)
+        .bind(event.old.as_deref())
+        .bind(event.new.as_deref())
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
 async fn revoke_active(tx: &mut Tx, team_id: i64) -> Result<bool> {
     let done =
         sqlx::query("UPDATE api_tokens SET revoked_at = ? WHERE team_id = ? AND revoked_at IS NULL")
@@ -547,6 +571,11 @@ impl SqlStore {
 }
 
 impl Store for SqlStore {
+    async fn ping(&self) -> Result<()> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
+    }
+
     fn database_status(&self) -> DatabaseStatus {
         DatabaseStatus::Connected(self.info.clone())
     }
@@ -1056,7 +1085,7 @@ impl AdminStore for SqlStore {
         .collect()
     }
 
-    async fn remove_team(&self, team: &TeamName) -> Result<()> {
+    async fn remove_team(&self, team: &TeamName, actor: &Actor) -> Result<()> {
         let (mut tx, id) = self.lock_team(team).await?;
         revoke_active(&mut tx, id).await?;
         // The names are released: no registration may run in between.
@@ -1077,18 +1106,40 @@ impl AdminStore for SqlStore {
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        let removed = Some(services.join(", ")).filter(|list| !list.is_empty());
+        let event = AuditEvent::new(actor, AuditKind::TeamRemoved, team.as_str(), removed, None);
+        insert_audit(&mut *tx, &event).await?;
         tx.commit().await?;
         Ok(())
     }
 
-    async fn assign_service(&self, service: &ServiceName, team: &TeamName) -> Result<()> {
+    async fn assign_service(
+        &self,
+        service: &ServiceName,
+        team: &TeamName,
+        actor: &Actor,
+    ) -> Result<()> {
         let (mut tx, id) = self.lock_team(team).await?;
-        lock_service(&mut tx, service.as_str()).await?;
+        let old = match lock_service(&mut tx, service.as_str()).await? {
+            Some(owner) => sqlx::query_scalar("SELECT name FROM teams WHERE id = ?")
+                .bind(owner)
+                .fetch_optional(&mut *tx)
+                .await?,
+            None => None,
+        };
         sqlx::query("UPDATE services SET team_id = ? WHERE name = ?")
             .bind(id)
             .bind(service.as_str())
             .execute(&mut *tx)
             .await?;
+        let event = AuditEvent::new(
+            actor,
+            AuditKind::ServiceReassigned,
+            service.as_str(),
+            old,
+            Some(team.to_string()),
+        );
+        insert_audit(&mut *tx, &event).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -1608,5 +1659,87 @@ impl HistoryStore for SqlStore {
         })
         .collect::<Result<_>>()?;
         Ok(merge_runs(runs, archived, limit))
+    }
+}
+
+impl SecurityStore for SqlStore {
+    async fn attempt(&self, key: &str, rule: &Throttle, now: DateTime<Utc>) -> Result<bool> {
+        let mut tx = self.begin().await?;
+        // Creates the row, or takes the lock of the one that is there.
+        sqlx::query(LOCK_LIMIT).bind(key).execute(&mut *tx).await?;
+        let state: String =
+            sqlx::query_scalar(sql(&["SELECT state FROM limits WHERE name = ?", FOR_UPDATE]))
+                .bind(key)
+                .fetch_one(&mut *tx)
+                .await?;
+        let mut tally: Tally = serde_json::from_str(&state).unwrap_or_default();
+        let allowed = tally.attempt(rule, now);
+        if allowed {
+            sqlx::query("UPDATE limits SET state = ?, expires_at = ? WHERE name = ?")
+                .bind(encode(&tally)?)
+                .bind(tally.expires(rule))
+                .bind(key)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(allowed)
+    }
+
+    async fn forget_attempts(&self, key: &str) -> Result<()> {
+        sqlx::query("DELETE FROM limits WHERE name = ?")
+            .bind(key)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn add_audit(&self, event: &AuditEvent) -> Result<()> {
+        insert_audit(&self.pool, event).await
+    }
+
+    async fn audit_events(
+        &self,
+        kind: Option<AuditKind>,
+        before: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<AuditEvent>> {
+        let kind = kind.map(AuditKind::as_str);
+        sqlx::query(
+            "SELECT id, at, actor_type, actor, kind, subject, old_value, new_value
+               FROM audit_events
+              WHERE (? IS NULL OR kind = ?) AND (? IS NULL OR id < ?)
+              ORDER BY id DESC LIMIT ?",
+        )
+        .bind(kind)
+        .bind(kind)
+        .bind(before)
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(AuditEvent {
+                id: row.try_get("id")?,
+                at: at(row, "at")?,
+                actor_type: row.try_get("actor_type")?,
+                actor: row.try_get("actor")?,
+                kind: AuditKind::from_db(&row.try_get::<String, _>("kind")?),
+                subject: row.try_get("subject")?,
+                old: row.try_get("old_value")?,
+                new: row.try_get("new_value")?,
+            })
+        })
+        .collect()
+    }
+
+    /// Publications are single transactions, so only attempt records can be left over.
+    async fn purge(&self, _min_age: Duration) -> Result<u64> {
+        sqlx::query("DELETE FROM limits WHERE expires_at < ?")
+            .bind(now())
+            .execute(&self.pool)
+            .await?;
+        Ok(0)
     }
 }

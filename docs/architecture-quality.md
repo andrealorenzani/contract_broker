@@ -17,6 +17,8 @@ Targets are goals to check later; none is measured yet.
 | Maintainability | line coverage of the Rust library at least 85 percent; of the Java modules at least 85 percent; feature coverage 100 percent |
 | Observability | structured `tracing` logs at `info` for requests, `warn` for refused writes |
 
+Measured results: [measures](architecture-measures.md).
+
 ## Testing approach
 
 - **Rust**: unit tests for `model`, `definitions`, `resolve`, `auth` rules; integration tests for `store` and `api` against a real PostgreSQL started with testcontainers (Docker required, locally and on the CI runner); tests for `admin` through the library, not the binary; the web page tested for escaping and headers. `src/main.rs` is excluded from coverage.

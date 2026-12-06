@@ -4,8 +4,6 @@
 //! MySQL implementation. The statements are shared with SQLite (`sql_common.rs`); the few
 //! that differ are the constants and the connection below.
 
-use std::str::FromStr;
-
 use sqlx::{
     ConnectOptions, Connection, Executor,
     mysql::{MySqlConnectOptions, MySqlPoolOptions},
@@ -21,6 +19,9 @@ static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations/mysql");
 const BEGIN: &str = "BEGIN";
 const FOR_UPDATE: &str = " FOR UPDATE";
 const INSERT_IGNORE: &str = "INSERT IGNORE INTO";
+// The upsert takes the exclusive lock at once: no deadlock between two attempts.
+const LOCK_LIMIT: &str = "INSERT INTO limits (name, state, expires_at) VALUES (?, '', 0)
+    ON DUPLICATE KEY UPDATE name = name";
 const UPSERT_EXTERNAL: &str = "INSERT INTO external_swaggers
         (service, version, provider, document, updated_at) VALUES (?, ?, ?, ?, ?) AS n
     ON DUPLICATE KEY UPDATE document = n.document, updated_at = n.updated_at";
@@ -73,10 +74,11 @@ async fn ensure_database(options: &MySqlConnectOptions) -> Result<()> {
     }
     let name = info(options).name.unwrap_or_default();
     let name = DatabaseName::new(&name).map_err(|e| StoreError::Backend(e.to_string()))?;
-    let url = options.to_url_lossy();
-    let mut server = url.clone();
-    server.set_path("");
-    let mut admin = MySqlConnectOptions::from_str(server.as_str())?
+    // The same options on a schema every account may open. They are not rebuilt from their URL
+    // form, which does not keep the path of a certificate authority.
+    let mut admin = options
+        .clone()
+        .database("information_schema")
         .connect()
         .await?;
     // `DatabaseName` allows only characters that need no escaping inside the quotes.

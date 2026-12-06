@@ -31,7 +31,6 @@ use hyper_util::{
     service::TowerToHyperService,
 };
 use rustls::{ServerConfig, crypto::ring, version::TLS13};
-use rustls_pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream},
@@ -42,7 +41,45 @@ use tokio_rustls::TlsAcceptor;
 
 use crate::error::ApiError;
 
+mod certificate;
+mod hosts;
 pub mod local_cert;
+
+pub use certificate::{Certificates, EXPIRY_WARNING_DAYS, Expiry, ExpiryState};
+pub use hosts::{HostNames, parse_host_names};
+
+/// The address of the connection a request arrived on, as a request extension. No header can
+/// set it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Peer(pub IpAddr);
+
+/// Gives every request of a connection its [`Peer`].
+#[derive(Clone)]
+struct FromPeer {
+    router: Router,
+    peer: Peer,
+}
+
+impl<B> tower::Service<axum::http::Request<B>> for FromPeer
+where
+    Router: tower::Service<axum::http::Request<B>>,
+{
+    type Response = <Router as tower::Service<axum::http::Request<B>>>::Response;
+    type Error = <Router as tower::Service<axum::http::Request<B>>>::Error;
+    type Future = <Router as tower::Service<axum::http::Request<B>>>::Future;
+
+    fn poll_ready(
+        &mut self,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        tower::Service::<axum::http::Request<B>>::poll_ready(&mut self.router, context)
+    }
+
+    fn call(&mut self, mut request: axum::http::Request<B>) -> Self::Future {
+        request.extensions_mut().insert(self.peer);
+        tower::Service::call(&mut self.router, request)
+    }
+}
 
 /// Value of `Strict-Transport-Security`, sent in HTTPS mode only.
 const HSTS: &str = "max-age=31536000";
@@ -126,12 +163,40 @@ impl Default for Limits {
 /// Decides the mode from the settings and loads the certificate. Nothing is bound or contacted,
 /// so a broken setting stops the start-up at once.
 pub fn prepare(certificate: Option<&Path>, key: Option<&Path>) -> Result<Mode, TransportError> {
+    Ok(prepare_reloadable(certificate, key)?.0)
+}
+
+/// The same, with the handle that reloads the certificate of an HTTPS mode.
+pub fn prepare_reloadable(
+    certificate: Option<&Path>,
+    key: Option<&Path>,
+) -> Result<(Mode, Option<Arc<Certificates>>), TransportError> {
     match (certificate, key) {
-        (Some(certificate), Some(key)) => load(certificate, key).map(Mode::Tls),
+        (Some(certificate), Some(key)) => {
+            let certificates = Arc::new(Certificates::load(certificate, key)?);
+            let config = server_config(Arc::clone(&certificates)).map_err(|source| {
+                TransportError::Mismatch {
+                    certificate: certificate.to_owned(),
+                    key: key.to_owned(),
+                    source,
+                }
+            })?;
+            Ok((Mode::Tls(config), Some(certificates)))
+        }
         (Some(_), None) => Err(TransportError::HalfPair("CONTRACTBROKER_TLS_KEY")),
         (None, Some(_)) => Err(TransportError::HalfPair("CONTRACTBROKER_TLS_CERT")),
-        (None, None) => Ok(Mode::Plain),
+        (None, None) => Ok((Mode::Plain, None)),
     }
+}
+
+/// A TLS 1.3 server that asks `certificates` for its certificate at each handshake.
+fn server_config(certificates: Arc<Certificates>) -> Result<Arc<ServerConfig>, rustls::Error> {
+    Ok(Arc::new(
+        ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+            .with_protocol_versions(&[&TLS13])?
+            .with_no_client_auth()
+            .with_cert_resolver(certificates),
+    ))
 }
 
 /// Whether the address is the broker's own machine (`::ffff:127.0.0.1` included).
@@ -153,7 +218,7 @@ const REMOTE_API: [&str; 7] = [
 ];
 
 fn open_to_other_machines(path: &str) -> bool {
-    path == "/mcp"
+    matches!(path, "/mcp" | "/health")
         || path
             .strip_prefix("/api/v1/")
             .and_then(|rest| rest.split('/').next())
@@ -173,8 +238,19 @@ async fn token_calls_only(mut request: Request, next: Next) -> Response {
 /// The router that a plain listener on `address` gives to a connection from `peer`. The choice is
 /// made from the connection only, never from a header.
 pub fn plain_router(router: Router, address: SocketAddr, peer: IpAddr) -> Router {
+    plain_router_with(router, address, peer, HostNames::default())
+}
+
+/// The same, accepting further `Host` names from the broker's own machine, as a reverse proxy
+/// that keeps the public name sends.
+pub fn plain_router_with(
+    router: Router,
+    address: SocketAddr,
+    peer: IpAddr,
+    hosts: HostNames,
+) -> Router {
     if is_local(peer) {
-        check_host(router, address)
+        check_host(router, address, hosts)
     } else {
         router.layer(middleware::from_fn(token_calls_only))
     }
@@ -208,34 +284,6 @@ fn check_private(_path: &Path) -> Result<(), TransportError> {
     Ok(())
 }
 
-/// Reads the PEM files and builds a TLS 1.3 server configuration.
-fn load(certificate: &Path, key: &Path) -> Result<Arc<ServerConfig>, TransportError> {
-    // The parse errors are replaced: they can repeat lines of the file.
-    let bad_certificate = || TransportError::BadCertificate(certificate.to_owned());
-    let chain = CertificateDer::pem_slice_iter(&read(certificate)?)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| bad_certificate())?;
-    if chain.is_empty() {
-        return Err(bad_certificate());
-    }
-    check_private(key)?;
-    let private = PrivateKeyDer::from_pem_slice(&read(key)?)
-        .map_err(|_| TransportError::BadKey(key.to_owned()))?;
-    ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
-        .with_protocol_versions(&[&TLS13])
-        .and_then(|builder| {
-            builder
-                .with_no_client_auth()
-                .with_single_cert(chain, private)
-        })
-        .map(Arc::new)
-        .map_err(|source| TransportError::Mismatch {
-            certificate: certificate.to_owned(),
-            key: key.to_owned(),
-            source,
-        })
-}
-
 async fn add_hsts(mut response: Response) -> Response {
     response.headers_mut().insert(
         header::STRICT_TRANSPORT_SECURITY,
@@ -244,9 +292,9 @@ async fn add_hsts(mut response: Response) -> Response {
     response
 }
 
-/// Refuses a `Host` that does not name this loopback listener, so a web page cannot reach it
+/// Refuses a `Host` that does not name this loopback listener or an accepted name, so a web page cannot reach it
 /// through a name that resolves to loopback (DNS rebinding).
-fn check_host(router: Router, address: SocketAddr) -> Router {
+fn check_host(router: Router, address: SocketAddr, hosts: HostNames) -> Router {
     let port = address.port();
     let allowed: Arc<[String]> = Arc::from([
         address.to_string(),
@@ -256,12 +304,16 @@ fn check_host(router: Router, address: SocketAddr) -> Router {
     ]);
     router.layer(middleware::from_fn(move |request: Request, next: Next| {
         let allowed = Arc::clone(&allowed);
+        let hosts = hosts.clone();
         async move {
             let known = request
                 .headers()
                 .get(header::HOST)
                 .and_then(|host| host.to_str().ok())
-                .is_some_and(|host| allowed.iter().any(|name| name.eq_ignore_ascii_case(host)));
+                .is_some_and(|host| {
+                    allowed.iter().any(|name| name.eq_ignore_ascii_case(host))
+                        || hosts.accepts(host)
+                });
             if known {
                 next.run(request).await
             } else {
@@ -272,7 +324,7 @@ fn check_host(router: Router, address: SocketAddr) -> Router {
 }
 
 /// Serves one HTTP/1 connection until it ends or the listener stops.
-async fn http<I>(stream: I, router: Router, header_timeout: Duration, watcher: Watcher)
+async fn http<I>(stream: I, router: FromPeer, header_timeout: Duration, watcher: Watcher)
 where
     I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -292,7 +344,7 @@ where
 async fn connection(
     stream: TcpStream,
     acceptor: Option<TlsAcceptor>,
-    router: Router,
+    router: FromPeer,
     limits: Limits,
     watcher: Watcher,
 ) {
@@ -315,6 +367,19 @@ pub async fn serve(
     limits: Limits,
     shutdown: impl Future<Output = ()> + Send,
 ) -> io::Result<()> {
+    let hosts = HostNames::default();
+    serve_with(listener, router, mode, limits, hosts, shutdown).await
+}
+
+/// The same, with the further `Host` names that plain HTTP and the launcher accept.
+pub async fn serve_with(
+    listener: TcpListener,
+    router: Router,
+    mode: Mode,
+    limits: Limits,
+    hosts: HostNames,
+    shutdown: impl Future<Output = ()> + Send,
+) -> io::Result<()> {
     let address = listener.local_addr()?;
     // The first router serves the broker's own machine, the second one every other peer.
     let (local, remote, acceptor) = match mode {
@@ -326,7 +391,7 @@ pub async fn serve(
             let remote_peer = IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED);
             let local_peer = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
             (
-                plain_router(router.clone(), address, local_peer),
+                plain_router_with(router.clone(), address, local_peer, hosts),
                 plain_router(router, address, remote_peer),
                 None,
             )
@@ -336,7 +401,7 @@ pub async fn serve(
                 return Err(io::Error::other(TransportError::NotLoopback(address)));
             }
             tracing::info!("serving HTTPS on {address}, local use only");
-            let router = check_host(router, address);
+            let router = check_host(router, address, hosts);
             (router.clone(), router, Some(TlsAcceptor::from(config)))
         }
         Mode::Tls(config) => {
@@ -364,7 +429,10 @@ pub async fn serve(
                     let task = connection(
                         stream,
                         acceptor.clone(),
-                        router.clone(),
+                        FromPeer {
+                            router: router.clone(),
+                            peer: Peer(peer.ip().to_canonical()),
+                        },
                         limits,
                         graceful.watcher(),
                     );
@@ -408,6 +476,7 @@ mod tests {
         }
         for path in [
             "/mcp",
+            "/health",
             "/api/v1/services",
             "/api/v1/services/a/registration",
             "/api/v1/teams/red",
@@ -467,7 +536,8 @@ mod tests {
             "/api/v1/faults",
             "/api/v1/status",
         ];
-        const ALSO_OPEN: [&str; 3] = [
+        const ALSO_OPEN: [&str; 4] = [
+            "/health",
             "/api/v1/history/outages",
             "/api/v1/history/broken-contracts",
             "/mcp",
@@ -492,7 +562,7 @@ mod tests {
                     continue;
                 }
                 let path = part.split('"').nth(1).unwrap();
-                let full = if path == "/mcp" {
+                let full = if path == "/mcp" || path == "/health" {
                     path.to_owned()
                 } else {
                     format!("{prefix}{path}")

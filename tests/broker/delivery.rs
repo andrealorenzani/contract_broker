@@ -32,9 +32,16 @@ fn the_image_runs_the_service_with_mounted_certificates_and_no_secret() {
             "{expected}: {lines:#?}"
         );
     };
-    has("FROM rust:1-bookworm AS build");
+    // covers: REQ-100
+    has(
+        "FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS build",
+    );
     has("RUN cargo build --release --locked --bin contract_broker");
-    has("FROM gcr.io/distroless/cc-debian12:nonroot");
+    has(
+        "FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f",
+    );
+    // covers: REQ-096
+    has(r#"HEALTHCHECK CMD ["/usr/local/bin/contract_broker", "health"]"#);
     has("ENV CONTRACTBROKER_LISTEN=0.0.0.0:8443 \
          CONTRACTBROKER_TLS_CERT=/run/contract-broker/tls/tls.crt \
          CONTRACTBROKER_TLS_KEY=/run/contract-broker/tls/tls.key");
@@ -107,7 +114,8 @@ fn a_version_tag_publishes_the_image_to_the_github_registry() {
         .split_once("\n  container:\n")
         .expect("a container job");
     for expected in [
-        "needs: [check]",
+        // covers: REQ-106
+        "needs: [check, java]",
         "if: startsWith(github.ref, 'refs/tags/v')",
         "packages: write",
         "uses: docker/login-action@",
@@ -261,4 +269,124 @@ fn empty_certificate_variables_make_the_container_serve_plain_http() {
     let effective = resolve(&context, &Settings::default()).unwrap();
     assert!(effective.tls_cert.is_none());
     assert!(effective.tls_key.is_none());
+}
+
+// covers: REQ-088
+#[test]
+fn the_build_fails_on_known_advisories_and_unaccepted_licences() {
+    let workflow = read(".github/workflows/build.yml");
+    for step in [
+        "cargo deny --locked check advisories licenses",
+        "aggregate-add-third-party",
+        "scripts/licence-check.sh",
+        "scan source --recursive java",
+        "sha256sum --check",
+    ] {
+        assert!(workflow.contains(step), "{step}");
+    }
+    let deny = read("deny.toml");
+    assert!(deny.contains("[advisories]") && deny.contains("allow = ["));
+    assert!(read("java/licence-allowed.txt").contains("Apache-2.0"));
+    // The script refuses a licence that is not in the list.
+    #[cfg(unix)]
+    {
+        let folder = crate::support::TempDir::new("licences");
+        let report = folder.path().join("THIRD-PARTY.txt");
+        let check = |text: &str| {
+            std::fs::write(&report, text).unwrap();
+            std::process::Command::new("bash")
+                .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/licence-check.sh"))
+                .arg(&report)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        };
+        assert!(check(
+            "     (Apache-2.0) a (g:a:1)\n     (SSPL) (MIT) b (g:b:1)\n"
+        ));
+        assert!(!check(
+            "     (Apache-2.0) a (g:a:1)\n     (SSPL) b (g:b:1)\n"
+        ));
+        assert!(!check("nothing\n"));
+    }
+}
+
+// covers: REQ-107, REQ-108, REQ-109, REQ-110
+#[test]
+fn the_workflow_pulls_lints_caches_and_runs_the_pages() {
+    let workflow = read(".github/workflows/build.yml");
+    let pull = workflow.find("scripts/pull-images.sh").expect("the pull");
+    let tests = workflow.find("cargo llvm-cov").expect("the tests");
+    assert!(pull < tests, "images are pulled before the tests");
+    for expected in [
+        "uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816",
+        r#"echo "value=$(date +%Y-%m)" >> "$GITHUB_OUTPUT""#,
+        "key: maven-${{ runner.os }}-${{ steps.month.outputs.value }}-${{ hashFiles",
+        "npx playwright install --with-deps firefox",
+        "npx playwright test --project=firefox",
+    ] {
+        assert!(workflow.contains(expected), "{expected}");
+    }
+    // Every image that the tests start is pulled.
+    let script = read("scripts/pull-images.sh");
+    for image in [
+        "postgres:17-alpine",
+        "mysql:9.7",
+        "redis:8-alpine",
+        "amazon/dynamodb-local:latest",
+        "cassandra:5.0",
+    ] {
+        assert!(script.contains(image), "{image}");
+    }
+}
+
+// covers: REQ-107
+#[cfg(unix)]
+#[test]
+fn a_pull_is_tried_three_times() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = crate::support::TempDir::new("pulls");
+    let calls = folder.path().join("calls");
+    let docker = folder.path().join("docker");
+    // A stand-in for docker that fails as often as asked.
+    let run = |failures: u32| {
+        std::fs::write(&calls, "").unwrap();
+        let script = format!(
+            "#!/bin/sh\necho \"$*\" >> '{0}'\n[ \"$(wc -l < '{0}')\" -gt {failures} ]\n",
+            calls.display()
+        );
+        std::fs::write(&docker, script).unwrap();
+        std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!(
+            "{}:{}",
+            folder.path().display(),
+            std::env::var("PATH").unwrap()
+        );
+        let ok = std::process::Command::new("bash")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/pull-images.sh"))
+            .env("PATH", path)
+            .env("PULL_PAUSE_SECONDS", "0")
+            .output()
+            .unwrap()
+            .status
+            .success();
+        (ok, std::fs::read_to_string(&calls).unwrap().lines().count())
+    };
+    assert_eq!(run(2), (true, 7));
+    assert_eq!(run(100), (false, 3));
+}
+
+// covers: REQ-113
+#[test]
+fn the_example_run_builds_the_plugin_and_checks_what_the_consumer_saw() {
+    let script = read("scripts/example-run.sh");
+    for expected in [
+        "-f java/pom.xml install -DskipTests",
+        "for project in producer consumer; do",
+        "services/example-producer/consumers?environment=test",
+        "Contract verification: [1-9][0-9]* passed, 0 warning",
+    ] {
+        assert!(script.contains(expected), "{expected}");
+    }
 }

@@ -34,6 +34,8 @@ jobs:
           tool: cargo-llvm-cov
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Pull the database images of the tests, three attempts each
+        run: scripts/pull-images.sh
       - name: cargo test, with line coverage >= 85% (one instrumented run)
         run: |
           set -o pipefail
@@ -48,6 +50,77 @@ jobs:
         run: scripts/feature-coverage.sh
       - name: Released docs are unchanged
         run: scripts/release-guard.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
+
+  workflow-lint:
+    name: workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+
+  browser:
+    name: pages in headless Firefox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Playwright and its Firefox
+        working-directory: tests/browser
+        run: |
+          npm ci
+          npx playwright install --with-deps firefox
+      - name: Run the pages
+        working-directory: tests/browser
+        run: npx playwright test --project=firefox
+
+  advisories:
+    name: dependency advisories and licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OSV_SCANNER_VERSION: "2.7.1"
+      OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+      MAVEN_OPTS: >-
+        -Daether.transport.http.retryHandler.count=5
+        -Daether.connector.http.retryHandler.count=5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Rust advisories and licences
+        run: cargo deny --locked check advisories licenses
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Maven settings of this build (mirror of Maven Central)
+        run: install -D -m 644 java/ci-settings.xml "$HOME/.m2/settings.xml"
+      - name: Java licences
+        run: |
+          mvn -B -ntp -f java/pom.xml package -DskipTests \
+            org.codehaus.mojo:license-maven-plugin:2.7.1:aggregate-add-third-party \
+            -Dlicense.excludedScopes=test,provided
+          scripts/licence-check.sh
+      - name: Java advisories
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v$OSV_SCANNER_VERSION/osv-scanner_linux_amd64"
+          echo "$OSV_SCANNER_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --recursive java
 
   build:
     name: executable (${{ matrix.target }})
@@ -160,14 +233,18 @@ jobs:
           java-version: "17"
       # Not the cache of setup-java: its key changes with every POM (so with every version), it
       # restores nothing older and saves nothing after a failure.
+      # A new key each month drops the versions that are no longer used.
+      - name: Month of the Maven cache
+        id: month
+        run: echo "value=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Restore the Maven dependencies
         id: maven-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-${{ hashFiles('java/**/pom.xml') }}
+          key: maven-${{ runner.os }}-${{ steps.month.outputs.value }}-${{ hashFiles('java/**/pom.xml') }}
           restore-keys: |
-            maven-${{ runner.os }}-
+            maven-${{ runner.os }}-${{ steps.month.outputs.value }}-
       - name: Maven settings of this build (mirror of Maven Central)
         run: install -D -m 644 java/ci-settings.xml "$HOME/.m2/settings.xml"
       - name: mvn verify, with line coverage >= 85%
@@ -204,7 +281,7 @@ jobs:
 
   container:
     name: container image (tags v* only)
-    needs: [check]
+    needs: [check, java]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30

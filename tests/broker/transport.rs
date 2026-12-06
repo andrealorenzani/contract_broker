@@ -147,7 +147,7 @@ fn hello() -> Router {
     Router::new().route("/", get(async || "hello"))
 }
 
-// covers: REQ-043, REQ-045
+// covers: REQ-043, REQ-045, REQ-111
 #[tokio::test]
 async fn with_a_certificate_everything_is_https_with_tls_1_3_only() {
     let app = App::new().await;
@@ -280,8 +280,11 @@ async fn the_plain_listener_answers_only_to_its_own_names() {
     server.stop().await;
 }
 
+// covers: REQ-111
 #[tokio::test]
 async fn silent_connections_are_closed_after_their_time() {
+    // The broker's own bound; the connections below use a short one.
+    assert_eq!(Limits::default().header_timeout, Duration::from_secs(30));
     let certificate = Certificate::new("silent");
     let limits = Limits {
         handshake_timeout: Duration::from_millis(200),

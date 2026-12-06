@@ -39,6 +39,8 @@ struct LoginPage {
 struct ConfigPage {
     database: DatabaseView,
     menu: Menu,
+    /// The memory store may be chosen: the listener is loopback only.
+    memory: bool,
 }
 
 #[derive(Template)]
@@ -100,7 +102,15 @@ async fn config<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap)
     scripted(&ConfigPage {
         database: session::database_view(state.store.as_ref(), &headers).await,
         menu: web::menu(state.store.as_ref(), &headers).await,
+        memory: memory_allowed(&state),
     })
+}
+
+fn memory_allowed<S>(state: &AppState<S>) -> bool {
+    state
+        .control
+        .as_ref()
+        .is_some_and(|control| control.memory_allowed())
 }
 
 /// The account page, for every signed-in account whatever its role; the script sends anyone
@@ -119,10 +129,7 @@ async fn setup<S: Broker>(State(state): State<AppState<S>>) -> Response {
         status => scripted(&SetupPage {
             database: DatabaseView::of(status, false),
             menu: Menu::default(),
-            memory: state
-                .control
-                .as_ref()
-                .is_some_and(|control| control.memory_allowed()),
+            memory: memory_allowed(&state),
         }),
     }
 }
@@ -207,6 +214,7 @@ mod tests {
             ConfigPage {
                 database: connected(),
                 menu: Menu::default(),
+                memory: true,
             }
             .render()
             .unwrap(),
@@ -454,5 +462,21 @@ mod tests {
         assert!(offered.contains("memory (no database server)"));
         assert!(!page(false).contains("memory (no database server)"));
         assert!(!offered.contains("secret_access_key"), "{offered}");
+    }
+
+    // covers: REQ-098
+    #[test]
+    fn the_settings_page_offers_memory_only_on_loopback() {
+        let page = |memory| {
+            ConfigPage {
+                database: connected(),
+                menu: Menu::default(),
+                memory,
+            }
+            .render()
+            .unwrap()
+        };
+        assert!(page(true).contains("memory (no database server)"));
+        assert!(!page(false).contains("memory (no database server)"));
     }
 }

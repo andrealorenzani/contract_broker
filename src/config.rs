@@ -68,6 +68,8 @@ pub struct Cli {
 pub enum Command {
     /// Run the HTTP service.
     Serve(ServeArgs),
+    /// Ask the running broker of this machine whether it is healthy (the container check).
+    Health,
     /// Administer teams, tokens, accounts and faulty services.
     Admin {
         /// Administration command.
@@ -175,6 +177,16 @@ pub struct DatabaseArgs {
     /// Allow a connection without TLS to another machine.
     #[arg(long)]
     pub allow_unencrypted: bool,
+}
+
+impl DatabaseArgs {
+    /// Whether the engine takes a password, read from standard input.
+    pub fn has_password(&self) -> bool {
+        matches!(
+            self.engine,
+            Engine::Postgres | Engine::Mysql | Engine::Redis | Engine::Cassandra
+        )
+    }
 }
 
 /// Start-up settings as the configuration page shows them: no secret and no database user.

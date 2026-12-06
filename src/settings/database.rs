@@ -82,6 +82,29 @@ impl fmt::Debug for DatabaseSettings {
     }
 }
 
+/// How a database connection must be made (REQ-071, REQ-085): the one rule of every engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TlsRule {
+    /// A server is on another machine: TLS with a verified certificate.
+    Required,
+    /// Every server named is the machine itself: a plain connection stays on it. No further
+    /// server on another machine may be used.
+    LocalOnly,
+    /// The operator allowed an unencrypted connection.
+    OptedOut,
+}
+
+/// The rule for a connection to these servers.
+pub fn tls_rule<'a>(hosts: impl IntoIterator<Item = &'a str>, opted_out: bool) -> TlsRule {
+    if opted_out {
+        TlsRule::OptedOut
+    } else if hosts.into_iter().all(is_loopback) {
+        TlsRule::LocalOnly
+    } else {
+        TlsRule::Required
+    }
+}
+
 /// Whether the host is the machine itself, so a plain connection stays on it.
 pub fn is_loopback(host: &str) -> bool {
     let host = host.trim_start_matches('[').trim_end_matches(']');
@@ -131,14 +154,22 @@ impl DatabaseSettings {
     /// Whether the connection must use TLS: every host that is not the machine itself, unless
     /// the operator allowed a plain connection.
     pub fn requires_tls(&self) -> bool {
-        if self.allow_unencrypted {
-            return false;
-        }
-        match self.engine {
-            Engine::Cassandra => !self.nodes().iter().all(|n| is_loopback(host_of(n))),
-            Engine::Postgres | Engine::Mysql | Engine::Redis => !is_loopback(&self.host),
-            Engine::Sqlite | Engine::Dynamodb | Engine::Memory => false,
-        }
+        self.tls_rule() == TlsRule::Required
+    }
+
+    /// The rule of the connections of this database. DynamoDB is judged by the address of
+    /// each request, SQLite and memory have no connection.
+    pub fn tls_rule(&self) -> TlsRule {
+        let nodes;
+        let hosts: Vec<&str> = match self.engine {
+            Engine::Cassandra => {
+                nodes = self.nodes();
+                nodes.iter().map(|node| host_of(node)).collect()
+            }
+            Engine::Postgres | Engine::Mysql | Engine::Redis => vec![&self.host],
+            Engine::Sqlite | Engine::Dynamodb | Engine::Memory => Vec::new(),
+        };
+        tls_rule(hosts, self.allow_unencrypted)
     }
 
     /// Refuses missing, oversized or malformed fields of the chosen engine.

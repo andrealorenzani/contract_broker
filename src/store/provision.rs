@@ -31,7 +31,7 @@ use super::{
 };
 use crate::{
     model::{DatabaseName, Engine},
-    settings::{DatabaseConfig, DatabaseSettings, database_address, is_loopback},
+    settings::{DatabaseConfig, DatabaseSettings, TlsRule, database_address, tls_rule},
 };
 
 /// Longest connection test.
@@ -86,9 +86,10 @@ fn host_address(url: &str) -> Option<String> {
 fn postgres_url(url: &str) -> Result<PgConnectOptions, String> {
     let options = PgConnectOptions::from_str(url).map_err(|_| invalid_url())?;
     let host = options.get_host();
+    let address = host_address(url);
     let local = options.get_socket().is_some()
         || host.starts_with('/')
-        || is_loopback(host_address(url).as_deref().unwrap_or(host));
+        || tls_rule([address.as_deref().unwrap_or(host)], false) != TlsRule::Required;
     Ok(if local {
         options
     } else {
@@ -99,7 +100,8 @@ fn postgres_url(url: &str) -> Result<PgConnectOptions, String> {
 /// The same for MySQL.
 fn mysql_url(url: &str) -> Result<MySqlConnectOptions, String> {
     let options = MySqlConnectOptions::from_str(url).map_err(|_| invalid_url())?;
-    let local = options.get_socket().is_some() || is_loopback(options.get_host());
+    let local = options.get_socket().is_some()
+        || tls_rule([options.get_host()], false) != TlsRule::Required;
     Ok(if local {
         options
     } else {
@@ -115,15 +117,17 @@ fn check_redis_url(url: &str) -> Result<(), String> {
         .map_err(|_| invalid_url())?
         .addr()
     {
-        ConnectionAddr::Tcp(host, _) if !is_loopback(host) => Err(format!(
-            "a Redis server on another machine needs TLS: use rediss://, or allow a plain \
+        ConnectionAddr::Tcp(host, _) if tls_rule([host.as_str()], false) == TlsRule::Required => {
+            Err(format!(
+                "a Redis server on another machine needs TLS: use rediss://, or allow a plain \
              connection with {OPT_OUT}"
-        )),
+            ))
+        }
         ConnectionAddr::TcpTls {
             host,
             insecure: true,
             ..
-        } if !is_loopback(host) => Err(
+        } if tls_rule([host.as_str()], false) == TlsRule::Required => Err(
             "the certificate of a Redis server on another machine is always verified: remove \
              #insecure"
                 .to_owned(),
@@ -237,7 +241,7 @@ fn cassandra_options(fields: &DatabaseSettings) -> Result<CassandraOptions, Stri
     Ok(CassandraOptions {
         nodes: fields.nodes(),
         login: (!fields.user.is_empty()).then(|| (fields.user.clone(), fields.password.clone())),
-        tls: fields.requires_tls(),
+        tls: fields.tls_rule(),
         keyspace: name_of(&fields.name)?,
         replication_factor: fields.replication_factor.unwrap_or(1),
         data_center: Some(fields.data_center.clone()).filter(|c| !c.is_empty()),
@@ -246,8 +250,10 @@ fn cassandra_options(fields: &DatabaseSettings) -> Result<CassandraOptions, Stri
 
 /// Whether the request address is plain HTTP to another machine.
 fn is_remote_plain(address: &str) -> bool {
-    url::Url::parse(address)
-        .is_ok_and(|url| url.scheme() == "http" && !url.host_str().is_some_and(is_loopback))
+    url::Url::parse(address).is_ok_and(|url| {
+        url.scheme() == "http"
+            && tls_rule([url.host_str().unwrap_or_default()], false) == TlsRule::Required
+    })
 }
 
 /// Stops every DynamoDB request that would leave the machine without TLS. The endpoint field is
@@ -364,12 +370,86 @@ fn explain(config: &DatabaseConfig, error: String) -> String {
     text
 }
 
+/// A database failure in a few words for the set-up page: never the text of the driver, which
+/// may name an address or an account.
+pub fn short_reason(error: &str) -> &'static str {
+    let text = error.to_ascii_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| text.contains(word));
+    if has(&[
+        "authentication",
+        "access denied",
+        "wrongpass",
+        "noauth",
+        "unrecognizedclient",
+        "pg_hba",
+    ]) {
+        "authentication failed"
+    } else if has(&["did not answer", "timed out", "timeout"]) {
+        "timeout"
+    } else if has(&[
+        "tls",
+        "ssl",
+        "certificate",
+        "plain connection",
+        "plain http",
+    ]) {
+        "TLS refused"
+    } else if has(&["folder of the sqlite file"]) {
+        "the folder of the SQLite file does not exist"
+    } else if has(&["unknown database", "3d000", "keyspace does not exist"])
+        || (has(&["does not exist"]) && has(&["database"]))
+    {
+        "database does not exist"
+    } else if has(&["permission", "may not create", "noperm"]) {
+        "the account lacks a permission"
+    } else if has(&[
+        "refused",
+        "unreachable",
+        "cannot be reached",
+        "failed to lookup",
+        "resolve",
+        "name or service not known",
+        "no route",
+        "i/o error",
+        "io error",
+        "error communicating",
+    ]) {
+        "host unreachable"
+    } else {
+        "other error (see the broker log)"
+    }
+}
+
+/// What is said at start-up when the operator opted out of the TLS rule.
+pub const UNENCRYPTED_WARNING: &str = "the database opt-out is set: the connection to the \
+     database is not encrypted";
+
+/// Whether the operator opted out of the TLS rule for a database that is reached over a
+/// network.
+fn opted_out(config: &DatabaseConfig) -> bool {
+    let networked = !matches!(
+        config.engine(),
+        Some(Engine::Sqlite | Engine::Memory) | None
+    );
+    networked
+        && match config {
+            DatabaseConfig::Url(_) => false,
+            DatabaseConfig::UnencryptedUrl(_) => true,
+            DatabaseConfig::Fields(fields) => fields.allow_unencrypted,
+        }
+}
+
 /// Connects to the database, creating it when it is missing, and prepares its schema.
 pub async fn open(config: &DatabaseConfig, pool: PoolSettings) -> Result<AnyStore, String> {
     let engine = config.engine().ok_or_else(invalid_url)?;
-    within(OPEN_TIMEOUT, open_engine(config, engine, pool))
+    // The drivers make this future large: kept on the heap, off the stack of the caller.
+    let store = within(OPEN_TIMEOUT, Box::pin(open_engine(config, engine, pool)))
         .await
-        .map_err(|error| explain(config, error))
+        .map_err(|error| explain(config, error))?;
+    if opted_out(config) {
+        tracing::warn!("{UNENCRYPTED_WARNING}");
+    }
+    Ok(store)
 }
 
 /// Whether the account may create the PostgreSQL database that does not exist yet.
@@ -440,6 +520,7 @@ pub async fn test(config: &DatabaseConfig) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use aws_sdk_dynamodb::config::{BehaviorVersion, Credentials, Region};
+    use serde_json::json;
 
     use super::*;
     use crate::config::DatabaseUrl;
@@ -450,6 +531,105 @@ mod tests {
 
     fn allowed(url: &str) -> DatabaseConfig {
         DatabaseConfig::UnencryptedUrl(DatabaseUrl(url.to_owned()))
+    }
+
+    // covers: REQ-097
+    #[test]
+    fn a_driver_error_becomes_a_short_reason_without_its_text() {
+        for (error, reason) in [
+            (
+                "password authentication failed for user \"u\"",
+                "authentication failed",
+            ),
+            ("Access denied for user 'u'@'h'", "authentication failed"),
+            ("Redis: authentication failed", "authentication failed"),
+            ("the database did not answer in 5 seconds", "timeout"),
+            (
+                "error communicating with database: TLS handshake",
+                "TLS refused",
+            ),
+            (
+                "a Redis server on another machine needs TLS: use rediss://",
+                "TLS refused",
+            ),
+            ("database \"b\" does not exist", "database does not exist"),
+            ("1049 Unknown database 'b'", "database does not exist"),
+            (
+                "the folder of the SQLite file does not exist",
+                "the folder of the SQLite file does not exist",
+            ),
+            (
+                "error communicating with database: Connection refused",
+                "host unreachable",
+            ),
+            ("failed to lookup address information", "host unreachable"),
+            (
+                super::super::postgres::NO_CREATE_RIGHT,
+                "the account lacks a permission",
+            ),
+            (
+                "postgres://u:secret@h/b is odd",
+                "other error (see the broker log)",
+            ),
+        ] {
+            assert_eq!(short_reason(error), reason, "{error}");
+        }
+    }
+
+    // covers: REQ-085
+    #[test]
+    fn one_rule_decides_tls_for_every_engine() {
+        use TlsRule::{LocalOnly, OptedOut, Required};
+        assert_eq!(
+            tls_rule(["127.0.0.1", "[::1]", "localhost"], false),
+            LocalOnly
+        );
+        assert_eq!(tls_rule(["127.0.0.1", "db.example"], false), Required);
+        assert_eq!(tls_rule(["db.example"], true), OptedOut);
+        for (engine, extra) in [
+            ("postgres", json!({"host": "db.example"})),
+            ("mysql", json!({"host": "db.example"})),
+            ("redis", json!({"host": "db.example"})),
+            (
+                "cassandra",
+                json!({"contact_points": "127.0.0.1:9042,db.example:9042"}),
+            ),
+        ] {
+            let mut fields = json!({"engine": engine, "name": "b", "user": "u"});
+            for (key, value) in extra.as_object().unwrap() {
+                fields[key] = value.clone();
+            }
+            let strict: DatabaseSettings = serde_json::from_value(fields.clone()).unwrap();
+            assert_eq!(strict.tls_rule(), Required, "{engine}");
+            fields["allow_unencrypted"] = true.into();
+            let open: DatabaseSettings = serde_json::from_value(fields).unwrap();
+            assert_eq!(open.tls_rule(), OptedOut, "{engine}");
+        }
+        // SQLite engines and DynamoDB: the request address is judged.
+        assert!(is_remote_plain("http://db.example/"));
+    }
+
+    // covers: REQ-086
+    #[test]
+    fn the_opt_out_is_noticed_for_every_networked_database() {
+        assert!(UNENCRYPTED_WARNING.contains("not encrypted"));
+        for url in [
+            "postgres://u:p@db.example/b",
+            "mysql://u:p@db.example/b",
+            "redis://cache.example",
+        ] {
+            assert!(opted_out(&allowed(url)), "{url}");
+            assert!(!opted_out(&address(url)), "{url}");
+        }
+        assert!(!opted_out(&allowed("sqlite:///tmp/x.db")));
+        for engine in ["postgres", "mysql", "redis", "cassandra", "dynamodb"] {
+            let fields = json!({"engine": engine, "allow_unencrypted": true});
+            let fields: DatabaseSettings = serde_json::from_value(fields).unwrap();
+            assert!(
+                opted_out(&DatabaseConfig::Fields(Box::new(fields))),
+                "{engine}"
+            );
+        }
     }
 
     // covers: REQ-062, REQ-071

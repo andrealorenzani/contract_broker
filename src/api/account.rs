@@ -4,7 +4,7 @@
 //! Registration, sign-in, sign-out and one's own password.
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     body::Body,
     extract::State,
     http::{HeaderMap, StatusCode, Uri, header},
@@ -22,7 +22,10 @@ use crate::{
     model::{Role, Username},
     session::{self, IDLE_TIMEOUT, LIFETIME},
     store::{Broker, NewSession},
+    throttle,
+    transport::Peer,
 };
+use chrono::Utc;
 
 /// Largest body of registration, sign-in and password change.
 const BODY_LIMIT: usize = 4 * 1024;
@@ -54,11 +57,24 @@ struct CredentialsBody {
 
 async fn register<S: Broker>(
     State(state): State<AppState<S>>,
+    // Set by the listener from the connection; a router that is not served has none.
+    peer: Option<Extension<Peer>>,
     headers: HeaderMap,
     uri: Uri,
     body: Body,
 ) -> ApiResult<Response> {
     session::check_same_site(&headers, &uri)?;
+    if let Some(Extension(Peer(address))) = peer {
+        let key = format!("register:{address}");
+        if !state
+            .store
+            .attempt(&key, &throttle::REGISTRATION, Utc::now())
+            .await?
+        {
+            tracing::warn!(%address, "too many registrations from this address");
+            return Err(ApiError::TooManyRequests);
+        }
+    }
     let input: CredentialsBody = read_input(body, BODY_LIMIT).await?;
     let username = Username::new(&input.username)?;
     check_password(&username, &input.password)?;
@@ -101,13 +117,33 @@ async fn sign_in<S: Broker>(
         Some(username) => state.store.credentials(username).await?,
         None => None,
     };
+    // Counted before the password is checked, so that parallel guesses cannot pass the
+    // limit; a success forgets the attempts. Unknown names are counted as well, so a locked
+    // name does not show that the account exists.
+    let key = username.as_ref().map(|name| format!("login:{name}"));
+    let allowed = match &key {
+        Some(key) => {
+            state
+                .store
+                .attempt(key, &throttle::SIGN_IN, Utc::now())
+                .await?
+        }
+        None => true,
+    };
     let stored = found.as_ref().map(|account| account.password_hash.clone());
     let verified = state.passwords.verify(input.password, stored).await?;
     let (Some(username), Some(account)) = (username, found) else {
         return Err(ApiError::InvalidCredentials);
     };
+    if !allowed {
+        tracing::warn!(%username, "sign-in refused: too many failed sign-ins for this account");
+        return Err(ApiError::InvalidCredentials);
+    }
     if !verified || account.disabled {
         return Err(ApiError::InvalidCredentials);
+    }
+    if let Some(key) = &key {
+        state.store.forget_attempts(key).await?;
     }
     let token = session::generate()?;
     let csrf_token = session::csrf_token(&token.clear);

@@ -22,9 +22,14 @@ pub mod cassandra;
 pub mod dynamodb;
 pub mod memory;
 pub mod redis;
+mod security;
 mod store;
 
-use std::{future::Future, time::Duration};
+use std::{
+    future::Future,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -38,6 +43,8 @@ pub use redis::RedisBackend;
 const CHUNK: usize = 300_000;
 /// Attempts of a compare-and-set before giving up.
 const ATTEMPTS: u32 = 500;
+/// Items an engine asks of its database at a time.
+const PAGE: u16 = 500;
 /// Collection of the chunks.
 const BLOBS: &str = "blobs";
 
@@ -127,6 +134,9 @@ pub trait KvBackend: Send + Sync + 'static {
     fn list(&self, collection: &str)
     -> impl Future<Output = Result<Vec<(String, Vec<u8>)>>> + Send;
 
+    /// The keys of a collection, without reading the values where the engine allows.
+    fn keys(&self, collection: &str) -> impl Future<Output = Result<Vec<String>>> + Send;
+
     /// Applies every step atomically, or none; false when a condition does not hold or
     /// another transaction is in the way. At most 100 steps.
     fn transact(&self, ops: Vec<Op>) -> impl Future<Output = Result<bool>> + Send;
@@ -187,6 +197,10 @@ impl KvBackend for AnyKv {
         each!(self, backend => backend.list(collection).await)
     }
 
+    async fn keys(&self, collection: &str) -> Result<Vec<String>> {
+        each!(self, backend => backend.keys(collection).await)
+    }
+
     async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
         each!(self, backend => backend.transact(ops).await)
     }
@@ -243,17 +257,29 @@ struct Changes {
 pub struct KvStore<B> {
     backend: B,
     info: DatabaseInfo,
+    /// Compare-and-set attempts that lost to another writer and were made again.
+    retries: AtomicU64,
 }
 
 impl<B: KvBackend> KvStore<B> {
     /// A store over a connected backend. Writes the schema marker of a new database.
     pub async fn new(backend: B, info: DatabaseInfo) -> Result<Self> {
         backend.create("meta", "schema", b"1".to_vec()).await?;
-        let store = Self { backend, info };
+        let store = Self {
+            backend,
+            info,
+            retries: AtomicU64::new(0),
+        };
         store.adopt_grants().await?;
         // Finishes what a stop in the middle of a removal left.
         store.sweep().await?;
         Ok(store)
+    }
+
+    /// How many writes of this store were made again because another writer came first. A
+    /// measurement of contention (REQ-115); it is neither served nor logged.
+    pub fn retries(&self) -> u64 {
+        self.retries.load(Ordering::Relaxed)
     }
 
     async fn write_blob(&self, bytes: &[u8]) -> Result<Blob> {
@@ -462,6 +488,7 @@ impl<B: KvBackend> KvStore<B> {
 
     /// Random, so that the writers that collided do not collide again.
     async fn pause(&self, attempt: u32) {
+        self.retries.fetch_add(1, Ordering::Relaxed);
         let spread = u64::from(rand::random::<u8>()) % (u64::from(attempt.min(20)) + 1);
         tokio::time::sleep(Duration::from_millis(spread)).await;
     }

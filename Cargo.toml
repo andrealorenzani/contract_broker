@@ -1,6 +1,6 @@
 [package]
 name = "contract_broker"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
@@ -13,7 +13,7 @@ publish = false
 argon2 = "0.6.0"
 askama = "0.16.1"
 aws-config = "1.13.4"
-aws-sdk-dynamodb = "1.141.0"
+aws-sdk-dynamodb = { version = "1.141.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 axum = "0.8.9"
 base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
@@ -27,6 +27,7 @@ rand = "0.10.4"
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "tokio-rustls-comp", "script", "connection-manager"] }
 rmcp = { version = "3.12.1", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
+rpassword = "7.5.5"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 rustls-native-certs = "0.8.5"
 rustls-pki-types = "1.16.0"
@@ -40,6 +41,7 @@ time = "0.3"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 toml = "1"
+tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["timeout"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

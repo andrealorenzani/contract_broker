@@ -29,11 +29,29 @@ impl Drop for Server {
 }
 
 pub fn start(image: &str, tag: &str, port: u16, env: &[(&str, &str)]) -> Server {
+    start_with(image, tag, port, env, &[], &[])
+}
+
+/// The same with files copied into the container before it starts, and its command.
+pub fn start_with(
+    image: &str,
+    tag: &str,
+    port: u16,
+    env: &[(&str, &str)],
+    files: &[(&str, &[u8])],
+    command: &[&str],
+) -> Server {
     let mut request = GenericImage::new(image, tag)
         .with_exposed_port(ContainerPort::Tcp(port))
         .with_startup_timeout(Duration::from_secs(300));
     for (name, value) in env {
         request = request.with_env_var(*name, *value);
+    }
+    for (path, content) in files {
+        request = request.with_copy_to(*path, content.to_vec());
+    }
+    if !command.is_empty() {
+        request = request.with_cmd(command.iter().copied());
     }
     std::thread::spawn(move || {
         let container = request

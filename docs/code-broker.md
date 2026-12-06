@@ -32,7 +32,7 @@ contract_broker serve --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key
 contract_broker serve --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key --http-listen 0.0.0.0:8080
 ```
 
-The database tables are created or updated at start-up.
+The database tables are created or updated at start-up. Log lines are coloured only when standard error is a terminal.
 
 | Option | Environment variable | Default |
 |---|---|---|
@@ -49,12 +49,16 @@ The database tables are created or updated at start-up.
 
 ## Transport
 
-- With a certificate and key the main listener serves HTTPS only (TLS 1.3, HTTP/1.1). Without them it serves plain HTTP, on any address. One of the two alone is refused. Both are read once: a new certificate needs a restart.
+- With a certificate and key the main listener serves HTTPS only (TLS 1.3, HTTP/1.1). Without them it serves plain HTTP, on any address. One of the two alone is refused. A renewed certificate is read again from the configuration page ([certificates](code-security.md)).
 - `--http-listen` adds a plain listener next to the main one; it must differ from it.
 - Every plain connection is judged by its peer address. Loopback gets every route (the `Host` header must name the listener). Any other machine gets only the REST reads and token writes (`services`, `teams`, `endpoints`, `map`, `faults`, `history`, `status` under `/api/v1`) and `/mcp`; the rest answers `403 https_required`, and cookies are dropped. No header changes this.
 - Team tokens sent over plain HTTP travel in clear; the broker warns at start when a plain listener is open to other machines.
 - The memory store is refused when any listener is open beyond loopback.
 - Bounds: 10 s for the TLS handshake, 30 s for the headers of a request (also on an idle kept connection), 1024 connections, 10 s to finish open requests when stopping.
+
+## Health
+
+`GET /health` (no sign-in, also for other machines over plain HTTP) answers `200 ok` when the store can be read within 5 s, else `503 unavailable`. `contract_broker health` asks it on this machine from the listen address and certificate of the settings; over HTTPS it accepts exactly the configured certificate (the first of the file). Code: `src/health.rs`.
 
 ## Container
 
@@ -64,7 +68,7 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
   -e CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database contract_broker
 ```
 
-The mounted directory holds `tls.crt` and `tls.key`; the key must belong to user 65532 with mode `0400`. Setting `CONTRACTBROKER_TLS_CERT` and `CONTRACTBROKER_TLS_KEY` to empty values serves plain HTTP instead (token calls and reads only from outside the container). Releases publish the image as `ghcr.io/andrealorenzani/contract_broker` with the version and `latest` tags (`linux/amd64`).
+Both base images are pinned by digest, and the image has a health check (`contract_broker health`). A certificate renewed on disk but not yet reloaded makes the check fail. The mounted directory holds `tls.crt` and `tls.key`; the key must belong to user 65532 with mode `0400`. Setting `CONTRACTBROKER_TLS_CERT` and `CONTRACTBROKER_TLS_KEY` to empty values serves plain HTTP instead (token calls and reads only from outside the container). Releases publish the image as `ghcr.io/andrealorenzani/contract_broker` with the version and `latest` tags (`linux/amd64`).
 
 ## Accounts
 
@@ -88,7 +92,7 @@ contract_broker admin user disable ada               # or: enable
 printf '%s\n' "$TEMPORARY" | contract_broker admin user set-password ada
 ```
 
-A team writes only the services it owns; a service gets its owner by registration (`PUT /api/v1/services/{service}/registration` with the team token, which the plugin does). A writer or an administrator removes a team (the page asks for its name typed again): its services are deleted with everything stored for them, and its token is revoked; the outage and broken-contract histories are kept. An administrator gives a service to another team on that team's page or with `admin service assign`. A team has one active token. The page replaces it in one step; on the command line revoke it, then issue a new one. `user add` and `set-password` read the first line of standard input (it does not hide typing) and sets a temporary password. The last enabled administrator cannot be demoted or disabled.
+A team writes only the services it owns; a service gets its owner by registration (`PUT /api/v1/services/{service}/registration` with the team token, which the plugin does). A writer or an administrator removes a team (the page asks for its name typed again): its services are deleted with everything stored for them, and its token is revoked; the outage and broken-contract histories are kept. An administrator gives a service to another team on that team's page or with `admin service assign`. A team has one active token. The page replaces it in one step; on the command line revoke it, then issue a new one. `user add` and `set-password` ask for the password without showing it when standard input is a terminal, else read its first line, and set a temporary password. The last enabled administrator cannot be demoted or disabled.
 
 ## REST API
 

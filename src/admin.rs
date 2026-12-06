@@ -4,7 +4,10 @@
 //! Administration: teams, tokens, accounts and faults through the same store as the
 //! service, and the local settings.
 
-use std::io::{Read, Write};
+use std::{
+    io::{Read, Write},
+    time::Duration,
+};
 
 use crate::{
     account::{self, HashError, PASSWORD_MAX_BYTES, Passwords, PolicyError},
@@ -15,8 +18,11 @@ use crate::{
     },
     control, map,
     model::{Engine, Username},
-    settings::{Context, DatabaseSettings, SettingsError},
-    store::{AccountStore, Actor, AdminStore, MapStore, StoreError, TokenInfo, User},
+    settings::{Context, DatabaseConfig, DatabaseSettings, SettingsError},
+    store::{
+        AccountStore, Actor, AdminStore, AuditEvent, MapStore, SecurityStore, StoreError,
+        TokenInfo, User, postgres::PoolSettings, provision,
+    },
 };
 
 /// A failed administration command.
@@ -52,7 +58,7 @@ pub enum AdminError {
 }
 
 /// Runs one command and writes its report to `out`. Only `user add` and `user set-password` read `input`.
-pub async fn execute<S: AdminStore + AccountStore + MapStore>(
+pub async fn execute<S: AdminStore + AccountStore + MapStore + SecurityStore>(
     store: &S,
     command: AdminCommand,
     input: &mut dyn Read,
@@ -64,7 +70,9 @@ pub async fn execute<S: AdminStore + AccountStore + MapStore>(
         AdminCommand::Service {
             command: ServiceCommand::Assign { service, team },
         } => {
-            store.assign_service(&service, &team).await?;
+            store
+                .assign_service(&service, &team, &Actor::Operator)
+                .await?;
             format!("{service} now belongs to the team {team}")
         }
         AdminCommand::User { command } => user(store, command, input).await?,
@@ -74,24 +82,47 @@ pub async fn execute<S: AdminStore + AccountStore + MapStore>(
     Ok(())
 }
 
-async fn team<S: AdminStore>(store: &S, command: TeamCommand) -> Result<String, AdminError> {
+/// Enters a change made on the command line in the audit history.
+async fn record<S: SecurityStore>(
+    store: &S,
+    subject: String,
+    old: Option<String>,
+    new: Option<String>,
+) {
+    control::audit(
+        store,
+        AuditEvent::setting(&Actor::Operator, subject, old, new),
+    )
+    .await;
+}
+
+async fn team<S: AdminStore + SecurityStore>(
+    store: &S,
+    command: TeamCommand,
+) -> Result<String, AdminError> {
     Ok(match command {
         TeamCommand::Add { team } => {
             store.add_team(&team).await?;
+            record(store, format!("team {team}"), None, Some("created".into())).await;
             format!("team {team} created")
         }
         TeamCommand::Remove { team } => {
-            store.remove_team(&team).await?;
+            store.remove_team(&team, &Actor::Operator).await?;
             format!("team {team} removed, with its services")
         }
     })
 }
 
-async fn token<S: AdminStore>(store: &S, command: TokenCommand) -> Result<String, AdminError> {
+async fn token<S: AdminStore + SecurityStore>(
+    store: &S,
+    command: TokenCommand,
+) -> Result<String, AdminError> {
     Ok(match command {
         TokenCommand::Issue { team } => {
             let token = auth::generate().map_err(|error| AdminError::Random(error.to_string()))?;
             let id = store.add_token(&team, &token.hash).await?;
+            let subject = format!("write token of {team} (changed)");
+            record(store, subject, None, Some(format!("number {id}"))).await;
             format!(
                 "token {id} for team {team} (shown only now, store it safely):\n{}",
                 token.clear
@@ -101,6 +132,8 @@ async fn token<S: AdminStore>(store: &S, command: TokenCommand) -> Result<String
             if !store.revoke_token(id).await? {
                 return Err(AdminError::NotFound(format!("no active token {id}")));
             }
+            let subject = format!("write token number {id}");
+            record(store, subject, None, Some("revoked".into())).await;
             format!("token {id} revoked")
         }
         TokenCommand::List => table(&store.tokens().await?),
@@ -123,7 +156,35 @@ fn table(tokens: &[TokenInfo]) -> String {
     lines.join("\n")
 }
 
-async fn user<S: AccountStore>(
+async fn account_of<S: AccountStore>(
+    store: &S,
+    name: &Username,
+) -> Result<Option<User>, AdminError> {
+    let users = store.users().await?;
+    Ok(users
+        .into_iter()
+        .find(|user| user.username == name.as_str()))
+}
+
+fn state_words(disabled: bool) -> String {
+    if disabled { "disabled" } else { "enabled" }.to_owned()
+}
+
+async fn set_disabled<S: AccountStore + SecurityStore>(
+    store: &S,
+    username: &Username,
+    disabled: bool,
+) -> Result<String, AdminError> {
+    let old = account_of(store, username)
+        .await?
+        .map(|user| state_words(user.disabled));
+    store.set_disabled(username, disabled).await?;
+    let subject = format!("state of {username}");
+    record(store, subject, old, Some(state_words(disabled))).await;
+    Ok(format!("{username} {}", state_words(disabled)))
+}
+
+async fn user<S: AccountStore + SecurityStore>(
     store: &S,
     command: UserCommand,
     input: &mut dyn Read,
@@ -134,26 +195,29 @@ async fn user<S: AccountStore>(
             let password = read_password(&username, input)?;
             let hash = Passwords::default().hash(password).await?;
             store.add_user(&username, &hash, role).await?;
+            let created = Some(format!("created with the role {role}"));
+            record(store, format!("user {username}"), None, created).await;
             format!(
                 "{username} created with the role {role}: the password must be changed at the first sign-in"
             )
         }
         UserCommand::Role { username, role } => {
+            let old = account_of(store, &username)
+                .await?
+                .map(|user| user.role.to_string());
             store.set_role(&username, role).await?;
+            let subject = format!("role of {username}");
+            record(store, subject, old, Some(role.to_string())).await;
             format!("{username} now has the role {role}")
         }
-        UserCommand::Enable { username } => {
-            store.set_disabled(&username, false).await?;
-            format!("{username} enabled")
-        }
-        UserCommand::Disable { username } => {
-            store.set_disabled(&username, true).await?;
-            format!("{username} disabled")
-        }
+        UserCommand::Enable { username } => set_disabled(store, &username, false).await?,
+        UserCommand::Disable { username } => set_disabled(store, &username, true).await?,
         UserCommand::SetPassword { username } => {
             let password = read_password(&username, input)?;
             let hash = Passwords::default().hash(password).await?;
             store.set_temporary_password(&username, &hash).await?;
+            let subject = format!("password of {username} (changed)");
+            record(store, subject, None, None).await;
             format!("temporary password set for {username}: it must be changed at the next sign-in")
         }
     })
@@ -222,6 +286,7 @@ pub async fn configure(
         ConfigCommand::Database {
             command: DatabaseCommand::Set(args),
         } => {
+            let has_password = args.has_password();
             let DatabaseArgs {
                 engine,
                 host,
@@ -236,10 +301,6 @@ pub async fn configure(
                 endpoint,
                 allow_unencrypted,
             } = *args;
-            let has_password = matches!(
-                engine,
-                Engine::Postgres | Engine::Mysql | Engine::Redis | Engine::Cassandra
-            );
             let password = if has_password {
                 first_line(input)?
             } else {
@@ -262,12 +323,28 @@ pub async fn configure(
             };
             fields.validate()?;
             let mut settings = context.file()?;
-            settings.database = Some(fields);
+            let events =
+                control::database_events(&Actor::Operator, settings.database.as_ref(), &fields);
+            // The history in use now, else the one of the new database.
+            let history = context
+                .effective()
+                .ok()
+                .and_then(|effective| effective.database)
+                .map(|database| database.value);
+            settings.database = Some(fields.clone());
             context.save(&settings)?;
-            match context.check_database_editable() {
+            let history = history.unwrap_or_else(|| DatabaseConfig::Fields(Box::new(fields)));
+            let recorded = record_in(&history, &events).await;
+            let mut report = match context.check_database_editable() {
                 Ok(()) => "database saved".to_owned(),
                 Err(shadowed) => format!("database saved, but {shadowed}"),
+            };
+            if let Err(reason) = recorded {
+                report.push_str(&format!(
+                    "\nwarning: the change was not entered in the audit history: {reason}"
+                ));
             }
+            report
         }
         ConfigCommand::Database {
             command: DatabaseCommand::Test,
@@ -284,6 +361,35 @@ pub async fn configure(
     };
     writeln!(out, "{report}")?;
     Ok(())
+}
+
+/// Longest wait for the database in which a settings change is entered.
+const HISTORY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Enters changes in the audit history of a database, which is opened for it.
+async fn record_in(database: &DatabaseConfig, events: &[AuditEvent]) -> Result<(), String> {
+    // The memory store of another process cannot be reached.
+    if database.engine() == Some(Engine::Memory) {
+        return Ok(());
+    }
+    let pool = PoolSettings {
+        max_connections: 1,
+        ..PoolSettings::default()
+    };
+    let record = async {
+        let store = provision::open(database, pool).await?;
+        for event in events {
+            store
+                .add_audit(event)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        store.close().await;
+        Ok(())
+    };
+    tokio::time::timeout(HISTORY_TIMEOUT, record)
+        .await
+        .unwrap_or_else(|_| Err("the database did not answer".to_owned()))
 }
 
 /// The first line of the input, without its end.

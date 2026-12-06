@@ -15,6 +15,8 @@ use scylla::{
     client::{
         execution_profile::ExecutionProfile, session::Session, session_builder::SessionBuilder,
     },
+    cluster::{NodeAddr, metadata::Peer},
+    policies::host_filter::HostFilter,
     statement::{
         Consistency, SerialConsistency,
         batch::{Batch, BatchType},
@@ -23,9 +25,10 @@ use scylla::{
     value::{CqlValue, Row},
 };
 
-use super::{Action, Item, KvBackend, Op};
+use super::{Action, Item, KvBackend, Op, PAGE};
 use crate::{
     model::DatabaseName,
+    settings::TlsRule,
     store::{Result, StoreError},
 };
 
@@ -35,7 +38,7 @@ const CORE: &str = "core";
 const SEPARATOR: char = '\u{1}';
 
 fn is_core(collection: &str) -> bool {
-    matches!(collection, "meta" | "services" | "faults")
+    matches!(collection, "meta" | "services" | "faults" | "audit")
         || collection.starts_with("events/")
         || collection.starts_with("runs/")
 }
@@ -55,8 +58,8 @@ pub struct CassandraOptions {
     pub nodes: Vec<String>,
     /// User and password, when the cluster asks for them.
     pub login: Option<(String, String)>,
-    /// Use TLS with certificate verification.
-    pub tls: bool,
+    /// What the TLS rule of the contact points asks of every node.
+    pub tls: TlsRule,
     /// Keyspace.
     pub keyspace: DatabaseName,
     /// Replicas of a keyspace the broker creates.
@@ -77,6 +80,7 @@ pub struct CassandraBackend {
     delete: PreparedStatement,
     list: PreparedStatement,
     list_core: PreparedStatement,
+    keys: PreparedStatement,
     check: PreparedStatement,
     delete_at: PreparedStatement,
     delete_existing: PreparedStatement,
@@ -103,6 +107,31 @@ fn tls_config() -> Result<Arc<ClientConfig>> {
     Ok(Arc::new(config))
 }
 
+/// Whether a node may be used over a plain connection that must stay on this machine. A
+/// contact point is not translatable: it was checked by the TLS rule itself.
+fn stays_local(address: &NodeAddr) -> bool {
+    match address {
+        NodeAddr::Untranslatable(_) => true,
+        other => other.ip().to_canonical().is_loopback(),
+    }
+}
+
+/// Refuses the discovered nodes on other machines.
+struct LocalNodes;
+
+impl HostFilter for LocalNodes {
+    fn accept(&self, peer: &Peer) -> bool {
+        let local = stays_local(&peer.address);
+        if !local {
+            tracing::warn!(
+                "a Cassandra node on another machine is not used: the connection to it would \
+                 not be encrypted"
+            );
+        }
+        local
+    }
+}
+
 impl CassandraBackend {
     /// Connects, creates the keyspace and the table when they are missing.
     pub async fn connect(options: &CassandraOptions) -> Result<Self> {
@@ -118,8 +147,13 @@ impl CassandraBackend {
         if let Some((user, password)) = &options.login {
             builder = builder.user(user, password);
         }
-        if options.tls {
-            builder = builder.tls_context(Some(tls_config()?));
+        // The driver connects to every node it discovers. With TLS they all use the one
+        // context of the session; without it and without the opt-out, only nodes on this
+        // machine may be used (REQ-085).
+        match options.tls {
+            TlsRule::Required => builder = builder.tls_context(Some(tls_config()?)),
+            TlsRule::LocalOnly => builder = builder.host_filter(Arc::new(LocalNodes)),
+            TlsRule::OptedOut => {}
         }
         let session = builder.build().await.map_err(failure)?;
         Self::ensure(&session, options).await?;
@@ -144,11 +178,16 @@ impl CassandraBackend {
         ))
         .await?;
         let delete = prepare(format!("DELETE FROM {table} WHERE coll = ? AND key = ?")).await?;
-        let list = prepare(format!("SELECT key, value FROM {table} WHERE coll = ?")).await?;
-        let list_core = prepare(format!(
+        let mut list = prepare(format!("SELECT key, value FROM {table} WHERE coll = ?")).await?;
+        let mut list_core = prepare(format!(
             "SELECT key, value FROM {table} WHERE coll = ? AND key >= ? AND key < ?"
         ))
         .await?;
+        let mut keys = prepare(format!("SELECT key FROM {table} WHERE coll = ?")).await?;
+        // Whole collections arrive one page at a time.
+        for statement in [&mut list, &mut list_core, &mut keys] {
+            statement.set_page_size(PAGE.into());
+        }
         // Sets the version it requires: a condition that changes nothing.
         let check = prepare(format!(
             "UPDATE {table} SET version = ? WHERE coll = ? AND key = ? IF version = ?"
@@ -171,6 +210,7 @@ impl CassandraBackend {
             delete,
             list,
             list_core,
+            keys,
             check,
             delete_at,
             delete_existing,
@@ -405,6 +445,29 @@ impl KvBackend for CassandraBackend {
         Ok(found)
     }
 
+    /// Used for the collections that have a partition each.
+    async fn keys(&self, collection: &str) -> Result<Vec<String>> {
+        if is_core(collection) {
+            return Ok(self
+                .list(collection)
+                .await?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect());
+        }
+        let rows: Vec<(String,)> = self
+            .session
+            .execute_iter(self.keys.clone(), (collection,))
+            .await
+            .map_err(failure)?
+            .rows_stream::<(String,)>()
+            .map_err(failure)?
+            .map_err(failure)
+            .try_collect()
+            .await?;
+        Ok(rows.into_iter().map(|(key,)| key).collect())
+    }
+
     /// One conditional batch on the partition `core`.
     async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
         let version = |at: u64| i64::try_from(at).map(CqlValue::BigInt).map_err(failure);
@@ -470,5 +533,20 @@ impl KvBackend for CassandraBackend {
                 .and_then(CqlValue::as_boolean)
                 .unwrap_or(false)
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // covers: REQ-085
+    #[test]
+    fn a_plain_cluster_uses_no_discovered_node_on_another_machine() {
+        let at = |text: &str| text.parse().unwrap();
+        assert!(stays_local(&NodeAddr::Translatable(at("127.0.0.1:9042"))));
+        assert!(stays_local(&NodeAddr::Translatable(at("[::1]:9042"))));
+        assert!(!stays_local(&NodeAddr::Translatable(at("192.0.2.5:9042"))));
+        assert!(stays_local(&NodeAddr::Untranslatable(at("127.0.0.1:9042"))));
     }
 }

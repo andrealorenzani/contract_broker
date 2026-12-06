@@ -4,6 +4,7 @@
 package name.andrealorenzani.contractbroker.maven;
 
 import name.andrealorenzani.contractbroker.client.BrokerAddress;
+import name.andrealorenzani.contractbroker.client.TrustedCertificates;
 import name.andrealorenzani.contractbroker.core.check.Check;
 import name.andrealorenzani.contractbroker.core.check.CheckMode;
 import java.io.File;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.function.UnaryOperator;
+import javax.net.ssl.SSLContext;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.execution.MavenSession;
@@ -32,6 +34,7 @@ import org.codehaus.plexus.util.xml.Xpp3Dom;
 abstract class AbstractContractMojo extends AbstractMojo {
   static final String TOKEN_PROPERTY = "contractbroker.token";
   static final String TOKEN_VARIABLE = "CONTRACTBROKER_TOKEN";
+  static final String CA_VARIABLE = "CONTRACTBROKER_CA_CERTIFICATE";
 
   @Parameter(defaultValue = "${project}", readonly = true, required = true)
   MavenProject project;
@@ -101,6 +104,13 @@ abstract class AbstractContractMojo extends AbstractMojo {
   /** Longest wait for the broker, in seconds. */
   @Parameter(property = "contractbroker.timeoutSeconds", defaultValue = "30")
   int timeoutSeconds;
+
+  /**
+   * A PEM or DER file with the certificate authority of the broker, trusted besides those of the
+   * JDK. Default: the environment variable CONTRACTBROKER_CA_CERTIFICATE.
+   */
+  @Parameter(property = "contractbroker.caCertificate")
+  String caCertificate;
 
   /** Skips the goal. */
   @Parameter(property = "contractbroker.skip", defaultValue = "false")
@@ -179,10 +189,24 @@ abstract class AbstractContractMojo extends AbstractMojo {
           token(),
           externalProviders == null ? new HashSet<>() : new HashSet<>(externalProviders),
           externalSwaggers == null ? Map.of() : externalSwaggers,
-          Duration.ofSeconds(Math.max(1, timeoutSeconds)));
+          Duration.ofSeconds(Math.max(1, timeoutSeconds)),
+          trust());
     } catch (IllegalArgumentException e) {
       throw new MojoFailureException(e.getMessage());
     }
+  }
+
+  /** The trust of the CA certificate file, or null when none is given. */
+  private SSLContext trust() {
+    String file =
+        caCertificate == null || caCertificate.isBlank()
+            ? environmentVariables.apply(CA_VARIABLE)
+            : caCertificate;
+    if (file == null || file.isBlank()) {
+      return null;
+    }
+    // A relative path is one of the project.
+    return TrustedCertificates.with(project.getBasedir().toPath().resolve(file.trim()));
   }
 
   /**

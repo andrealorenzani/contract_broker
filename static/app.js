@@ -213,8 +213,17 @@ function userRow(user) {
 let shownSettings = {};
 const SETTING_FORMS = ["running-settings", "startup-settings"];
 
+function showCertificate(certificate) {
+  byId("reload-certificate").disabled = !certificate;
+  byId("certificate-status").textContent = certificate
+    ? "Certificate " + certificate.state + ": ends " + certificate.notAfter + ", "
+      + certificate.daysLeft + " days left."
+    : "No certificate to reload: this broker does not serve HTTPS with a configured one.";
+}
+
 async function showSettings() {
-  const { settings, editable } = await call("GET", "/admin/settings");
+  const { settings, editable, certificate } = await call("GET", "/admin/settings");
+  showCertificate(certificate);
   const lines = Object.entries(settings).map(([name, value]) =>
     row(name.replaceAll("_", " "), value === null ? "not set" : String(value)));
   byId("setting-rows").replaceChildren(...lines);
@@ -626,9 +635,14 @@ if (byId("team-rows")) {
     onSubmit(byId(id), async (values) => {
       await call("PUT", path, changedSettings(values));
       await showSettings();
-      say("Saved. The new values take effect at the next start.");
+      say("Saved. Host names apply at once, the other values at the next start.");
     });
   }
+  byId("reload-certificate").addEventListener("click", () => attempt(async () => {
+    await call("POST", "/admin/tls/reload");
+    await showSettings();
+    say("Certificate reloaded.");
+  }));
   onSubmit(byId("add-team"), async (values) => {
     await call("POST", "/admin/teams", values);
     await showTeams();
@@ -689,6 +703,15 @@ if (byId("setup")) {
   if (!token) say("Open the address printed by the broker in its window to set it up.", true);
   const headers = { "X-Setup-Token": token };
   watchEngine(byId("setup"));
+  // Why the saved database was not used at this start, when one is saved.
+  if (token) attempt(async () => {
+    const saved = await call("GET", "/setup/database/reason", undefined, headers);
+    if (saved.reason) {
+      const place = byId("saved-reason");
+      place.textContent = "The saved database does not connect: " + saved.reason + ".";
+      place.hidden = false;
+    }
+  });
   const fields = () => databaseFields(Object.fromEntries(new FormData(byId("setup"))));
   byId("test-database").addEventListener("click", () => attempt(async () => {
     await call("POST", "/setup/database/test", fields(), headers);

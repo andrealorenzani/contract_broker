@@ -10,6 +10,7 @@ use axum::{
     body::Body,
     http::{Method, StatusCode, header},
 };
+use contract_broker::store::Actor;
 use contract_broker::{model::Role, store::AdminStore, transport};
 use serde_json::{Value, json};
 
@@ -110,7 +111,7 @@ async fn teams_are_listed_with_their_services_and_have_pages_and_a_menu() {
     app.db.team("gone", &["old"]).await;
     app.db
         .store
-        .remove_team(&"gone".parse().unwrap())
+        .remove_team(&"gone".parse().unwrap(), &Actor::Operator)
         .await
         .unwrap();
     app.publish_endpoints(&token, "billing", "2.1").await;

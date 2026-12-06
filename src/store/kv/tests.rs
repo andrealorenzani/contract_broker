@@ -9,7 +9,10 @@ use std::sync::{
 use super::*;
 use crate::{
     model::{Engine, ServiceName, TeamName, Version},
-    store::{Actor, AdminStore, HistoryStore, MapStore, NewRun, Publication, Store},
+    store::{
+        Actor, AdminStore, DocumentKind, HistoryStore, MapStore, NewRun, Publication,
+        SecurityStore, Store,
+    },
 };
 
 async fn store() -> KvStore<MemoryBackend> {
@@ -156,6 +159,9 @@ impl KvBackend for Stopping {
     async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
         self.records.list(collection).await
     }
+    async fn keys(&self, collection: &str) -> Result<Vec<String>> {
+        self.records.keys(collection).await
+    }
     async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
         self.change()?;
         self.records.transact(ops).await
@@ -203,7 +209,7 @@ async fn a_removal_stopped_at_any_step_is_finished_by_the_next_start() {
         let backend = Stopping::default();
         let (store, _) = owned_service(&backend).await;
         backend.left.store(steps, Ordering::SeqCst);
-        let whole = store.remove_team(&red).await.is_ok();
+        let whole = store.remove_team(&red, &Actor::Operator).await.is_ok();
         let store = restarted(&backend).await;
         assert!(!store.service_exists(&billing).await.unwrap(), "{steps}");
         assert!(
@@ -256,9 +262,15 @@ impl Racing {
             }
             Meanwhile::Reassignment => {
                 let to = blue.unwrap();
-                other.assign_service(&billing, &to).await.unwrap();
+                other
+                    .assign_service(&billing, &to, &Actor::Operator)
+                    .await
+                    .unwrap();
             }
-            Meanwhile::Removal => other.remove_team(&red.unwrap()).await.unwrap(),
+            Meanwhile::Removal => other
+                .remove_team(&red.unwrap(), &Actor::Operator)
+                .await
+                .unwrap(),
             Meanwhile::Clearing => {
                 let cleared = other.clear_fault(&billing, &Actor::Operator).await;
                 assert!(cleared.unwrap());
@@ -285,6 +297,9 @@ impl KvBackend for Racing {
     }
     async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
         self.records.list(collection).await
+    }
+    async fn keys(&self, collection: &str) -> Result<Vec<String>> {
+        self.records.keys(collection).await
     }
     async fn transact(&self, ops: Vec<Op>) -> Result<bool> {
         self.slip_in().await;
@@ -395,7 +410,7 @@ async fn concurrent_changes_of_one_mark_or_team_are_decided_once() {
     let (backend, store, _) = raced().await;
     *backend.next.lock().unwrap() = Some(Meanwhile::Removal);
     let to = TeamName::new("red").unwrap();
-    let given = store.assign_service(&billing, &to).await;
+    let given = store.assign_service(&billing, &to, &Actor::Operator).await;
     assert!(
         matches!(given, Err(StoreError::Unknown("team"))),
         "{given:?}"
@@ -411,10 +426,65 @@ async fn a_reassignment_that_is_stopped_changes_nothing() {
     let billing = ServiceName::new("billing").unwrap();
     let blue = TeamName::new("blue").unwrap();
     backend.left.store(0, Ordering::SeqCst);
-    assert!(store.assign_service(&billing, &blue).await.is_err());
+    assert!(
+        store
+            .assign_service(&billing, &blue, &Actor::Operator)
+            .await
+            .is_err()
+    );
     backend.left.store(usize::MAX, Ordering::SeqCst);
     store.set_alias(&billing, None, Some(red)).await.unwrap();
-    store.assign_service(&billing, &blue).await.unwrap();
+    store
+        .assign_service(&billing, &blue, &Actor::Operator)
+        .await
+        .unwrap();
     let services = store.services().await.unwrap();
     assert_eq!(services[0].team.as_deref(), Some("blue"));
+}
+
+// covers: REQ-087
+#[tokio::test]
+async fn only_the_chunks_that_nothing_refers_to_are_removed() {
+    let store = store().await;
+    // A publication that failed after its document was written, and a record in chunks.
+    let orphan = store.write_blob(&vec![b'x'; CHUNK + 1]).await.unwrap();
+    let other = store.write_blob(b"unused").await.unwrap();
+    let (record, blob) = store.pack(&"y".repeat(CHUNK)).await.unwrap();
+    store.backend.put("meta", "large", record).await.unwrap();
+    let service = ServiceName::new("billing").unwrap();
+    let team = TeamName::new("red").unwrap();
+    store.add_team(&team).await.unwrap();
+    let token = store.add_token(&team, &[1; 32]).await.unwrap();
+    store.register(&service, None, token).await.unwrap();
+    let version = Version::new("1").unwrap();
+    let document = serde_json::json!({"info": {"title": "z".repeat(CHUNK)}});
+    store
+        .publish(
+            &service,
+            &version,
+            &Publication::Endpoints,
+            &document,
+            token,
+        )
+        .await
+        .unwrap();
+    // The unused blob stands for the one a stop left.
+    let before = store.backend.keys(BLOBS).await.unwrap().len();
+    // Young chunks may belong to a publication that is being made.
+    assert_eq!(store.purge(Duration::from_secs(3600)).await.unwrap(), 0);
+    let removed = store.purge(Duration::ZERO).await.unwrap();
+    assert_eq!(
+        removed,
+        u64::try_from(orphan.chunks + other.chunks).unwrap()
+    );
+    let after = store.backend.keys(BLOBS).await.unwrap();
+    assert_eq!(after.len(), before - orphan.chunks - other.chunks);
+    assert!(store.read_blob(&blob.unwrap()).await.unwrap().is_some());
+    assert_eq!(
+        store
+            .document(&service, "1", DocumentKind::Endpoints)
+            .await
+            .unwrap(),
+        Some(document)
+    );
 }

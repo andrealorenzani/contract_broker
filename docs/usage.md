@@ -12,7 +12,7 @@ export CONTRACTBROKER_TLS_KEY=/etc/contract-broker/tls.key
 contract_broker serve
 ```
 
-The database tables are created or updated at start-up. The other options are listed in [code](code-broker.md#running).
+The database tables are created or updated at start-up. `GET /health` answers 200 when the broker can read its store within 5 seconds and 503 when it cannot; it needs no sign-in and gives no details. `contract_broker health` asks it from this machine. The other options are listed in [code](code-broker.md#running).
 
 | Option | Environment variable | Default |
 |---|---|---|
@@ -40,22 +40,26 @@ With no database configured, the set-up page asks for the host, port, database n
 - Giving only one of the certificate and the key refuses the start-up.
 - The key file must not be readable by its group or by others on Unix; otherwise the broker refuses to start (`chmod 0400`, owned by the broker's user). Docker Desktop bind mounts may show other owners or modes, so this check may refuse a valid key: fix the owner and mode of the file.
 - Only TLS 1.3 is accepted. Clients that cannot speak TLS 1.3 cannot connect. Client certificates are not used.
-- The certificate and key are read once at start-up. To renew them, replace the files and restart the broker; there is no reload and no automatic issuance.
+- The certificate and key are read at start-up. To renew them, replace the files and restart the broker, or reload them without a restart from the configuration page (an administrator action; there is no command-line reload yet). A failed reload keeps the current certificate. There is no automatic watch of the files and no automatic issuance.
+- At start-up the broker writes a warning when the certificate expires within 30 days, and an error when it has expired; it still starts.
 - A connection has 10 seconds to finish its TLS handshake, and a client has 30 seconds to send the request headers (also while an idle kept connection waits for its next request). At most 1024 connections are open at once.
 - Every HTTPS response carries `Strict-Transport-Security: max-age=31536000`: a browser that has seen it keeps using HTTPS for that site for a year after the last HTTPS response.
-- The Maven plugin uses the JDK trust store: a certificate from an internal certificate authority must be added to it by hand.
+- The Maven plugin uses the JDK trust store. For a server signed by an internal certificate authority, set the plugin option `caCertificate` (or the environment variable `CONTRACTBROKER_CA_CERTIFICATE`) to the PEM or DER file of that authority; the file is trusted besides the JDK authorities, and without it only those are trusted.
 
 ## Plain HTTP
 
 - Without a certificate and key, the broker serves plain HTTP on its address, from any machine. A `--http-listen` address (`CONTRACTBROKER_HTTP_LISTEN`) adds a plain listener next to an HTTPS main listener, so that team token calls work over HTTP too. It must differ from the main address.
 - Team write tokens and reads travel in clear: a team token sent over plain HTTP can be read on the network. The broker writes one warning line for each plain listener that accepts other machines.
+- Host names: plain HTTP and the launcher accept only the listener address by default. Behind a reverse proxy that keeps the public Host name, an administrator lists that name in the accepted host names on the configuration page, which applies at once; any other Host name gets `403 forbidden_host`.
 - A connection from the local machine gets every route. A connection from another machine gets only the team write tokens for services and the registration route, the REST reads (services, teams, endpoints, map, faults, history, status) and the MCP endpoint. Sign-in, passwords, accounts, the configuration page, the set-up and the session cookie are never served to it, so they never cross the network in clear.
 - The double-click launcher stays HTTPS on loopback and has no plain listener.
 - The container serves plain HTTP only when its two TLS variables are set empty (see [container](#container)).
 
 ## Accounts and roles
 
-Anyone who can reach the broker can register an account through the API (`POST /api/v1/accounts`). A new account has the role `untrusted` and sees nothing until an administrator assigns another role.
+- After 5 failed sign-ins for one account within 10 minutes, the broker refuses sign-ins for that account for 15 minutes. The refusal looks like a wrong password, and it can lock out an administrator too.
+
+Anyone who can reach the broker can register an account through the API (`POST /api/v1/accounts`), at most 10 attempts per client address per hour, then a "too many requests" answer; a taken name still answers 409. A new account has the role `untrusted` and sees nothing until an administrator assigns another role.
 
 | Role | Rights |
 |---|---|
@@ -84,11 +88,13 @@ When the database has no administrator, the broker creates the account `admin` w
 
 The image `ghcr.io/andrealorenzani/contract_broker` (once published) runs `contract_broker serve` on port 8443 with HTTPS. Build it locally with `docker build -t contract_broker .`.
 
+The image declares a health check that runs `contract_broker health`, so the container engine marks a stuck broker as unhealthy. A certificate renewed on disk but not yet reloaded makes that check fail.
+
 - The image holds no certificate, no key, no database address and no token. Mount a directory holding `tls.crt` and `tls.key` at `/run/contract-broker/tls`, read-only.
 - The key must be readable by UID 65532 (the non-root user of the image) and by no other account, for example `chown 65532 tls.key` and `chmod 0400 tls.key` on the host.
 - Without the mounted files the container stops at start-up and names the missing file.
 - With the two TLS variables set empty, the container serves plain HTTP instead and never generates a certificate (0.4.0; see [plain HTTP](#plain-http)).
-- The image is built for `linux/amd64` only. Its base image is pinned by tag, not by digest.
+- The image is built for `linux/amd64` only. Its base images are pinned by digest: a new base is taken only when the digest is changed on purpose.
 - Renewal: replace the two files and restart the container.
 - A release publishes the image with the version and `latest` tags. A new package may be private by default: its owner sets it public once in the package settings.
 
@@ -202,6 +208,19 @@ The audit history keeps every outage declaration, every fault set or cleared (on
 
 Entries are newest first. `limit` defaults to 100 and is at most 500; `before` is the cursor of the last entry of the previous page.
 
+## Upgrading to 0.4.1
+
+- Sign-in and registration limits are on by default and have no setting. Registration counts attempts per client address, 10 per hour: a build that registers many new services at once from one address can reach the limit until the hour passes.
+- Behind a reverse proxy that keeps the public Host name, list that name in the accepted host names on the configuration page (see [plain HTTP](#plain-http)).
+- Cassandra: the database TLS rule now covers every node that the driver finds from a contact point. A cluster that does not speak TLS needs the opt-out `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true`, and the broker then writes a warning at start-up.
+- At start-up the broker removes the documents and chunks of failed publications that no stored version refers to; no action is needed.
+- Configuration changes are written to the history from this version; earlier changes are not recorded.
+- Container: the base images are pinned by digest, and the image has a health check that the container engine reports.
+- Certificate: the broker warns at start-up when the certificate expires within 30 days; a renewed certificate can be reloaded on the configuration page instead of restarting.
+- Plugin: the optional `caCertificate` setting (see [Maven plugin](#maven-plugin)); the plugin libraries are relocated, with no change to its settings; Spring Boot 4 projects are read.
+- `admin user set-password` reads the password without showing it; a piped password still works.
+- Two broker instances that share one PostgreSQL database serve the same services; one instance needs no change.
+
 ## Upgrading to 0.4.0
 
 - Service grants become ownership on the first start. On SQL databases each service goes to the team with the lowest id among the teams granted to it; on key-value databases (Redis, DynamoDB, Cassandra) to the team with the first name in byte order. A service with no grant stays unowned until a team registers it.
@@ -218,17 +237,16 @@ Database and outages:
 - Redis cluster is not supported: one Redis server only.
 - The operator runs and backs up each database server. The broker does not encrypt stored data: the SQLite file, the Redis and Cassandra servers and the DynamoDB tables are not encrypted by the broker.
 - The memory store keeps nothing across a restart.
-- The unencrypted opt-out sends the data unencrypted across the network.
+- The unencrypted opt-out sends the data unencrypted across the network; the broker writes a warning at start-up while it is set.
 - The DynamoDB engine has not been tested against AWS, and TLS to MySQL, Redis and Cassandra is not tested yet. DynamoDB uses on-demand billing, so the cost of each request falls on the owner account.
 - An outage marks only the direct neighbours of the service on the map and does not fail builds.
-- A failed publication leaves its documents and chunks in the database; nothing removes them yet.
 - The outage and broken-contract histories have no time limit and cannot be edited or deleted.
-- Cassandra and DynamoDB reads are bounded by the service scope of each collection, not paged inside the engine.
+- Cassandra uses the operating system root certificates only, so a private certificate authority cannot secure its connections.
 
 
 Transport and accounts:
 
-- Certificate renewal needs a restart; there is no reload and no automatic issuance.
+- The certificate reload is on the configuration page only: there is no command-line reload, no automatic watch of the files and no automatic issuance.
 - TLS 1.3 only; no client certificates; no OCSP stapling.
 - HSTS keeps browsers on HTTPS for a year after the last HTTPS response.
 - Plain HTTP carries team tokens and reads without encryption from any address; Safari may refuse the session cookie on loopback plain HTTP.
@@ -239,10 +257,9 @@ Transport and accounts:
 - Reads of the REST API need no account, so an untrusted account can read everything the REST API shows.
 - The four roles are fixed; there is no custom role.
 - Only a length rule for passwords; there is no breach check and no second factor.
-- There is no login or registration rate limit.
+- Sign-in locks an account for 15 minutes after 5 failed attempts within 10 minutes, which anyone can trigger for any account, administrators included; registration limits each client address, so clients behind one proxy or NAT share one limit.
 - Accounts cannot be deleted, only disabled; the user and team lists are not paginated.
-- `set-password` on the command line does not hide the typed password.
-- Changes on the configuration page take effect at once, without review; settings need a restart.
+- Changes on the configuration page take effect at once, without review, and each one is recorded in the history (who, when, setting, old and new value; never a password or token); most settings need a restart.
 
 Teams and ownership:
 
@@ -253,8 +270,7 @@ Teams and ownership:
 
 Container:
 
-- The container image is built for `linux/amd64` only; the base image is pinned by tag.
-- The image has no health check.
+- The container image is built for `linux/amd64` only.
 - The first publication to the GitHub Container Registry is not yet verified; until the first release tag it is unproven.
 
 Analysis:
@@ -264,26 +280,25 @@ Analysis:
 - Strict defaults can block a build on an external provider until the provider is declared or a Swagger file is attached.
 - An external provider with no file declared in the POM is validated only if the broker holds a file for that service and exact version.
 - `verify` reads only the declared files of the providers the build calls; `publish` catches the other broken files.
-- Only Spring Boot 3.x or later projects are analysed; Spring Boot 2.x is not supported, and Spring Boot 4 is not tested yet. Kotlin is not tested.
+- Only Spring Boot 3.x and 4.x projects are analysed, with Jackson 2 or Jackson 3 annotations; Spring Boot 2.x is not supported. Spring Boot 4 is checked on a fixture project only. Kotlin is not tested.
 - Annotations used as meta-annotations and calls through interface dispatch are not read; client interfaces and controllers are read only from the project's own classes.
 - The breaking-change comparison does not cover enum values, nullability, cookies or non-JSON content.
 - A leaked team token can write for that team's services until an administrator revokes it.
 - The last publish of a service and version replaces its definitions, so a version can change without a new version number.
-- The broker has no pagination of the REST API, no health route and no retention of verification runs.
+- The broker has no pagination of the REST API and no retention of verification runs.
 
 Start and database:
 
 - The launch address with its token is visible in the process list to other local users while the set-up runs.
-- The Host check of plain HTTP and of the launcher refuses a reverse proxy that keeps the public Host header (`403 forbidden_host`).
+- The Host check of plain HTTP and of the launcher refuses a reverse proxy that keeps the public Host header (`403 forbidden_host`) unless its host name is accepted, see [plain HTTP](#plain-http).
 - The database password is kept in clear in the settings file, protected only by file permissions.
-- The set-up page does not show why a saved database failed to connect; the reason is only in the terminal log.
 - Not yet checked by hand: the double-click start on macOS and Windows, the certificate warning in Safari, Chrome and Firefox, and the set-up, configuration and map pages.
 
 Map, faults and aliases:
 
 - Faults keep only the current state: there is no history of when a fault started or ended.
 - Faults do not fail builds and do not change verification results.
-- The map is not aimed at thousands of services, and its response time is not measured.
+- The map is not aimed at thousands of services; its response time is measured on 500 services and 5,000 calls only.
 - An alias is limited to 100 characters, and an alias equal to the service own name is accepted.
 
 Distribution:
@@ -293,7 +308,7 @@ Distribution:
 
 ## Latest changes
 
+- **0.4.1** — hardening: a sign-in lock after 5 failed attempts (15 minutes) and a registration limit of 10 per hour per client address; a `/health` route, the `contract_broker health` command and a container health check; certificate reload on the configuration page and an expiry warning at start-up; accepted host names for a reverse proxy; the set-up page shows why a database does not connect; configuration changes in the history; Spring Boot 4 projects and an optional `caCertificate` file in the Maven plugin; paged Cassandra and DynamoDB reads; pinned base images; the database TLS rule covers Cassandra nodes.
 - **0.4.0** — teams own their services: the first verify or publish registers a service to the team of the token, service grants are gone (grants become ownership on upgrade), an administrator moves a service to another team, and removing a team deletes its services; without a certificate the broker serves plain HTTP on any address, team tokens and reads travel in clear, and `--http-listen` adds a plain address for token calls next to an HTTPS broker; a Teams menu, a map wrapped per team with filters, an API page, a five-section configuration page and an account page.
 - **0.3.0** — six database engines (PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis) and an in-memory store on loopback only; a database on another machine must use TLS, with an explicit opt-out; an outage endpoint that answers with the affected services and their severity, and a `severity` on `@ContractProvider`; an audit history of outages and broken contracts.
-- **0.2.0** — double-click start that opens the user interface in the browser, with a set-up screen for the database when none is configured and a broker that starts without a database; service aliases with `@ContractServiceName`; an interaction map on the broker page, with faulty services and notifications on the page, in the REST API and in the MCP endpoint; example projects in `example/`; publication of the Java library to Maven Central from releases (not yet run).
 Older changes: [changelog](changelog.md) and the release notes in [releases](../releases/).

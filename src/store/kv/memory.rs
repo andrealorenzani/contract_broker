@@ -79,6 +79,15 @@ impl KvBackend for MemoryBackend {
         Ok(())
     }
 
+    async fn keys(&self, collection: &str) -> Result<Vec<String>> {
+        Ok(self
+            .lock()
+            .get(collection)
+            .into_iter()
+            .flat_map(|items| items.keys().cloned())
+            .collect())
+    }
+
     async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
         Ok(self
             .lock()

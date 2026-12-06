@@ -67,13 +67,26 @@ public final class FixtureProject {
   private final Map<String, String> sources = new LinkedHashMap<>();
   private final Map<String, String> resources = new LinkedHashMap<>();
 
+  private String imports = IMPORTS;
+  private String classpath = System.getProperty("java.class.path");
+
+  /**
+   * Compiles against these jars instead of the test classpath, with these imports; to be called
+   * before the types are added.
+   */
+  public FixtureProject against(List<Path> jars, String usedImports) {
+    classpath = String.join(File.pathSeparator, jars.stream().map(Path::toString).toList());
+    imports = "package fixture;\n" + usedImports;
+    return this;
+  }
+
   /** Adds one top-level type, in the package {@code fixture}, with the usual imports. */
   public FixtureProject type(String source) {
     Matcher name = TYPE.matcher(source);
     if (!name.find()) {
       throw new IllegalArgumentException("no type in " + source);
     }
-    sources.put(name.group(1), IMPORTS + "\n" + source);
+    sources.put(name.group(1), imports + "\n" + source);
     return this;
   }
 
@@ -116,7 +129,7 @@ public final class FixtureProject {
     List<String> options =
         List.of(
             "--release", "17", "-g", "-parameters", "-proc:none", "-d", output.toString(),
-            "-classpath", System.getProperty("java.class.path"), "-encoding",
+            "-classpath", classpath, "-encoding",
             StandardCharsets.UTF_8.name());
     try (var files = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       if (!compiler.getTask(messages, files, null, options, null, units).call()) {

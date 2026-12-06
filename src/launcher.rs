@@ -18,7 +18,7 @@ use crate::{
     control::{Control, LAUNCH_PREFIX, open_database},
     settings::{Context, SettingsError, Source, Sourced},
     store::{DatabaseStatus, Store, backend::Backend},
-    transport::{self, Limits, Mode, local_cert},
+    transport::{self, HostNames, Limits, Mode, local_cert},
 };
 
 /// Opens an address in the user's browser.
@@ -73,9 +73,14 @@ pub async fn run(
         effective.tls_key = own(key);
     }
     // One path alone is refused here with the words of `serve`.
-    let Mode::Tls(tls) = transport::prepare(effective.certificate(), effective.key())? else {
+    let (mode, certificates) =
+        transport::prepare_reloadable(effective.certificate(), effective.key())?;
+    let Mode::Tls(tls) = mode else {
         return Err(AppError::LauncherAddress(address));
     };
+    if let Some(certificates) = &certificates {
+        certificates.report_expiry(chrono::Utc::now());
+    }
 
     let backend = match &effective.database {
         None => Backend::disconnected("no database is configured"),
@@ -96,8 +101,11 @@ pub async fn run(
         listen: address.to_string(),
         ..RuntimeSettings::new(&effective)
     };
+    let hosts = HostNames::new(effective.allowed_hosts.clone());
     let control = Control::new(context, backend.clone(), effective.pool(), Some(&token))
-        .listening_on(address);
+        .listening_on(address)
+        .with_hosts(hosts.clone())
+        .with_certificates(certificates);
     let state = AppState {
         settings: Arc::new(settings),
         control: Some(Arc::new(control)),
@@ -120,11 +128,12 @@ pub async fn run(
     if let Err(error) = opener.open(&url) {
         tracing::warn!(%error, "cannot open the browser: open the address above by hand");
     }
-    transport::serve(
+    transport::serve_with(
         listener,
         router,
         Mode::Launcher(tls),
         Limits::default(),
+        hosts,
         shutdown,
     )
     .await?;

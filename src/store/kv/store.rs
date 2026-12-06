@@ -17,22 +17,22 @@ use crate::{
     map::{self, AffectedComponent, CallSummary, Fault, MapData, Node, RawCall},
     model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
     store::{
-        Access, AccountStore, ActiveClients, ActiveToken, Actor, AdminStore, Consumer, Credentials,
-        DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun, FaultEvent, Finding,
-        HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, Result, Run,
-        ServiceInfo, SessionRecord, Status, Store, StoreError, TeamOverview, TokenInfo, User,
-        VersionInfo,
+        Access, AccountStore, ActiveClients, ActiveToken, Actor, AdminStore, AuditEvent, AuditKind,
+        Consumer, Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun,
+        FaultEvent, Finding, HistoryStore, MapStore, NewRun, NewSession, Publication, Registration,
+        Result, Run, ServiceInfo, SessionRecord, Status, Store, StoreError, TeamOverview,
+        TokenInfo, User, VersionInfo,
     },
 };
 
-const META: &str = "meta";
+pub(super) const META: &str = "meta";
 const TEAMS: &str = "teams";
 const ACCOUNTS: &str = "accounts";
 const NAMES: &str = "names";
-const SERVICES: &str = "services";
+pub(super) const SERVICES: &str = "services";
 const FAULTS: &str = "faults";
 /// Names of removed services, whose histories are still read.
-const ARCHIVED: &str = "archived";
+pub(super) const ARCHIVED: &str = "archived";
 
 #[derive(Default, Serialize, Deserialize)]
 struct Teams {
@@ -209,21 +209,21 @@ fn lookup<'a>(names: &'a Names, wanted: &str) -> Option<(&'a String, &'a Name)> 
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct Service {
+pub(super) struct Service {
     /// In the order of their first publication.
-    versions: Vec<Published>,
+    pub(super) versions: Vec<Published>,
     deployments: BTreeMap<String, Deployed>,
 }
 
 #[derive(Serialize, Deserialize)]
-struct Published {
+pub(super) struct Published {
     version: String,
     created: DateTime<Utc>,
-    endpoints: Option<Blob>,
+    pub(super) endpoints: Option<Blob>,
     endpoints_at: Option<DateTime<Utc>>,
-    clients: Option<Blob>,
+    pub(super) clients: Option<Blob>,
     clients_at: Option<DateTime<Utc>>,
-    externals: BTreeMap<String, Blob>,
+    pub(super) externals: BTreeMap<String, Blob>,
     calls: Vec<CallSummary>,
 }
 
@@ -309,6 +309,11 @@ impl<B: KvBackend> KvStore<B> {
         let mut names: Names = self.read(META, NAMES).await?;
         names.retain(|_, entry| !entry.removing);
         Ok(names)
+    }
+
+    /// Every service name, those being removed included.
+    pub(super) async fn all_names(&self) -> Result<std::collections::BTreeSet<String>> {
+        Ok(self.read::<Names>(META, NAMES).await?.into_keys().collect())
     }
 
     /// Checks that a write may be made: the service is in the broker and, with a token, the
@@ -635,6 +640,12 @@ impl<B: KvBackend> KvStore<B> {
 }
 
 impl<B: KvBackend> Store for KvStore<B> {
+    async fn ping(&self) -> Result<()> {
+        // The marker written at the first start: one small record on every engine.
+        self.backend.get("meta", "schema").await?;
+        Ok(())
+    }
+
     fn database_status(&self) -> DatabaseStatus {
         DatabaseStatus::Connected(self.info.clone())
     }
@@ -1093,7 +1104,7 @@ impl<B: KvBackend> AdminStore for KvStore<B> {
             .collect())
     }
 
-    async fn remove_team(&self, team: &TeamName) -> Result<()> {
+    async fn remove_team(&self, team: &TeamName, actor: &Actor) -> Result<()> {
         for attempt in 0..ATTEMPTS {
             let mut teams = self.latest::<Teams>(META, TEAMS).await?;
             let record = teams.value.team(team)?;
@@ -1109,6 +1120,10 @@ impl<B: KvBackend> AdminStore for KvStore<B> {
                 }
             }
             let mut changes = Changes::default();
+            let removed = Some(marked.join(", ")).filter(|list| !list.is_empty());
+            let event =
+                AuditEvent::new(actor, AuditKind::TeamRemoved, team.as_str(), removed, None);
+            self.audit_step(&mut changes, &event).await?;
             self.replacing(&mut changes, &teams).await?;
             // Written even when unchanged: a registration made meanwhile must not be missed.
             self.replacing(&mut changes, &names).await?;
@@ -1126,18 +1141,32 @@ impl<B: KvBackend> AdminStore for KvStore<B> {
         Err(Self::contended())
     }
 
-    async fn assign_service(&self, service: &ServiceName, team: &TeamName) -> Result<()> {
+    async fn assign_service(
+        &self,
+        service: &ServiceName,
+        team: &TeamName,
+        actor: &Actor,
+    ) -> Result<()> {
         for attempt in 0..ATTEMPTS {
             let mut teams = self.latest::<Teams>(META, TEAMS).await?;
             teams.value.team(team)?;
             let mut names = self.latest::<Names>(META, NAMES).await?;
-            names
+            let old = names
                 .value
                 .get_mut(service.as_str())
                 .filter(|entry| !entry.removing)
                 .ok_or(StoreError::Unknown("service"))?
-                .team = Some(team.to_string());
+                .team
+                .replace(team.to_string());
             let mut changes = Changes::default();
+            let event = AuditEvent::new(
+                actor,
+                AuditKind::ServiceReassigned,
+                service.as_str(),
+                old,
+                Some(team.to_string()),
+            );
+            self.audit_step(&mut changes, &event).await?;
             changes.ops.extend(teams.unchanged());
             self.replacing(&mut changes, &names).await?;
             if self.apply(changes).await? {

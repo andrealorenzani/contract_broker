@@ -51,6 +51,9 @@ pub enum ApiError {
     /// The database given at set-up does not answer; the reason never holds the password.
     #[error("{0}")]
     DatabaseUnreachable(String),
+    /// Too many attempts from this address.
+    #[error("too many requests")]
+    TooManyRequests,
     /// A page, sign-in or account call over plain HTTP from another machine.
     #[error("this is served over HTTPS, or over plain HTTP from the broker's own machine only")]
     HttpsRequired,
@@ -96,6 +99,7 @@ impl ApiError {
             }
             Self::HttpsRequired => (StatusCode::FORBIDDEN, "https_required"),
             Self::ForbiddenHost => (StatusCode::FORBIDDEN, "forbidden_host"),
+            Self::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             Self::BadBody => (StatusCode::BAD_REQUEST, "bad_request"),

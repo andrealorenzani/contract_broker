@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use aws_sdk_dynamodb::config::{BehaviorVersion, Credentials, Region};
 use contract_broker::{
     model::{DatabaseName, Engine},
-    settings::{DatabaseConfig, DatabaseSettings},
+    settings::{DatabaseConfig, DatabaseSettings, TlsRule},
     store::{
         AnyStore, DatabaseStatus, Store,
         kv::{
@@ -68,6 +68,17 @@ async fn conforms(config: &DatabaseConfig) {
     let again = provision::open(config, pool()).await.unwrap();
     behaviour::survived(&again).await;
     again.close().await;
+}
+
+/// More records than one page of the database: every one is read.
+async fn reads_every_page(backend: &impl KvBackend) {
+    const RECORDS: usize = 501;
+    for n in 0..RECORDS {
+        let key = format!("{n:04}");
+        backend.put("runs/paged", &key, vec![1]).await.unwrap();
+    }
+    assert_eq!(backend.list("runs/paged").await.unwrap().len(), RECORDS);
+    assert_eq!(backend.keys("runs/paged").await.unwrap().len(), RECORDS);
 }
 
 async fn refused(config: &DatabaseConfig) -> String {
@@ -274,7 +285,10 @@ async fn dynamodb_creates_its_table_and_behaves() {
         .endpoint_url(&endpoint)
         .credentials_provider(Credentials::new("test", "test", None, None, "test"))
         .build();
-    transactions::run(&DynamoBackend::connect(sdk, "tx").await.unwrap()).await;
+    let backend = DynamoBackend::connect(sdk, "tx").await.unwrap();
+    transactions::run(&backend).await;
+    // covers: REQ-099
+    reads_every_page(&backend).await;
 
     // With the default chain: it works where AWS credentials exist, and says what is missing
     // where they do not.
@@ -312,13 +326,15 @@ async fn cassandra_moves_old_records(node: &str) {
     let options = CassandraOptions {
         nodes: vec![node.to_owned()],
         login: None,
-        tls: false,
+        tls: TlsRule::LocalOnly,
         keyspace: DatabaseName::new("older").unwrap(),
         replication_factor: 1,
         data_center: None,
     };
     let backend = CassandraBackend::connect(&options).await.unwrap();
     transactions::run(&backend).await;
+    // covers: REQ-099
+    reads_every_page(&backend).await;
     let session = scylla::client::session_builder::SessionBuilder::new()
         .known_node(node)
         .build()

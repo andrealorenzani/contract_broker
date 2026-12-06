@@ -1,2 +1,5 @@
 target/
 github_page/after release.md
+dependency-reduced-pom.xml
+tests/browser/node_modules/
+tests/browser/test-results*/

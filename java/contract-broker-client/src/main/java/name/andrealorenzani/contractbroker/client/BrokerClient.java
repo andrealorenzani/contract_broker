@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import javax.net.ssl.SSLContext;
 
 /**
  * The broker REST API. The token is sent only in the {@code Authorization} header of writes,
@@ -38,14 +39,29 @@ public final class BrokerClient implements AutoCloseable {
    * @param timeout the longest time to connect and to wait for an answer
    */
   public BrokerClient(URI base, String token, Duration timeout) {
+    this(base, token, timeout, null);
+  }
+
+  /**
+   * Creates a client that trusts the authorities of a TLS context.
+   *
+   * @param base the broker URL, as returned by {@link BrokerAddress#parse}
+   * @param token the team token, or null for reads only
+   * @param timeout the longest time to connect and to wait for an answer
+   * @param trust the context, as made by {@link TrustedCertificates#with}; null for the JDK's
+   */
+  public BrokerClient(URI base, String token, Duration timeout, SSLContext trust) {
     this.base = base;
     this.token = token == null || token.isBlank() ? null : token.trim();
     this.timeout = timeout;
-    this.http =
+    HttpClient.Builder builder =
         HttpClient.newBuilder()
             .connectTimeout(timeout)
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
+            .followRedirects(HttpClient.Redirect.NEVER);
+    if (trust != null) {
+      builder.sslContext(trust);
+    }
+    this.http = builder.build();
   }
 
   /** Publishes the endpoint definition of a version. */

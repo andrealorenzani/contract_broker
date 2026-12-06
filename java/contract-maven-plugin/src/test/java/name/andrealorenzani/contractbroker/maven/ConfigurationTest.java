@@ -76,6 +76,21 @@ class ConfigurationTest {
     assertFalse(changed.declaresExternal("y"));
   }
 
+  // covers: REQ-105
+  @Test
+  void aCaCertificateFileComesFromTheOptionOrTheEnvironmentAndMustHoldOne() throws Exception {
+    MavenFixture maven = maven();
+    assertEquals(null, run(maven.goal(new Probe(), "https://broker")).trust());
+    Files.writeString(directory.resolve("ca.pem"), "nothing");
+    Probe option = maven.goal(new Probe(), "https://broker");
+    option.caCertificate = "ca.pem";
+    assertTrue(refusal(option).contains("holds no certificate"));
+    Probe variable = maven.goal(new Probe(), "https://broker");
+    variable.environmentVariables =
+        name -> name.equals("CONTRACTBROKER_CA_CERTIFICATE") ? "absent.pem" : null;
+    assertTrue(refusal(variable).contains("cannot read"));
+  }
+
   // covers: REQ-015, REQ-030
   @Test
   void theTokenComesFromThePropertyOrTheEnvironment() throws Exception {

@@ -174,7 +174,7 @@ impl KvBackend for RedisBackend {
         Ok(())
     }
 
-    async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
+    async fn keys(&self, collection: &str) -> Result<Vec<String>> {
         let mut connection = self.connection.clone();
         let mut keys: Vec<String> = Vec::new();
         let mut cursor = 0_u64;
@@ -196,6 +196,11 @@ impl KvBackend for RedisBackend {
         // A scan may return a key twice.
         keys.sort_unstable();
         keys.dedup();
+        Ok(keys)
+    }
+
+    async fn list(&self, collection: &str) -> Result<Vec<(String, Vec<u8>)>> {
+        let keys = self.keys(collection).await?;
         let mut found = Vec::with_capacity(keys.len());
         for key in keys {
             if let Some(item) = self.get(collection, &key).await? {

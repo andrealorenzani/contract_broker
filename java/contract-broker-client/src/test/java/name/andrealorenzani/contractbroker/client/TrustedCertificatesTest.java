@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+package name.andrealorenzani.contractbroker.client;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
+import java.time.Duration;
+import java.util.List;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class TrustedCertificatesTest {
+  private static final char[] PASSWORD = "test-only".toCharArray();
+
+  @TempDir Path directory;
+
+  /** Runs the keytool of the running JDK. */
+  private void keytool(String... arguments) throws Exception {
+    List<String> command = new java.util.ArrayList<>();
+    command.add(Path.of(System.getProperty("java.home"), "bin", "keytool").toString());
+    command.addAll(List.of(arguments));
+    command.addAll(
+        List.of("-storetype", "PKCS12", "-storepass", new String(PASSWORD), "-alias", "broker"));
+    Process process =
+        new ProcessBuilder(command).redirectErrorStream(true).directory(directory.toFile()).start();
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertEquals(0, process.waitFor(), output);
+  }
+
+  // covers: REQ-105
+  @Test
+  void aBrokerOfAnInternalAuthorityIsTrustedWithItsFileOnly() throws Exception {
+    keytool("-genkeypair", "-keystore", "server.p12", "-keyalg", "EC", "-dname", "CN=broker",
+        "-ext", "SAN=ip:127.0.0.1", "-validity", "2");
+    keytool("-exportcert", "-keystore", "server.p12", "-rfc", "-file", "ca.pem");
+    KeyStore keys = KeyStore.getInstance("PKCS12");
+    try (InputStream in = Files.newInputStream(directory.resolve("server.p12"))) {
+      keys.load(in, PASSWORD);
+    }
+    KeyManagerFactory managers =
+        KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+    managers.init(keys, PASSWORD);
+    SSLContext serving = SSLContext.getInstance("TLS");
+    serving.init(managers.getKeyManagers(), null, null);
+
+    HttpsServer server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.setHttpsConfigurator(new HttpsConfigurator(serving));
+    server.createContext(
+        "/",
+        exchange -> {
+          exchange.sendResponseHeaders(204, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      URI base = URI.create("https://127.0.0.1:" + server.getAddress().getPort());
+      Duration wait = Duration.ofSeconds(5);
+      SSLContext trusting = TrustedCertificates.with(directory.resolve("ca.pem"));
+      try (BrokerClient client = new BrokerClient(base, "cbt_x", wait, trusting)) {
+        client.register("billing", null);
+      }
+      try (BrokerClient client = new BrokerClient(base, "cbt_x", wait)) {
+        assertThrows(UnreachableBrokerException.class, () -> client.register("billing", null));
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  // covers: REQ-105
+  @Test
+  void aFileThatIsMissingOrHasNoCertificateIsRefused() throws Exception {
+    Path empty = Files.writeString(directory.resolve("empty.pem"), "");
+    Path text = Files.writeString(directory.resolve("text.pem"), "not a certificate");
+    for (Path file : List.of(directory.resolve("absent.pem"), empty, text)) {
+      IllegalArgumentException refused =
+          assertThrows(IllegalArgumentException.class, () -> TrustedCertificates.with(file));
+      assertTrue(refused.getMessage().contains(file.getFileName().toString()),
+          refused.getMessage());
+    }
+  }
+}

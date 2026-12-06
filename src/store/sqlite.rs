@@ -32,6 +32,9 @@ const UPSERT_DEPLOYMENT: &str = "INSERT INTO deployments
 const UPSERT_FAULT: &str = "INSERT INTO faults (service, set_by, set_at) VALUES (?, ?, ?)
     ON CONFLICT (service) DO UPDATE SET set_by = excluded.set_by, set_at = excluded.set_at";
 
+const LOCK_LIMIT: &str = "INSERT INTO limits (name, state, expires_at) VALUES (?, '', 0)
+    ON CONFLICT (name) DO UPDATE SET name = excluded.name";
+
 fn inserted_id(done: &sqlx::sqlite::SqliteQueryResult) -> i64 {
     done.last_insert_rowid()
 }

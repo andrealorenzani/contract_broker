@@ -5,7 +5,7 @@
 
 use std::{
     future::Future,
-    io::{Read, Write},
+    io::{IsTerminal, Read, Write},
     net::SocketAddr,
     sync::Arc,
     time::Duration,
@@ -18,8 +18,12 @@ use crate::{
     account::{self, HashError, Passwords},
     admin::{self, AdminError},
     api::{self, AppState},
-    config::{Cli, Command, RuntimeSettings, ServeArgs},
-    control::{Control, MEMORY_REFUSED},
+    config::{
+        AdminCommand, Cli, Command, ConfigCommand, DatabaseCommand, RuntimeSettings, ServeArgs,
+        UserCommand,
+    },
+    control::{self, Control, MEMORY_REFUSED},
+    health::{self, HealthError},
     launcher::{self, Opener, SystemOpener},
     model::{Engine, Username, UsernameError},
     settings::{self, Context, DatabaseConfig, Env, SettingsError},
@@ -27,8 +31,9 @@ use crate::{
         AccountStore, AnyStore, Broker, StoreError, backend::Backend, postgres::PoolSettings,
         provision,
     },
-    transport::{self, Limits, Mode, TransportError, local_cert::LocalCertError},
+    transport::{self, HostNames, Limits, Mode, TransportError, local_cert::LocalCertError},
 };
+use chrono::Utc;
 
 /// A failure that stops the executable.
 #[derive(Debug, thiserror::Error)]
@@ -80,6 +85,9 @@ pub enum AppError {
     /// Network failure.
     #[error("cannot serve HTTP: {0}")]
     Io(#[from] std::io::Error),
+    /// The running broker did not answer that it is healthy.
+    #[error(transparent)]
+    Health(#[from] HealthError),
     /// An administration command failed.
     #[error(transparent)]
     Admin(#[from] AdminError),
@@ -91,10 +99,28 @@ pub fn init_logging() {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,sqlx::postgres::notice=warn"));
     // A second call (tests) keeps the first subscriber.
-    let _ = tracing_subscriber::fmt()
+    let colour = std::io::stderr().is_terminal();
+    let _ = logger(filter, colour, std::io::stderr).try_init();
+}
+
+/// The log writer; colour codes only for a terminal.
+fn logger<W>(
+    filter: EnvFilter,
+    colour: bool,
+    writer: W,
+) -> tracing_subscriber::fmt::SubscriberBuilder<
+    tracing_subscriber::fmt::format::DefaultFields,
+    tracing_subscriber::fmt::format::Format,
+    EnvFilter,
+    W,
+>
+where
+    W: for<'a> tracing_subscriber::fmt::MakeWriter<'a> + 'static,
+{
+    tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .try_init();
+        .with_ansi(colour)
+        .with_writer(writer)
 }
 
 /// Completes on Ctrl-C or, on Unix, on SIGTERM.
@@ -173,7 +199,47 @@ pub async fn run(
     out: &mut dyn Write,
 ) -> Result<(), AppError> {
     let context = context(&cli, settings::process_env());
-    run_with(cli.command, context, &SystemOpener, shutdown, input, out).await
+    let typed = typed_password(
+        cli.command.as_ref(),
+        std::io::stdin().is_terminal(),
+        |prompt| rpassword::prompt_password(prompt),
+    )?;
+    match typed {
+        Some(line) => {
+            let input = &mut line.as_bytes();
+            run_with(cli.command, context, &SystemOpener, shutdown, input, out).await
+        }
+        None => run_with(cli.command, context, &SystemOpener, shutdown, input, out).await,
+    }
+}
+
+/// The password of a command that needs one, asked without showing it when standard input is a
+/// terminal. `None`: the command reads the first line of its input, as when it is piped.
+fn typed_password(
+    command: Option<&Command>,
+    terminal: bool,
+    prompt: impl FnOnce(&str) -> std::io::Result<String>,
+) -> std::io::Result<Option<String>> {
+    let label = match command {
+        Some(Command::Admin {
+            command:
+                AdminCommand::User {
+                    command: UserCommand::Add { .. } | UserCommand::SetPassword { .. },
+                },
+        }) => "Password: ",
+        Some(Command::Config {
+            command:
+                ConfigCommand::Database {
+                    command: DatabaseCommand::Set(args),
+                },
+        }) if args.has_password() => "Database password: ",
+        _ => return Ok(None),
+    };
+    if terminal {
+        prompt(label).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 /// Runs one command. `serve` checks its transport settings before it connects and applies the
@@ -189,7 +255,13 @@ pub async fn run_with(
 ) -> Result<(), AppError> {
     match command {
         None => launcher::run(context, opener, out, shutdown).await,
-        Some(Command::Serve(_)) => run_service(context, shutdown).await,
+        // On the heap: the service and the drivers under it are too large for a small stack.
+        Some(Command::Serve(_)) => Box::pin(run_service(context, shutdown)).await,
+        Some(Command::Health) => {
+            let effective = context.effective()?;
+            health::probe(effective.listen.value, effective.certificate()).await?;
+            Ok(writeln!(out, "healthy")?)
+        }
         Some(Command::Admin { command }) => {
             let database = context.effective()?.database.ok_or(AppError::NoDatabase)?;
             let settings = PoolSettings {
@@ -217,7 +289,11 @@ async fn run_service(
     let effective = context.effective()?;
     let database = effective.database.clone().ok_or(AppError::NoDatabase)?;
     let address = effective.listen.value;
-    let mode = transport::prepare(effective.certificate(), effective.key())?;
+    let (mode, certificates) =
+        transport::prepare_reloadable(effective.certificate(), effective.key())?;
+    if let Some(certificates) = &certificates {
+        certificates.report_expiry(Utc::now());
+    }
     let memory = database.value.engine() == Some(Engine::Memory);
     // The address that shows how far the broker is reachable: any listener beyond loopback.
     let widest = effective
@@ -231,6 +307,7 @@ async fn run_service(
     }
     let store = connect(&database.value, effective.pool()).await?;
     bootstrap(&store).await?;
+    control::clean(&store).await;
     if memory {
         tracing::warn!(
             "the memory store keeps nothing after a restart, and the initial administrator is \
@@ -245,15 +322,21 @@ async fn run_service(
     };
     let settings = RuntimeSettings::new(&effective);
     let backend = Backend::connected(store);
-    let control =
-        Control::new(context, backend.clone(), effective.pool(), None).listening_on(widest);
+    let hosts = HostNames::new(effective.allowed_hosts.clone());
+    let control = Control::new(context, backend.clone(), effective.pool(), None)
+        .listening_on(widest)
+        .with_hosts(hosts.clone())
+        .with_certificates(certificates);
     let state = AppState {
         settings: Arc::new(settings),
         control: Some(Arc::new(control)),
         ..AppState::new(backend, effective.body_limit.value)
     };
     let Some(plain) = plain else {
-        return serve(listener, state, effective.timeout(), mode, shutdown).await;
+        let router = api::router(state, effective.timeout());
+        let limits = Limits::default();
+        transport::serve_with(listener, router, mode, limits, hosts, shutdown).await?;
+        return Ok(());
     };
     let router = api::router(state, effective.timeout());
     let (stop, stopped) = tokio::sync::watch::channel(false);
@@ -269,18 +352,20 @@ async fn run_service(
     };
     tokio::try_join!(
         signal,
-        transport::serve(
+        transport::serve_with(
             listener,
             router.clone(),
             mode,
             Limits::default(),
+            hosts.clone(),
             stopping(stopped.clone()),
         ),
-        transport::serve(
+        transport::serve_with(
             plain,
             router,
             Mode::Plain,
             Limits::default(),
+            hosts,
             stopping(stopped),
         ),
     )?;
@@ -297,4 +382,72 @@ async fn connect(database: &DatabaseConfig, pool: PoolSettings) -> Result<AnySto
     Ok(provision::open(database, pool)
         .await
         .map_err(StoreError::Backend)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+
+    // covers: REQ-083
+    #[test]
+    fn a_terminal_is_asked_for_the_password_and_a_pipe_is_not() {
+        let command = |words: &[&str]| {
+            Cli::try_parse_from([&["contract_broker"], words].concat())
+                .unwrap()
+                .command
+        };
+        let hidden = |label: &str| Ok(format!("typed at {label}"));
+        for words in [
+            &["admin", "user", "set-password", "ada"][..],
+            &["admin", "user", "add", "ada", "reader"],
+            &["config", "database", "set", "--host", "h"],
+        ] {
+            let command = command(words);
+            let typed = typed_password(command.as_ref(), true, hidden).unwrap();
+            assert!(typed.unwrap().contains("assword"), "{words:?}");
+            // Piped input is left for the command to read.
+            let piped = typed_password(command.as_ref(), false, hidden).unwrap();
+            assert_eq!(piped, None, "{words:?}");
+        }
+        for words in [
+            &["admin", "user", "list"][..],
+            &[
+                "config", "database", "set", "--engine", "sqlite", "--file", "f",
+            ],
+        ] {
+            let typed = typed_password(command(words).as_ref(), true, hidden).unwrap();
+            assert_eq!(typed, None, "{words:?}");
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Written(Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl Write for Written {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    // covers: REQ-103
+    #[test]
+    fn log_lines_have_colour_codes_on_a_terminal_only() {
+        for colour in [false, true] {
+            let written = Written::default();
+            let writer = written.clone();
+            let subscriber =
+                logger(EnvFilter::new("info"), colour, move || writer.clone()).finish();
+            tracing::subscriber::with_default(subscriber, || tracing::info!("a line"));
+            let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+            assert!(text.contains("a line"), "{text}");
+            assert_eq!(text.contains('\u{1b}'), colour, "{text:?}");
+        }
+    }
 }

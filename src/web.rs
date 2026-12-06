@@ -9,6 +9,7 @@
 use askama::Template;
 use axum::{
     Router,
+    extract::Query,
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware,
@@ -24,9 +25,9 @@ use crate::{
     rights::Right,
     session,
     store::{
-        ActiveClients, Broker, DatabaseStatus, DatabaseView, Deployment, EventKind, FailedRun,
-        FaultEvent, HISTORY_DEFAULT, Run, ServiceInfo, Store, StoreError, TeamOverview,
-        VersionInfo,
+        ActiveClients, AuditEvent, AuditKind, Broker, DatabaseStatus, DatabaseView, Deployment,
+        EventKind, FailedRun, FaultEvent, HISTORY_DEFAULT, Run, ServiceInfo, Store, StoreError,
+        TeamOverview, VersionInfo,
     },
     ui,
 };
@@ -332,15 +333,67 @@ struct HistoryPage {
     menu: Menu,
     outages: Vec<OutageRow>,
     runs: Vec<FailedRun>,
+    /// The audit history, for those who may see the settings; `None` for everyone else.
+    changes: Option<Vec<ChangeRow>>,
 }
 
-async fn history_page<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+/// One line of the audit history.
+struct ChangeRow {
+    at: String,
+    by: String,
+    kind: &'static str,
+    subject: String,
+    old: String,
+    new: String,
+}
+
+impl From<AuditEvent> for ChangeRow {
+    fn from(event: AuditEvent) -> Self {
+        Self {
+            at: event.at.to_rfc3339(),
+            by: format!("{} {}", event.actor_type, event.actor),
+            kind: match event.kind {
+                AuditKind::Setting => "setting",
+                AuditKind::TeamRemoved => "team removed",
+                AuditKind::ServiceReassigned => "service reassigned",
+            },
+            subject: event.subject,
+            old: event.old.unwrap_or_else(|| "-".into()),
+            new: event.new.unwrap_or_else(|| "-".into()),
+        }
+    }
+}
+
+/// Which configuration changes are shown.
+#[derive(serde::Deserialize)]
+struct HistoryFilter {
+    kind: Option<String>,
+}
+
+async fn history_page<S: Broker>(
+    State(state): State<AppState<S>>,
+    Query(filter): Query<HistoryFilter>,
+    headers: HeaderMap,
+) -> Response {
     if let Some(refused) = refusal(&state, &headers).await {
         return private(refused);
     }
     let store = state.store.as_ref();
     let menu = menu(store, &headers).await;
+    // The entries name accounts and the database: administrators only.
+    let administrator = session::authenticate(store, &headers)
+        .await
+        .and_then(|session| session.require(Right::ViewSettings))
+        .is_ok();
+    // An unknown kind filters nothing.
+    let kind = filter
+        .kind
+        .and_then(|kind| serde_json::from_value(kind.into()).ok());
     let loaded = async {
+        let changes = match administrator {
+            true => Some(store.audit_events(kind, None, HISTORY_DEFAULT).await?),
+            false => None,
+        };
         let outages = store.fault_events(None, None, HISTORY_DEFAULT).await?;
         let runs = store.failed_runs(None, None, HISTORY_DEFAULT).await?;
         Ok::<_, StoreError>(HistoryPage {
@@ -348,6 +401,7 @@ async fn history_page<S: Broker>(State(state): State<AppState<S>>, headers: Head
             menu,
             outages: outages.into_iter().map(OutageRow::from).collect(),
             runs,
+            changes: changes.map(|found| found.into_iter().map(ChangeRow::from).collect()),
         })
     };
     private(match loaded.await {

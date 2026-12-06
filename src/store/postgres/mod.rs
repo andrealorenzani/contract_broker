@@ -6,6 +6,7 @@
 mod accounts;
 mod history;
 mod map;
+mod security;
 
 use std::{collections::HashMap, str::FromStr, time::Duration};
 
@@ -16,9 +17,10 @@ use sqlx::{
 };
 
 use super::{
-    Access, ActiveClients, ActiveToken, AdminStore, Check, Consumer, DatabaseInfo, DatabaseStatus,
-    Deployment, DocumentKind, Finding, NewRun, Publication, Registration, Result, Run, ServiceInfo,
-    Status, Store, StoreError, TeamOverview, TokenInfo, VersionInfo,
+    Access, ActiveClients, ActiveToken, Actor, AdminStore, AuditEvent, AuditKind, Check, Consumer,
+    DatabaseInfo, DatabaseStatus, Deployment, DocumentKind, Finding, NewRun, Publication,
+    Registration, Result, Run, ServiceInfo, Status, Store, StoreError, TeamOverview, TokenInfo,
+    VersionInfo,
 };
 use crate::model::{DatabaseName, Environment, ProviderName, ServiceName, TeamName, Version};
 
@@ -341,6 +343,11 @@ fn finding_from_row(row: &PgRow) -> Result<Finding> {
 }
 
 impl Store for PgStore {
+    async fn ping(&self) -> Result<()> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
+    }
+
     fn database_status(&self) -> DatabaseStatus {
         DatabaseStatus::Connected(self.info.clone())
     }
@@ -817,7 +824,7 @@ impl AdminStore for PgStore {
         .collect()
     }
 
-    async fn remove_team(&self, team: &TeamName) -> Result<()> {
+    async fn remove_team(&self, team: &TeamName, actor: &Actor) -> Result<()> {
         let (mut tx, id) = self.lock_team(team).await?;
         revoke_active(&mut tx, id).await?;
         // The names are released: no registration may run in between.
@@ -835,18 +842,42 @@ impl AdminStore for PgStore {
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        let removed = Some(services.join(", ")).filter(|list| !list.is_empty());
+        let event = AuditEvent::new(actor, AuditKind::TeamRemoved, team.as_str(), removed, None);
+        security::insert_audit(&mut *tx, &event).await?;
         tx.commit().await?;
         Ok(())
     }
 
-    async fn assign_service(&self, service: &ServiceName, team: &TeamName) -> Result<()> {
+    async fn assign_service(
+        &self,
+        service: &ServiceName,
+        team: &TeamName,
+        actor: &Actor,
+    ) -> Result<()> {
         let (mut tx, id) = self.lock_team(team).await?;
-        lock_service(&mut tx, service.as_str()).await?;
+        let old = match lock_service(&mut tx, service.as_str()).await? {
+            Some(owner) => {
+                sqlx::query_scalar("SELECT name FROM teams WHERE id = $1")
+                    .bind(owner)
+                    .fetch_optional(&mut *tx)
+                    .await?
+            }
+            None => None,
+        };
         sqlx::query("UPDATE services SET team_id = $2 WHERE name = $1")
             .bind(service.as_str())
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        let event = AuditEvent::new(
+            actor,
+            AuditKind::ServiceReassigned,
+            service.as_str(),
+            old,
+            Some(team.to_string()),
+        );
+        security::insert_audit(&mut *tx, &event).await?;
         tx.commit().await?;
         Ok(())
     }

@@ -97,7 +97,7 @@ fn invalid(name: &'static str, reason: &str) -> SettingsError {
 }
 
 mod database;
-pub use database::{DatabaseConfig, DatabaseSettings, is_loopback};
+pub use database::{DatabaseConfig, DatabaseSettings, TlsRule, is_loopback, tls_rule};
 pub(crate) mod database_address {
     //! The parts of the addresses that name no server.
     pub(crate) use super::database::{URL_NAMESPACE, sqlite_file};
@@ -122,6 +122,9 @@ pub struct ServerSettings {
     /// Longest request, in seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_timeout: Option<u64>,
+    /// Further `Host` names accepted for plain HTTP and the launcher, separated by commas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allowed_hosts: Option<String>,
 }
 
 /// Certificate and key paths in the file.
@@ -287,6 +290,8 @@ pub struct Effective {
     pub request_timeout: Sourced<u64>,
     /// The database, when one is configured.
     pub database: Option<Sourced<DatabaseConfig>>,
+    /// Further accepted `Host` names, from the file only.
+    pub allowed_hosts: Vec<String>,
 }
 
 fn entry<T: Serialize>(value: Option<(&T, Source)>) -> Value {
@@ -355,6 +360,12 @@ impl Effective {
             "pool_size": shown(&self.pool_size),
             "request_timeout": shown(&self.request_timeout),
             "database": database,
+            "allowed_hosts": entry(
+                Some(self.allowed_hosts.join(", "))
+                    .filter(|hosts| !hosts.is_empty())
+                    .as_ref()
+                    .map(|hosts| (hosts, Source::File))
+            ),
         })
     }
 }
@@ -437,7 +448,11 @@ pub fn resolve(context: &Context, file: &Settings) -> Result<Effective, Settings
             source: Source::File,
         }),
     };
+    let allowed_hosts =
+        transport::parse_host_names(file.server.allowed_hosts.as_deref().unwrap_or_default())
+            .map_err(|reason| invalid("accepted host names", reason))?;
     let effective = Effective {
+        allowed_hosts,
         listen: or_default(
             pick(
                 flags.listen,
@@ -575,6 +590,9 @@ pub struct RunningChange {
     /// Request timeout, seconds.
     #[serde(default, deserialize_with = "present")]
     pub request_timeout: Option<Option<u64>>,
+    /// Further accepted `Host` names; they apply at once.
+    #[serde(default, deserialize_with = "present")]
+    pub allowed_hosts: Option<Option<String>>,
 }
 
 /// A change of the listeners and certificate: absent and `null` as in [`RunningChange`].
@@ -601,6 +619,7 @@ impl From<RunningChange> for Change {
             body_limit: change.body_limit,
             pool_size: change.pool_size,
             request_timeout: change.request_timeout,
+            allowed_hosts: change.allowed_hosts,
             ..Self::default()
         }
     }
@@ -643,6 +662,39 @@ pub struct Change {
     /// Request timeout, seconds.
     #[serde(default, deserialize_with = "present")]
     pub request_timeout: Option<Option<u64>>,
+    /// Further accepted `Host` names.
+    #[serde(default, deserialize_with = "present")]
+    pub allowed_hosts: Option<Option<String>>,
+}
+
+/// One setting of the file that a change altered. None of them is secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingChange {
+    /// Name of the setting.
+    pub name: &'static str,
+    /// The saved value before.
+    pub old: Option<String>,
+    /// The saved value after.
+    pub new: Option<String>,
+}
+
+/// The saved values of the settings that a change may alter.
+fn saved(file: &Settings) -> [(&'static str, Option<String>); 8] {
+    let path = |p: &Option<PathBuf>| p.as_ref().map(|p| p.display().to_string());
+    let server = &file.server;
+    [
+        ("listen", server.listen.clone()),
+        ("http_listen", server.http_listen.clone()),
+        ("tls_certificate", path(&file.tls.certificate)),
+        ("tls_key", path(&file.tls.key)),
+        ("body_limit", server.body_limit.map(|v| v.to_string())),
+        ("pool_size", server.pool_size.map(|v| v.to_string())),
+        (
+            "request_timeout",
+            server.request_timeout.map(|v| v.to_string()),
+        ),
+        ("allowed_hosts", server.allowed_hosts.clone()),
+    ]
 }
 
 fn set<T>(target: &mut Option<T>, change: Option<Option<T>>) {
@@ -652,9 +704,11 @@ fn set<T>(target: &mut Option<T>, change: Option<Option<T>>) {
 }
 
 /// Applies a change to the file after the same checks as the start-up. Nothing is saved when any
-/// value is refused. The new values take effect at the next start.
-pub fn apply(context: &Context, change: Change) -> Result<(), SettingsError> {
+/// value is refused. The new values take effect at the next start, except the accepted host
+/// names, which the caller hands to the listeners. Returns what changed.
+pub fn apply(context: &Context, change: Change) -> Result<Vec<SettingChange>, SettingsError> {
     let mut file = context.file()?;
+    let previous = saved(&file);
     let before = resolve(context, &file)?;
     for (name, given, source) in [
         (
@@ -704,6 +758,12 @@ pub fn apply(context: &Context, change: Change) -> Result<(), SettingsError> {
     set(&mut file.server.body_limit, change.body_limit);
     set(&mut file.server.pool_size, change.pool_size);
     set(&mut file.server.request_timeout, change.request_timeout);
+    set(
+        &mut file.server.allowed_hosts,
+        change
+            .allowed_hosts
+            .map(|list| list.filter(|list| !list.trim().is_empty())),
+    );
     if file.server.body_limit == Some(0) {
         return Err(invalid("body limit", "it must be at least 1"));
     }
@@ -721,7 +781,13 @@ pub fn apply(context: &Context, change: Change) -> Result<(), SettingsError> {
         ));
     }
     transport::prepare(after.certificate(), after.key())?;
-    context.save(&file)
+    context.save(&file)?;
+    Ok(previous
+        .into_iter()
+        .zip(saved(&file))
+        .filter(|((_, old), (_, new))| old != new)
+        .map(|((name, old), (_, new))| SettingChange { name, old, new })
+        .collect())
 }
 
 #[cfg(test)]

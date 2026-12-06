@@ -17,7 +17,7 @@ use aws_sdk_dynamodb::{
     },
 };
 
-use super::{Action, Item, KvBackend, Op};
+use super::{Action, Item, KvBackend, Op, PAGE};
 use crate::store::{Result, StoreError};
 
 /// Records in a DynamoDB table.
@@ -336,6 +336,7 @@ impl KvBackend for DynamoBackend {
             .expression_attribute_names("#c", "c")
             .expression_attribute_values(":c", text(collection))
             .consistent_read(true)
+            .limit(PAGE.into())
             .into_paginator()
             .send();
         let mut found = Vec::new();
@@ -347,6 +348,32 @@ impl KvBackend for DynamoBackend {
                     found.push((key.clone(), item.value));
                 }
             }
+        }
+        Ok(found)
+    }
+
+    async fn keys(&self, collection: &str) -> Result<Vec<String>> {
+        let mut pages = self
+            .client
+            .query()
+            .table_name(&self.table)
+            .key_condition_expression("#c = :c")
+            .projection_expression("#k")
+            .expression_attribute_names("#c", "c")
+            .expression_attribute_names("#k", "k")
+            .expression_attribute_values(":c", text(collection))
+            .consistent_read(true)
+            .limit(PAGE.into())
+            .into_paginator()
+            .send();
+        let mut found = Vec::new();
+        while let Some(page) = pages.next().await {
+            let page = page.map_err(|error| failure(&error))?;
+            found.extend(
+                page.items()
+                    .iter()
+                    .filter_map(|item| item.get("k")?.as_s().ok().cloned()),
+            );
         }
         Ok(found)
     }

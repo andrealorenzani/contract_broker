@@ -57,8 +57,13 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `externalSwaggers` (provider to file) | none | empty |
 | `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
 | `skip` | `contractbroker.skip` | `false` |
+| `caCertificate` | `contractbroker.caCertificate` or `CONTRACTBROKER_CA_CERTIFICATE` | none; PEM or DER file trusted besides the JDK's authorities, relative to the project |
 
 The team token comes from `-Dcontractbroker.token`, from a property of the Maven settings, or from the environment variable `CONTRACTBROKER_TOKEN`; a token written in a POM stops the build. Writes need it: `publish` fails without it, `verify` runs and warns that the results are not sent.
+
+## Packaged libraries and Spring Boot 4
+
+The plugin jar holds its libraries under `name.andrealorenzani.contractbroker.shaded` (maven-shade, `slf4j-api` left to Maven). A string constant that names a relocated package is rewritten too: the Jackson annotation package in `SchemaBuilder` is joined at run time for this reason. `ShadedJarIT` runs after `package`. A fixture compiled against `target/boot4` (copied by `maven-dependency-plugin`) checks Spring Boot 4 and Jackson 3.
 
 ## Severity
 

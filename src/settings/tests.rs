@@ -60,6 +60,7 @@ fn flag_wins_over_environment_over_file_over_default() {
             body_limit: Some(100),
             pool_size: Some(3),
             request_timeout: None,
+            allowed_hosts: None,
         },
         tls: TlsSettings::default(),
     };

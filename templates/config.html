@@ -41,13 +41,14 @@
 <section id="running" class="panel" hidden>
   <h2>Running settings</h2>
   <table class="wide"><tbody id="setting-rows"></tbody></table>
-  <p>Saved in the settings file; they take effect at the next start. A value set by a flag or an environment variable cannot be changed here. An empty field removes the saved value.</p>
+  <p>Saved in the settings file; they take effect at the next start, except the accepted host names, which apply at once. A value set by a flag or an environment variable cannot be changed here. An empty field removes the saved value.</p>
   <p id="setting-sources"></p>
   <form id="running-settings" method="post">
     <label>Body limit (bytes) <input name="body_limit" type="number" min="1"></label>
     <label>Pool size <input name="pool_size" type="number" min="1"></label>
     <label>Request timeout (seconds) <input name="request_timeout" type="number" min="1"></label>
-    <button type="submit">Save for the next start</button>
+    <label>Accepted host names (plain HTTP and launcher; separated by commas; apply at once) <input name="allowed_hosts"></label>
+    <button type="submit">Save</button>
   </form>
 </section>
 
@@ -63,7 +64,7 @@
       <option value="cassandra">Cassandra</option>
       <option value="dynamodb">DynamoDB</option>
       <option value="redis">Redis</option>
-      <option value="memory">memory (no database server)</option>
+      {% if memory %}<option value="memory">memory (no database server)</option>{% endif %}
     </select>
   </label>
   <label data-engines="postgres mysql redis">Host <input name="host" required maxlength="253"></label>
@@ -94,5 +95,8 @@
     <label>Plain HTTP address for token calls <input name="http_listen"></label>
     <button type="submit">Save for the next start</button>
   </form>
+  <p id="certificate-status"></p>
+  <p>After the certificate and key files are renewed, they can be read again without a restart. The current certificate stays when this fails.</p>
+  <button type="button" id="reload-certificate">Reload certificate</button>
 </section>
 {% endblock %}

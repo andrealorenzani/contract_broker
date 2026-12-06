@@ -1,0 +1,8 @@
+{
+  "name": "contract-broker-browser-checks",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "@playwright/test": "~1.65.2"
+  }
+}

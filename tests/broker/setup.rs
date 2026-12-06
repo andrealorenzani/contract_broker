@@ -24,7 +24,7 @@ use contract_broker::{
     launcher::Opener,
     model::Role,
     settings::{Context, DATABASE_URL_ENV, load},
-    store::{AccountStore, MapStore, backend::Backend},
+    store::{AccountStore, MapStore, SecurityStore, backend::Backend},
 };
 use rustls::{
     ClientConfig, RootCertStore,
@@ -239,6 +239,9 @@ async fn the_set_up_needs_the_launch_token_and_saves_only_a_working_database() {
         );
         assert_eq!(reply.json()["error"], "database_unreachable");
         assert!(!reply.text.contains("not-the-password"), "{}", reply.text);
+        // covers: REQ-097
+        let message = reply.json()["message"].as_str().unwrap().to_owned();
+        assert!(message.contains("authentication failed"), "{message}");
     }
     assert!(!file.exists(), "nothing is saved");
     let path = "/api/v1/setup/database/test";
@@ -369,7 +372,7 @@ impl Opener for Silent {
     }
 }
 
-// covers: REQ-050, REQ-051, REQ-052, REQ-056
+// covers: REQ-050, REQ-051, REQ-052, REQ-056, REQ-083, REQ-090
 #[tokio::test]
 async fn the_command_line_does_what_the_interface_does() {
     let folder = TempDir::new("cli");
@@ -446,6 +449,28 @@ async fn the_command_line_does_what_the_interface_does() {
     assert!(!listed.contains("operator"), "{listed}");
     let unknown = command(&["admin", "fault", "set", "ghost"], &file, "").await;
     assert!(unknown.is_err());
+
+    // The changes are in the audit history, without the passwords.
+    let store = contract_broker::store::postgres::PgStore::connect(url, pool_settings())
+        .await
+        .unwrap();
+    let events = store.audit_events(None, None, 100).await.unwrap();
+    store.close().await;
+    for subject in [
+        "database",
+        "database password (changed)",
+        "user ada",
+        "team red",
+    ] {
+        assert!(
+            events
+                .iter()
+                .any(|e| e.subject == subject && e.actor_type == "operator"),
+            "{subject}: {events:?}"
+        );
+    }
+    let written = serde_json::to_string(&events).unwrap();
+    assert!(!written.contains("a temporary password"), "{written}");
 }
 
 /// Sends the addresses to the test instead of opening a browser.
@@ -458,7 +483,7 @@ impl Opener for Capture {
     }
 }
 
-// covers: REQ-044, REQ-046, REQ-047, REQ-049
+// covers: REQ-044, REQ-046, REQ-047, REQ-049, REQ-089
 #[tokio::test]
 async fn without_a_command_the_broker_serves_https_on_loopback_and_opens_the_browser() {
     let folder = TempDir::new("launcher");
@@ -497,6 +522,9 @@ async fn without_a_command_the_broker_serves_https_on_loopback_and_opens_the_bro
             .unwrap();
         assert!(token.starts_with("cbl_") && token.len() > 40);
         assert!(address.starts_with("127.0.0.1:"));
+        // The broker is this process: no command line and no variable carries the token.
+        assert!(!std::env::args().any(|argument| argument.contains(token)));
+        assert!(!std::env::vars().any(|(_, value)| value.contains(token)));
 
         let certificate = tls_folder.join("launcher.crt");
         let mut roots = RootCertStore::empty();
@@ -553,4 +581,36 @@ async fn the_launcher_refuses_other_addresses_and_serve_still_needs_a_database()
     assert!(error.contains("CONTRACTBROKER_DATABASE_URL"), "{error}");
     // `serve` makes no certificate of its own.
     assert!(!folder.path().join("tls").exists());
+}
+
+// covers: REQ-097
+#[tokio::test]
+async fn the_set_up_learns_why_the_saved_database_does_not_connect() {
+    let folder = TempDir::new("reason");
+    let path = "/api/v1/setup/database/reason";
+    for (saved, expected) in [
+        (
+            "cannot use the database: Connection refused by db.internal",
+            json!("host unreachable"),
+        ),
+        ("no database is configured", Value::Null),
+    ] {
+        let backend = Backend::disconnected(saved);
+        let control = Control::new(
+            context(folder.path()),
+            backend.clone(),
+            pool_settings(),
+            Some(LAUNCH),
+        );
+        let state = AppState {
+            control: Some(Arc::new(control)),
+            ..AppState::new(backend, DEFAULT_BODY_LIMIT)
+        };
+        let app = App2(api::router(state, Duration::from_secs(30)));
+        let refused = app.send(Method::GET, path, None, "").await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        let answer = app.send(Method::GET, path, Some(LAUNCH), "").await;
+        assert_eq!(answer.json(), json!({ "reason": expected }));
+        assert!(!answer.text.contains("db.internal"), "{}", answer.text);
+    }
 }

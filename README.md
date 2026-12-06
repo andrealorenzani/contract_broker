@@ -1,8 +1,8 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.4.0-blue)
-![coverage](https://img.shields.io/badge/coverage-96.4%25-brightgreen)
-![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
+![version](https://img.shields.io/badge/version-0.4.1-blue)
+![coverage](https://img.shields.io/badge/coverage-96.5%25-brightgreen)
+![java_coverage](https://img.shields.io/badge/java_coverage-93.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
 ![axum](https://img.shields.io/badge/axum-0.8.9-blue)
@@ -72,19 +72,21 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
   -e CONTRACTBROKER_DATABASE_URL=postgres://user:password@host/database contract_broker
 ```
 
+**Health, renewal and sign-in limits.** `GET /health` answers 200 when the broker can read its store and 503 when it cannot, with no sign-in and no details. `contract_broker health` asks it from the same machine, and the container image uses that command as its health check. An administrator can reload a renewed certificate from the configuration page without a restart. Five failed sign-ins for one account within ten minutes lock that account for 15 minutes, and registration accepts ten attempts per client address per hour.
+
 **Maven plugin.** Add the annotations and the plugin to a Spring Boot 3.x or later project, and set `brokerUrl` and `environment`:
 
 ```xml
 <dependency>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-annotations</artifactId>
-  <version>0.4.0</version>
+  <version>0.4.1</version>
 </dependency>
 
 <plugin>
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-maven-plugin</artifactId>
-  <version>0.4.0</version>
+  <version>0.4.1</version>
   <configuration>
     <brokerUrl>https://broker.example.com:8443</brokerUrl>
     <environment>test</environment>
@@ -92,7 +94,7 @@ docker run -p 8443:8443 -v "$PWD/tls:/run/contract-broker/tls:ro" \
 </plugin>
 ```
 
-The goal `verify` checks the contracts against the broker at test time, and `publish` sends them after the build. Builds fail on broken contracts by default. The first `verify` or `publish` of a service registers it to the team of the token.
+The goal `verify` checks the contracts against the broker at test time, and `publish` sends them after the build. Builds fail on broken contracts by default. For a server signed by an internal certificate authority, set `caCertificate` to the PEM or DER file of that authority (or the environment variable `CONTRACTBROKER_CA_CERTIFICATE`). The first `verify` or `publish` of a service registers it to the team of the token.
 
 **Example.** The [`example/`](example/) folder holds two Spring Boot projects: `producer`, which offers `GET /bookings/{id}` and declares the alias `BookingEngine` with `@ContractServiceName`, and `consumer`, which calls it through a `RestTemplate` client marked with `@ContractProvider("BookingEngine")`. Their POMs publish to `http://127.0.0.1:8080`, so start the broker in plain HTTP on that address (set `CONTRACTBROKER_DATABASE_URL` and no certificate; the double-click start serves HTTPS, so it does not fit these POMs as they are). Create a team and issue its write token (see **Teams and tokens** above), and set the token in `CONTRACTBROKER_TOKEN`; the first publish registers the two services to that team. Build each project with Maven: the POMs run the plugin goals `verify` and `publish` during the build. Then open the broker page: the line between the two services appears once both are published.
 

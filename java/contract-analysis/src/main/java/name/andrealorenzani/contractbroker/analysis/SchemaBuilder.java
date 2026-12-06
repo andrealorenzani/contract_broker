@@ -29,7 +29,10 @@ import org.objectweb.asm.tree.RecordComponentNode;
  * at an object without properties.
  */
 public final class SchemaBuilder {
-  private static final String JACKSON = "com/fasterxml/jackson/annotation/";
+  // The package of the annotations in the analysed project, for Jackson 2 and 3 alike. Joined at
+  // run time: the plugin's shaded jar relocates Jackson, and would rewrite a constant too.
+  private static final String JACKSON =
+      String.join("/", "com", "fasterxml", "jackson", "annotation", "");
   private static final int MAX_DEPTH = 24;
 
   private static final Map<String, String[]> SCALARS = new HashMap<>();

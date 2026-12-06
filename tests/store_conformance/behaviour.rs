@@ -5,13 +5,17 @@
 
 use std::time::Duration;
 
+use chrono::{TimeDelta, Utc};
+
 use contract_broker::{
     map,
     model::{Environment, ProviderName, Role, ServiceName, Severity, TeamName, Username, Version},
     store::{
-        AccountStore, Actor, AdminStore, AnyStore, DocumentKind, EventKind, HistoryStore, MapStore,
-        NewRun, NewSession, Publication, Registration, Store, StoreError,
+        AccountStore, Actor, AdminStore, AnyStore, AuditEvent, AuditKind, DocumentKind, EventKind,
+        HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, SecurityStore,
+        Store, StoreError,
     },
+    throttle,
 };
 use futures_util::future::join_all;
 use serde_json::{Value, json};
@@ -49,6 +53,79 @@ pub async fn run(store: &AnyStore) {
     ownership(store).await;
     removal_and_reassignment(store).await;
     races(store).await;
+    security(store).await;
+}
+
+/// Every stored endpoint document.
+async fn documents(store: &AnyStore) -> Vec<Value> {
+    let mut found = Vec::new();
+    for listed in store.services().await.unwrap() {
+        let name = service(&listed.name);
+        for entry in store.versions(&name).await.unwrap() {
+            for kind in [DocumentKind::Endpoints, DocumentKind::Clients] {
+                found.extend(store.document(&name, &entry.version, kind).await.unwrap());
+            }
+        }
+    }
+    found
+}
+
+/// Limits counted atomically, the audit history and a purge that keeps what is used.
+// covers: REQ-084, REQ-087, REQ-090, REQ-094
+async fn security(store: &AnyStore) {
+    let start = Utc::now();
+    let key = "login:someone";
+    // Eight attempts at once: exactly five pass, on every engine.
+    let outcomes = join_all((0..8).map(|_| store.attempt(key, &throttle::SIGN_IN, start))).await;
+    let allowed = outcomes.into_iter().map(Result::unwrap).filter(|a| *a);
+    assert_eq!(allowed.count(), 5);
+    let later = start + TimeDelta::minutes(14);
+    assert!(!store.attempt(key, &throttle::SIGN_IN, later).await.unwrap());
+    store.forget_attempts(key).await.unwrap();
+    assert!(store.attempt(key, &throttle::SIGN_IN, later).await.unwrap());
+    let register = "register:2001:db8::1";
+    for n in 0..11 {
+        let allowed = store
+            .attempt(register, &throttle::REGISTRATION, start)
+            .await;
+        assert_eq!(allowed.unwrap(), n < 10, "{n}");
+    }
+
+    // The removals and reassignments made above are in the history, newest first.
+    let removed = store
+        .audit_events(Some(AuditKind::TeamRemoved), None, 100)
+        .await
+        .unwrap();
+    let olive = removed.iter().find(|e| e.subject == "olive").unwrap();
+    assert_eq!((olive.actor_type.as_str(), &olive.new), ("operator", &None));
+    assert!(olive.old.as_deref().unwrap().contains("gone"), "{olive:?}");
+    let moved = store
+        .audit_events(Some(AuditKind::ServiceReassigned), None, 100)
+        .await
+        .unwrap();
+    assert!(
+        moved.iter().any(|e| e.subject == "moved"
+            && e.old.as_deref() == Some("olive")
+            && e.new.as_deref() == Some("teal")),
+        "{moved:?}"
+    );
+    let ada = Actor::Account("ada".into());
+    let event = AuditEvent::setting(&ada, "pool_size", None, Some("4".into()));
+    store.add_audit(&event).await.unwrap();
+    let latest = store.audit_events(None, None, 1).await.unwrap();
+    assert_eq!(latest[0].id, event.id);
+    assert_eq!(latest[0].new.as_deref(), Some("4"));
+    assert_eq!(latest[0].old, None);
+    let older = store
+        .audit_events(None, Some(&event.id), 100)
+        .await
+        .unwrap();
+    assert!(older.iter().all(|e| e.id < event.id));
+
+    let before = documents(store).await;
+    assert!(!before.is_empty());
+    store.purge(Duration::ZERO).await.unwrap();
+    assert_eq!(documents(store).await, before);
 }
 
 /// Who owns what: one winner of a race, no taking, aliases unique, unowned services claimed,
@@ -130,7 +207,7 @@ async fn ownership(store: &AnyStore) {
     assert_eq!(node.team.as_deref(), Some("green"));
 
     let removed = TeamName::new("green").unwrap();
-    store.remove_team(&removed).await.unwrap();
+    store.remove_team(&removed, &Actor::Operator).await.unwrap();
     assert!(matches!(
         store.register(&only, None, green).await,
         Err(StoreError::Unknown("token"))
@@ -196,14 +273,21 @@ async fn removal_and_reassignment(store: &AnyStore) {
 
     // Reassignment: refusals first, then the former token is refused at once.
     assert!(matches!(
-        store.assign_service(&moved, &team("nobody")).await,
+        store
+            .assign_service(&moved, &team("nobody"), &Actor::Operator)
+            .await,
         Err(StoreError::Unknown("team"))
     ));
     assert!(matches!(
-        store.assign_service(&service("ghost"), &team("teal")).await,
+        store
+            .assign_service(&service("ghost"), &team("teal"), &Actor::Operator)
+            .await,
         Err(StoreError::Unknown("service"))
     ));
-    store.assign_service(&moved, &team("teal")).await.unwrap();
+    store
+        .assign_service(&moved, &team("teal"), &Actor::Operator)
+        .await
+        .unwrap();
     let refused = [
         store
             .publish(&moved, &v1, &Publication::Endpoints, &json!({}), olive)
@@ -252,7 +336,10 @@ async fn removal_and_reassignment(store: &AnyStore) {
         .set_alias(&orphan, Some(&service("Orphan")), None)
         .await
         .unwrap();
-    store.assign_service(&orphan, &team("teal")).await.unwrap();
+    store
+        .assign_service(&orphan, &team("teal"), &Actor::Operator)
+        .await
+        .unwrap();
     assert_eq!(owner("orphan").await.as_deref(), Some("teal"));
     // A write with a token never creates a service.
     assert!(matches!(
@@ -266,7 +353,10 @@ async fn removal_and_reassignment(store: &AnyStore) {
     let before = store.failed_runs(Some(&gone), None, 10).await.unwrap();
     assert_eq!(before.len(), 1);
     let events = store.fault_events(Some(&gone), None, 10).await.unwrap();
-    store.remove_team(&team("olive")).await.unwrap();
+    store
+        .remove_team(&team("olive"), &Actor::Operator)
+        .await
+        .unwrap();
     assert!(!store.service_exists(&gone).await.unwrap());
     assert!(store.versions(&gone).await.unwrap().is_empty());
     assert!(store.deployments(&gone).await.unwrap().is_empty());
@@ -331,7 +421,9 @@ async fn removal_and_reassignment(store: &AnyStore) {
         Err(StoreError::Exists("team"))
     ));
     assert!(matches!(
-        store.assign_service(&moved, &team("olive")).await,
+        store
+            .assign_service(&moved, &team("olive"), &Actor::Operator)
+            .await,
         Err(StoreError::Unknown("team"))
     ));
     // The names are free and the new service starts empty.
@@ -401,9 +493,9 @@ async fn races(store: &AnyStore) {
         let team = TeamName::new(if removal { name.as_str() } else { "keeper" }).unwrap();
         let change = async {
             if removal {
-                store.remove_team(&team).await
+                store.remove_team(&team, &Actor::Operator).await
             } else {
-                store.assign_service(&target, &team).await
+                store.assign_service(&target, &team, &Actor::Operator).await
             }
         };
         let document = json!({"openapi": "3.0.3"});
@@ -519,9 +611,9 @@ async fn teams_and_tokens(store: &AnyStore) -> i64 {
     let blue = TeamName::new("blue").unwrap();
     store.add_team(&blue).await.unwrap();
     store.add_token(&blue, &[4; 32]).await.unwrap();
-    store.remove_team(&blue).await.unwrap();
+    store.remove_team(&blue, &Actor::Operator).await.unwrap();
     assert!(matches!(
-        store.remove_team(&blue).await,
+        store.remove_team(&blue, &Actor::Operator).await,
         Err(StoreError::Unknown("team"))
     ));
     let teams = store.teams().await.unwrap();

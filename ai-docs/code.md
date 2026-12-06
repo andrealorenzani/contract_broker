@@ -6,21 +6,38 @@
 - docs/code-broker.md § Modules — L5-25 (21 lines)
 - docs/code-broker.md § Running — L26-49 (24 lines)
 - docs/code-broker.md § Transport — L50-58 (9 lines)
-- docs/code-broker.md § Container — L59-68 (10 lines)
-- docs/code-broker.md § Accounts — L69-72 (4 lines)
-- docs/code-broker.md § Administration — L73-92 (20 lines)
-- docs/code-broker.md § REST API — L93-117 (25 lines)
-- docs/code-broker.md § Main patterns — L118-127 (10 lines)
+- docs/code-broker.md § Health — L59-62 (4 lines)
+- docs/code-broker.md § Container — L63-72 (10 lines)
+- docs/code-broker.md § Accounts — L73-76 (4 lines)
+- docs/code-broker.md § Administration — L77-96 (20 lines)
+- docs/code-broker.md § REST API — L97-121 (25 lines)
+- docs/code-broker.md § Main patterns — L122-131 (10 lines)
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-12 (8 lines)
+- docs/code.md § Layout — L13-27 (15 lines)
+- docs/code.md § Requirements to build and test — L28-34 (7 lines)
+- docs/code.md § Commands — L35-56 (22 lines)
+- docs/code.md § Maven downloads in CI — L57-64 (8 lines)
+- docs/code.md § Conventions — L65-72 (8 lines)
+- docs/code.md § Testing approach — L73-80 (8 lines)
 - docs/code-plugin.md § Code: Maven plugin — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-14 (10 lines)
-- docs/code-plugin.md § Using the plugin — L15-62 (48 lines)
-- docs/code-plugin.md § Severity — L63-66 (4 lines)
-- docs/code-plugin.md § Registration — L67-70 (4 lines)
-- docs/code-plugin.md § Aliases — L71-74 (4 lines)
-- docs/code-plugin.md § What verify checks — L75-84 (10 lines)
-- docs/code-plugin.md § How the analysis works — L85-93 (9 lines)
-- docs/code-plugin.md § Limits of the analysis — L94-100 (7 lines)
-- docs/code-plugin.md § Comparison rules — L101-103 (3 lines)
+- docs/code-plugin.md § Using the plugin — L15-63 (49 lines)
+- docs/code-plugin.md § Packaged libraries and Spring Boot 4 — L64-67 (4 lines)
+- docs/code-plugin.md § Severity — L68-71 (4 lines)
+- docs/code-plugin.md § Registration — L72-75 (4 lines)
+- docs/code-plugin.md § Aliases — L76-79 (4 lines)
+- docs/code-plugin.md § What verify checks — L80-89 (10 lines)
+- docs/code-plugin.md § How the analysis works — L90-98 (9 lines)
+- docs/code-plugin.md § Limits of the analysis — L99-105 (7 lines)
+- docs/code-plugin.md § Comparison rules — L106-108 (3 lines)
+- docs/code-security.md § Code: limits, audit history, certificates and clean-up — L1-2 (2 lines)
+- docs/code-security.md § Limits on sign-in and registration — L3-6 (4 lines)
+- docs/code-security.md § Audit history — L7-10 (4 lines)
+- docs/code-security.md § Certificates and host names — L11-14 (4 lines)
+- docs/code-security.md § Database TLS — L15-18 (4 lines)
+- docs/code-security.md § Clean-up at start-up — L19-22 (4 lines)
+- docs/code-security.md § Supply chain — L23-25 (3 lines)
 - docs/code-start.md § Code: start, settings, map and MCP — L1-4 (4 lines)
 - docs/code-start.md § Starting the broker — L5-10 (6 lines)
 - docs/code-start.md § Settings — L11-17 (7 lines)
@@ -36,14 +53,6 @@
 - docs/code-storage.md § Settings and addresses — L53-80 (28 lines)
 - docs/code-storage.md § Outages and history — L81-87 (7 lines)
 - docs/code-storage.md § Tests — L88-90 (3 lines)
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-11 (7 lines)
-- docs/code.md § Layout — L12-24 (13 lines)
-- docs/code.md § Requirements to build and test — L25-31 (7 lines)
-- docs/code.md § Commands — L32-47 (16 lines)
-- docs/code.md § Maven downloads in CI — L48-55 (8 lines)
-- docs/code.md § Conventions — L56-63 (8 lines)
-- docs/code.md § Testing approach — L64-70 (7 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
@@ -121,8 +130,8 @@ Rust: one integration binary; `support::server()` shares one postgres:17-alpine 
 
 ## Known debt and limits
 
-- No login or registration rate limit (ADR-058); accounts are never deleted.
-- app.js untested in a browser (manual check at release; also Safari with the Secure cookie on loopback HTTP). GHCR push and package visibility unverified.
+- Accounts are never deleted.
+- Browser checks are Firefox only (Safari with the Secure cookie on loopback HTTP unchecked). GHCR push and package visibility unverified.
 - HTTP/1.1 only; certificate reload needs restart; base images pinned by tag.
 - `admin user set-password` echoes if typed on a terminal (meant to be piped).
 - Lists not paginated (users and teams included); verification findings and runs never purged; no health route.
@@ -132,7 +141,7 @@ Rust: one integration binary; `support::server()` shares one postgres:17-alpine 
 - Analysis: no meta-annotations, no virtual dispatch through interfaces, client interfaces/controllers only from project classes, WebClient `BodyInserters` and OkHttp bodies untyped, `@ConfigurationProperties` lists/maps unread, Kotlin untested, `@ConfigurationProperties` on @Bean methods unsupported.
 - Validator: request media types other than first/JSON ignored; enum values and nullability not compared; cookies ignored.
 - Rust: `check_from_db`/`Status::from_db` fall back on unknown column text (role falls back to untrusted).
-- Dependencies: no cargo-deny / Java vulnerability scan; testcontainers 0.27.3 (modules 0.15.0 pins it).
+- Dependencies: testcontainers 0.27.3 (modules 0.15.0 pins it).
 
 ## Gotchas
 
@@ -199,4 +208,38 @@ Rules:
 REQ -> tests: 015 ConfigurationTest, BrokerClientTest; 030,050 broker/{admin,config_page,setup}; 031,072 store_conformance/{behaviour,migration}, kv/tests, broker/{teams,store}, mojo tests; 036,039,078,079 broker/{teams,config_page,setup}; 041,080 broker/delivery; 043-045 transport.rs, broker/{teams,transport}; 051 settings/tests, broker/{setup,transport}; 073 broker/teams; 074,075 ui.rs, broker/teams; 076,077 api/endpoints.rs, broker/teams, ui.rs.
 Browser check (manual): Firefox headless driven over WebDriver BiDi (node WebSocket, profile under ~/snap/firefox/common): sign-in, password change, menu, map filters, click to API, config sections.
 REQ -> tests (removal, assignment): 036 rights.rs, broker/config_page; 081 kv/tests, store_conformance/behaviour (removal_and_reassignment, races), broker/{teams,admin}, ui.rs; 082 same plus config.rs.
-Debt: no JS test runner in CI (ui.rs checks script text); CSP blocks /favicon.ico (console noise); the archive is never deleted and its team name is not exposed; no team event log; KV and SQL grant backfill differ.
+Debt: script behaviour beyond tests/browser only checked as text (ui.rs); CSP blocks /favicon.ico (console noise); the archive is never deleted and its team name is not exposed; no team event log; KV and SQL grant backfill differ.
+
+## 0.4.1 (REQ-083..115; plan ai-docs/architecture-plan-0.4.1.md) — complete, not committed
+
+Suite green: Rust 179 tests (83 unit, 85 broker, 11 conformance; 2 measurement tests ignored), line coverage 96.5; Java 93.0; features 111/111.
+Planned still: 088 (advisories job never run in CI, osv-scanner never run; `cargo deny` and licence-check pass locally), 089 (open point below), 091 (CLI reload postponed), 108 (actionlint never run). 106, 107, 109 are proven by workflow text/fake docker only (no CI run yet).
+Also proven by hand: browser checks, example-run.sh, measure.sh, concurrency.sh, HEALTHCHECK `healthy` in a built image.
+
+1 TLS rule: settings::tls_rule/TlsRule; cassandra LocalNodes host filter; provision::UNENCRYPTED_WARNING. 2 limits: throttle.rs, SecurityStore::attempt; transport::{Peer,FromPeer} (dep tower). 3 audit: store/security.rs, {postgres,kv}/security.rs, sql_common impl, migrations postgres/0007, mysql|sqlite/0004; remove_team/assign_service take &Actor; KV `audit` is in Cassandra `core`. 4-5 transport/certificate.rs, prepare_reloadable. 6 transport/hosts.rs, serve_with, settings allowed_hosts, apply() returns SettingChange. 8 app::typed_password (rpassword). 9 KvBackend::keys, KvStore::remove_orphans (ORPHAN_AGE 1 h), control::clean. 10 deny.toml, java/licence-allowed.txt, scripts/licence-check.sh, job `advisories`.
+
+Decisions and deviations (batch 1):
+- One `SecurityStore` trait instead of separate Limits/audit traits; sliding log of attempts; sign-in counted before verifying (parallel guesses), cleared on success.
+- Audit also covers users, teams and tokens; shown to administrators only (names accounts and database); no REST route. CLI `config database set` enters it in the previous database, else the new one (5 s limit, warning printed).
+- Orphan purge needs no start-up lock: SQL publications are transactions (only limit rows are purged); KV deletes only chunks older than 1 h.
+- deny.toml: `unmaintained = "none"`; MPL-2.0 and BSL-1.0 allowed. aws-sdk-dynamodb without its legacy `rustls` feature (removed h2 0.3 / rustls 0.21 advisories; verify DynamoDB conformance in the suite).
+- osv-scanner 2.7.1 and the `advisories` job never run (CI only); digest taken from the GitHub release API.
+- CLI certificate reload postponed (plan).
+- REQ-089 open point: the broker is in-process, but SystemOpener passes the URL with the set-up token to the browser opener as an argument, so other local users can see it while the opener/browser runs. A private redirect file was not used (sandboxed browsers may not read it). Needs the owner's decision.
+
+Batch 2 map and decisions:
+- 095 `Store::ping` (SQL `SELECT 1`; KV reads `meta/schema`, instead of the per-engine commands of the plan), `health.rs` route (5 s), `/health` open on plain remote and logged at debug.
+- 096 `Command::Health`, `health::probe`: pins the leaf certificate of the file (not "trusted root": names cannot match loopback, CA-signed leaves cannot be roots). Renewed-not-reloaded file => unhealthy.
+- 097 `provision::short_reason`, set-up routes only (settings page keeps the detail), new `GET /api/v1/setup/database/reason` (launch token), `control::UNUSABLE`, `#saved-reason` on setup.html (add to the browser check).
+- 098 `ConfigPage.memory`. 099 `kv::PAGE` = 500 (DynamoDB `limit`, Cassandra `set_page_size`). 100 digests in Dockerfile and delivery.rs (change both). 101 broker/instances.rs.
+- 102 `FixtureProject::against(jars, imports)`, jars in contract-analysis/target/boot4. 103 `app::logger`. 104 shade in plugin pom, `dependency-reduced-pom.xml` git-ignored (kept in module dir: moving it changes basedir); `META-INF/versions/**` dropped; JACKSON string split. 105 `TrustedCertificates` (client), `Settings.trust`, test uses the JDK keytool. 111 broker/transport.rs.
+Batch 2 tests: 095 broker/health; 096 health.rs, broker/{health,delivery}; 097 provision.rs, broker/setup; 098 ui.rs; 099 store_conformance/engines; 100 broker/delivery; 101 broker/instances; 102 SpringBoot4AnalysisTest; 103 app.rs; 104 ShadedJarIT; 105 TrustedCertificatesTest, ConfigurationTest; 111 broker/transport.
+Check at the first run: SpringBoot4AnalysisTest expectations, ShadedJarIT, a real Maven run of the shaded plugin (step 26 script), instances test.
+
+Tests: 083 app.rs, broker/setup; 084 throttle, broker/security, conformance; 085 provision, kv/cassandra; 086 provision; 087 kv/tests, conformance; 088 broker/delivery; 089 broker/setup; 090 broker/{security,setup}, conformance; 091,092 transport/certificate, broker/security; 093 transport/hosts, broker/security; 094 throttle, broker/security, conformance.
+
+Batch 3 (steps 23-29): scripts/{pull-images,example-run,measure,measures-doc,concurrency}.sh; tests/{measure,concurrency}.rs (ignored; share containers.rs by `#[path]`); AnalysisTimeTest (`-Dmeasure=true`); KvStore::retries; tests/browser (broker.sh memory broker, launcher.sh set-up broker with PATH emptied so no browser opens); store_conformance/tls.rs (child process + SSL_CERT_FILE; containers::start_with copies files, no bind mounts).
+Tests: 106-110 broker/delivery (110 also tests/browser/pages.spec.js); 112 store_conformance/tls; 113 broker/delivery; 114 tests/measure, AnalysisTimeTest; 115 tests/concurrency.
+Deviations (batch 3): Cassandra TLS uses `client_encryption_options` with the PEM factory (plan said server_encryption_options); example run uses SQLite, not memory (admin CLI cannot reach a memory store).
+Gotchas: provision::open and `Command::Serve` are boxed (2 MiB test stacks overflowed); never rebuild MySqlConnectOptions from `to_url_lossy` (writes `ssl-ca=file: /path`); `awk` variable names `open`/`close` are reserved.
+Debt: yanked sha2 and pin-project-lite versions in Cargo.lock (cargo deny warnings); DynamoDB Local under 50 writers has p95 about 4 s with 798 retries (shared meta record); architecture-quality.md does not link architecture-measures.md (Architect).

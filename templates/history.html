@@ -38,4 +38,29 @@
   {% endfor %}
   </tbody>
 </table>
+{% if let Some(changes) = changes %}
+<h2 id="configuration-changes">Configuration changes</h2>
+<p>Shown to administrators. Passwords and tokens are never recorded. Show:
+  <a href="/history#configuration-changes">all</a>,
+  <a href="/history?kind=setting#configuration-changes">settings</a>,
+  <a href="/history?kind=team_removed#configuration-changes">removed teams</a>,
+  <a href="/history?kind=service_reassigned#configuration-changes">reassigned services</a></p>
+<table>
+  <thead><tr><th>When</th><th>By</th><th>Kind</th><th>What</th><th>Before</th><th>After</th></tr></thead>
+  <tbody>
+  {% for change in changes %}
+    <tr>
+      <td>{{ change.at }}</td>
+      <td>{{ change.by }}</td>
+      <td>{{ change.kind }}</td>
+      <td>{{ change.subject }}</td>
+      <td>{{ change.old }}</td>
+      <td>{{ change.new }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6">Nothing was changed.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% endblock %}

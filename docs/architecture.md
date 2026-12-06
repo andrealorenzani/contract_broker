@@ -48,6 +48,7 @@ flowchart LR
 - [Listeners and token calls](architecture-listeners.md) (0.4.0): HTTPS main listener, plain token listener, peer rule and its allow-list.
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
+- [Hardening](architecture-hardening.md) (0.4.1): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, browser and measurement checks; measured results in [measures](architecture-measures.md).
 
 ## Main technical decisions
 

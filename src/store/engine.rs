@@ -7,11 +7,13 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use chrono::{DateTime, Utc};
+
 use super::{
-    Access, AccountStore, ActiveClients, Actor, AdminStore, Consumer, Credentials, DatabaseStatus,
-    Deployment, DocumentKind, FailedRun, FaultEvent, HistoryStore, MapStore, NewRun, NewSession,
-    Publication, Registration, Result, Run, ServiceInfo, SessionRecord, Store, TeamOverview,
-    TokenInfo, User, VersionInfo,
+    Access, AccountStore, ActiveClients, Actor, AdminStore, AuditEvent, AuditKind, Consumer,
+    Credentials, DatabaseStatus, Deployment, DocumentKind, FailedRun, FaultEvent, HistoryStore,
+    MapStore, NewRun, NewSession, Publication, Registration, Result, Run, SecurityStore,
+    ServiceInfo, SessionRecord, Store, TeamOverview, TokenInfo, User, VersionInfo,
     kv::{AnyKv, KvStore},
     mysql::MySqlStore,
     postgres::PgStore,
@@ -20,6 +22,7 @@ use super::{
 use crate::{
     map::{AffectedComponent, Fault, MapData},
     model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
+    throttle::Throttle,
 };
 
 /// A connected store of one engine.
@@ -112,6 +115,7 @@ impl Store for AnyStore {
     }
 
     forward!(Store {
+        fn ping() -> ();
         fn access(token_hash: &[u8], service: &str) -> Option<Access>;
         fn deploy(service: &ServiceName, environment: &Environment, version: &Version,
                   token_id: i64) -> ();
@@ -144,8 +148,8 @@ impl AdminStore for AnyStore {
         fn revoke_token(id: i64) -> bool;
         fn tokens() -> Vec<TokenInfo>;
         fn teams() -> Vec<TeamOverview>;
-        fn remove_team(team: &TeamName) -> ();
-        fn assign_service(service: &ServiceName, team: &TeamName) -> ();
+        fn remove_team(team: &TeamName, actor: &Actor) -> ();
+        fn assign_service(service: &ServiceName, team: &TeamName, actor: &Actor) -> ();
         fn replace_token(team: &TeamName, token_hash: &[u8]) -> i64;
         fn revoke_team_token(team: &TeamName) -> bool;
         fn team_of_token(token_id: i64) -> Option<String>;
@@ -200,5 +204,19 @@ impl HistoryStore for AnyStore {
             -> Vec<FaultEvent>;
         fn failed_runs(service: Option<&ServiceName>, before: Option<i64>, limit: i64)
             -> Vec<FailedRun>;
+    });
+}
+
+impl SecurityStore for AnyStore {
+    async fn attempt(&self, key: &str, rule: &Throttle, now: DateTime<Utc>) -> Result<bool> {
+        each!(self, store => store.attempt(key, rule, now).await)
+    }
+
+    forward!(SecurityStore {
+        fn forget_attempts(key: &str) -> ();
+        fn add_audit(event: &AuditEvent) -> ();
+        fn audit_events(kind: Option<AuditKind>, before: Option<&str>, limit: i64)
+            -> Vec<AuditEvent>;
+        fn purge(min_age: Duration) -> u64;
     });
 }

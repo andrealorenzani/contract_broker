@@ -12,6 +12,7 @@ use axum::{
     http::{HeaderMap, StatusCode, Uri},
     routing::{delete, get, post, put},
 };
+use chrono::Utc;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
@@ -19,13 +20,13 @@ use super::{ApiResult, AppState, account::read_input};
 use crate::{
     account::check_password,
     auth,
-    control::Control,
+    control::{self, Control},
     error::ApiError,
     model::{Role, ServiceName, TeamName, Username},
     rights::Right,
     session::{self, Session},
     settings::{Change, DatabaseSettings, RunningChange, StartupChange},
-    store::{Broker, DatabaseStatus, StoreError},
+    store::{Actor, AuditEvent, Broker, DatabaseStatus, StoreError, User},
 };
 
 /// Largest body of an administration request.
@@ -48,6 +49,7 @@ pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
         .route("/admin/settings/running", put(put_running::<S>))
         .route("/admin/settings/startup", put(put_startup::<S>))
         .route("/admin/settings/database", put(put_database::<S>))
+        .route("/admin/tls/reload", post(reload_certificate::<S>))
 }
 
 /// The session of a read that needs `right`.
@@ -72,6 +74,32 @@ async fn writer<S: Broker>(
     session.check_csrf(headers, uri)?;
     session.require(right)?;
     Ok(session)
+}
+
+/// The account of the session, as the histories name it.
+fn actor(session: &Session) -> Actor {
+    Actor::Account(session.username().to_owned())
+}
+
+/// Enters a configuration change made on the page in the audit history. Passwords and tokens
+/// are never given to it.
+async fn record<S: Broker>(
+    state: &AppState<S>,
+    session: &Session,
+    subject: String,
+    old: Option<String>,
+    new: Option<String>,
+) {
+    let event = AuditEvent::setting(&actor(session), subject, old, new);
+    control::audit(state.store.as_ref(), event).await;
+}
+
+/// The account of this name, for its values before a change.
+async fn account_of<S: Broker>(state: &AppState<S>, name: &Username) -> ApiResult<Option<User>> {
+    let users = state.store.users().await?;
+    Ok(users
+        .into_iter()
+        .find(|user| user.username == name.as_str()))
 }
 
 /// A thing named in the path that does not exist is a 404.
@@ -117,6 +145,14 @@ async fn add_user<S: Broker>(
     let hash = state.passwords.hash(password).await?;
     state.store.add_user(&username, &hash, role).await?;
     tracing::info!(actor = session.username(), user = %username, %role, "account created");
+    record(
+        &state,
+        &session,
+        format!("user {username}"),
+        None,
+        Some(format!("created with the role {role}")),
+    )
+    .await;
     Ok(StatusCode::CREATED)
 }
 
@@ -135,8 +171,12 @@ async fn set_role<S: Broker>(
     let session = writer(&state, &headers, &uri, Right::ManageUsers).await?;
     let user = Username::new(&name)?;
     let RoleBody { role } = read_input(body, BODY_LIMIT).await?;
+    let before = account_of(&state, &user).await?;
     state.store.set_role(&user, role).await.map_err(missing)?;
     tracing::info!(actor = session.username(), %user, %role, "role changed");
+    let old = before.map(|account| account.role.to_string());
+    let subject = format!("role of {user}");
+    record(&state, &session, subject, old, Some(role.to_string())).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -155,12 +195,17 @@ async fn set_disabled<S: Broker>(
     let session = writer(&state, &headers, &uri, Right::ManageUsers).await?;
     let user = Username::new(&name)?;
     let DisabledBody { disabled } = read_input(body, BODY_LIMIT).await?;
+    let before = account_of(&state, &user).await?;
     state
         .store
         .set_disabled(&user, disabled)
         .await
         .map_err(missing)?;
     tracing::info!(actor = session.username(), %user, disabled, "account state changed");
+    let words = |disabled| if disabled { "disabled" } else { "enabled" }.to_owned();
+    let old = before.map(|account| words(account.disabled));
+    let subject = format!("state of {user}");
+    record(&state, &session, subject, old, Some(words(disabled))).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -188,6 +233,8 @@ async fn reset_password<S: Broker>(
         .await
         .map_err(missing)?;
     tracing::info!(actor = session.username(), %user, "temporary password set");
+    let subject = format!("password of {user} (changed)");
+    record(&state, &session, subject, None, None).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -215,6 +262,8 @@ async fn add_team<S: Broker>(
     let TeamBody { name } = read_input(body, BODY_LIMIT).await?;
     state.store.add_team(&name).await?;
     tracing::info!(actor = session.username(), team = %name, "team created");
+    let subject = format!("team {name}");
+    record(&state, &session, subject, None, Some("created".into())).await;
     Ok(StatusCode::CREATED)
 }
 
@@ -226,7 +275,11 @@ async fn remove_team<S: Broker>(
 ) -> ApiResult<StatusCode> {
     let session = writer(&state, &headers, &uri, Right::RemoveTeams).await?;
     let team = TeamName::new(team)?;
-    state.store.remove_team(&team).await.map_err(missing)?;
+    state
+        .store
+        .remove_team(&team, &actor(&session))
+        .await
+        .map_err(missing)?;
     tracing::info!(actor = session.username(), %team, "team removed");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -249,7 +302,7 @@ async fn assign_service<S: Broker>(
     let AssignBody { team } = read_input(body, BODY_LIMIT).await?;
     state
         .store
-        .assign_service(&service, &team)
+        .assign_service(&service, &team, &actor(&session))
         .await
         .map_err(missing)?;
     tracing::info!(actor = session.username(), %service, %team, "service assigned");
@@ -273,6 +326,15 @@ async fn issue_token<S: Broker>(
         .await
         .map_err(missing)?;
     tracing::info!(actor = session.username(), %team, token_id = id, "write token issued");
+    let subject = format!("write token of {team} (changed)");
+    record(
+        &state,
+        &session,
+        subject,
+        None,
+        Some(format!("number {id}")),
+    )
+    .await;
     Ok((
         StatusCode::CREATED,
         Json(json!({"id": id, "token": token.clear})),
@@ -298,6 +360,8 @@ async fn revoke_token<S: Broker>(
         )));
     }
     tracing::info!(actor = session.username(), %team, "write token revoked");
+    let subject = format!("write token of {team}");
+    record(&state, &session, subject, None, Some("revoked".into())).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -318,7 +382,16 @@ async fn settings<S: Broker>(
             running.database_name = info.name;
         }
     }
-    Ok(Json(json!({ "settings": running, "editable": editable })))
+    let certificate = state
+        .control
+        .as_deref()
+        .and_then(Control::certificates)
+        .and_then(|certificates| certificates.expiry(Utc::now()));
+    Ok(Json(json!({
+        "settings": running,
+        "editable": editable,
+        "certificate": certificate,
+    })))
 }
 
 fn control<S>(state: &AppState<S>) -> ApiResult<&Control> {
@@ -337,11 +410,10 @@ async fn save_settings<S: Broker, C: DeserializeOwned + Into<Change>>(
 ) -> ApiResult<StatusCode> {
     let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
     let change: C = read_input(body, BODY_LIMIT).await?;
-    control(&state)?.change(change.into()).await?;
-    tracing::info!(
-        actor = session.username(),
-        "settings saved for the next start"
-    );
+    control(&state)?
+        .change(change.into(), &actor(&session))
+        .await?;
+    tracing::info!(actor = session.username(), "settings saved");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -371,7 +443,23 @@ async fn put_database<S: Broker>(
 ) -> ApiResult<StatusCode> {
     let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
     let fields: DatabaseSettings = read_input(body, BODY_LIMIT).await?;
-    control(&state)?.save_database(fields).await?;
+    control(&state)?
+        .save_database(fields, &actor(&session))
+        .await?;
     tracing::info!(actor = session.username(), "database changed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reads the certificate and key from their files again, without a restart.
+async fn reload_certificate<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> ApiResult<StatusCode> {
+    let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
+    control(&state)?
+        .reload_certificate(&actor(&session))
+        .await?;
+    tracing::info!(actor = session.username(), "certificate reloaded");
     Ok(StatusCode::NO_CONTENT)
 }

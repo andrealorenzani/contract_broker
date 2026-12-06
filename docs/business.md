@@ -13,6 +13,8 @@ Sub-documents:
 - [Example and Maven Central](business-distribution.md): the example producer and consumer, publication of the Java artefacts at release (0.2.0).
 - [Database engines](business-storage.md): six database engines and an in-memory store, database created when missing, TLS for a remote database (0.3.0).
 - [Audit history](business-history.md): declared outages and broken contracts kept in histories (0.3.0).
+- [Hardening and quality](business-hardening.md): security, robustness, CI and quality items planned for 0.4.1.
+- [Left for later](business-later.md): roadmap items not in 0.4.1, with the reason (owner decision, external account, other systems, new scope).
 
 ## Purpose and problems solved
 

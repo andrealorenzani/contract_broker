@@ -9,11 +9,13 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import javax.net.ssl.SSLContext;
 
 /**
  * The validated configuration of a goal.
  *
  * @param token the team token, or null; it has no place in {@link #toString()}
+ * @param trust the TLS trust of the CA certificate file, or null for the JDK's
  * @param externalProviders providers the POM declares external
  * @param externalSwaggers provider name to the file with its API definition
  */
@@ -28,7 +30,8 @@ record Settings(
     String token,
     Set<String> externalProviders,
     Map<String, String> externalSwaggers,
-    Duration timeout) {
+    Duration timeout,
+    SSLContext trust) {
 
   CheckMode mode(Check check) {
     return modes.getOrDefault(check, CheckMode.FAIL);

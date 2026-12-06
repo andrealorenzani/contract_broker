@@ -10,14 +10,22 @@ use crate::{
     error::ApiError,
     model::Engine,
     settings::{Change, Context, DatabaseConfig, DatabaseSettings},
-    store::{AnyStore, backend::Backend, postgres::PoolSettings, provision},
+    store::{
+        Actor, AnyStore, AuditEvent, ORPHAN_AGE, SecurityStore, backend::Backend,
+        postgres::PoolSettings, provision,
+    },
+    transport::{Certificates, HostNames},
 };
+use std::sync::Arc;
 
 /// Prefix of the launch token.
 pub const LAUNCH_PREFIX: &str = "cbl_";
 /// Said when the memory store is asked for on a listener that others can reach.
 pub const MEMORY_REFUSED: &str = "the memory store works only when the broker listens on a \
      loopback address (127.0.0.1 or ::1): choose a database engine";
+
+/// How the reason of a saved database that cannot be used starts.
+pub const UNUSABLE: &str = "cannot use the database";
 
 /// Connects once, without changing a database that exists.
 pub async fn test_database(config: &DatabaseConfig) -> Result<(), String> {
@@ -37,9 +45,8 @@ pub async fn open_database(
             .map_err(|error| error.to_string())?;
         Ok::<_, String>(store)
     };
-    let store = open
-        .await
-        .map_err(|error| format!("cannot use the database: {error}"))?;
+    let store = open.await.map_err(|error| format!("{UNUSABLE}: {error}"))?;
+    clean(&store).await;
     if config.engine() == Some(Engine::Memory) {
         tracing::warn!(
             "the memory store keeps nothing after a restart, and the initial administrator is \
@@ -47,6 +54,61 @@ pub async fn open_database(
         );
     }
     Ok(store)
+}
+
+/// Removes what failed publications left. A failure does not stop the broker.
+pub async fn clean(store: &AnyStore) {
+    match store.purge(ORPHAN_AGE).await {
+        Ok(0) => {}
+        Ok(parts) => tracing::info!(parts, "removed the data of unfinished publications"),
+        Err(error) => tracing::warn!(%error, "cannot remove unused data"),
+    }
+}
+
+/// Enters a change in the audit history. The change is made already, so a failure is only
+/// reported.
+pub async fn audit<S: SecurityStore>(store: &S, event: AuditEvent) {
+    if let Err(error) = store.add_audit(&event).await {
+        tracing::warn!(
+            %error,
+            setting = %event.subject,
+            "the change was not entered in the audit history"
+        );
+    }
+}
+
+/// What the history says of a database: never the password or the address.
+fn described(fields: &DatabaseSettings) -> Option<String> {
+    let config = DatabaseConfig::Fields(Box::new(fields.clone()));
+    let label = config.info()?.label();
+    Some(if fields.allow_unencrypted {
+        format!("{label}, encryption not required")
+    } else {
+        label
+    })
+}
+
+/// The audit entries of a change of the database; a new password is named, never shown.
+pub(crate) fn database_events(
+    actor: &Actor,
+    old: Option<&DatabaseSettings>,
+    new: &DatabaseSettings,
+) -> Vec<AuditEvent> {
+    let mut events = vec![AuditEvent::setting(
+        actor,
+        "database",
+        old.and_then(described),
+        described(new),
+    )];
+    if old.is_none_or(|old| old.password != new.password) && !new.password.is_empty() {
+        events.push(AuditEvent::setting(
+            actor,
+            "database password (changed)",
+            None,
+            None,
+        ));
+    }
+    events
 }
 
 /// The handle of the running broker given to the set-up and settings routes.
@@ -61,6 +123,10 @@ pub struct Control {
     pool: PoolSettings,
     /// The listener is a loopback address, so the memory store may be chosen.
     memory_allowed: bool,
+    /// Further `Host` names of the listeners.
+    hosts: HostNames,
+    /// The certificate of the HTTPS listener, when it can be reloaded.
+    certificates: Option<Arc<Certificates>>,
     /// One change at a time.
     changes: tokio::sync::Mutex<()>,
 }
@@ -79,6 +145,8 @@ impl Control {
             launch: launch_token.map(auth::hash),
             pool,
             memory_allowed: false,
+            hosts: HostNames::default(),
+            certificates: None,
             changes: tokio::sync::Mutex::new(()),
         }
     }
@@ -88,6 +156,38 @@ impl Control {
     pub fn listening_on(mut self, address: SocketAddr) -> Self {
         self.memory_allowed = address.ip().is_loopback();
         self
+    }
+
+    /// Shares the accepted `Host` names with the listeners.
+    pub fn with_hosts(mut self, hosts: HostNames) -> Self {
+        self.hosts = hosts;
+        self
+    }
+
+    /// Lets the certificate of the HTTPS listener be reloaded.
+    pub fn with_certificates(mut self, certificates: Option<Arc<Certificates>>) -> Self {
+        self.certificates = certificates;
+        self
+    }
+
+    /// The certificate of the HTTPS listener.
+    pub fn certificates(&self) -> Option<&Certificates> {
+        self.certificates.as_deref()
+    }
+
+    /// Reads the certificate and key files again; the current certificate stays on a failure.
+    pub async fn reload_certificate(&self, actor: &Actor) -> Result<(), ApiError> {
+        let certificates = self.certificates().ok_or_else(|| {
+            ApiError::Conflict(
+                "this broker does not serve HTTPS with a configured certificate".into(),
+            )
+        })?;
+        certificates
+            .reload()
+            .map_err(|reason| ApiError::Invalid(reason.to_string()))?;
+        let event = AuditEvent::setting(actor, "certificate", None, Some("reloaded".into()));
+        audit(&self.backend, event).await;
+        Ok(())
     }
 
     /// Whether the memory store may be chosen.
@@ -117,7 +217,11 @@ impl Control {
     }
 
     /// Tests, connects, saves and replaces the store; nothing is saved when a step fails.
-    pub async fn save_database(&self, mut fields: DatabaseSettings) -> Result<(), ApiError> {
+    pub async fn save_database(
+        &self,
+        mut fields: DatabaseSettings,
+        actor: &Actor,
+    ) -> Result<(), ApiError> {
         self.context.check_database_editable()?;
         let _one = self.changes.lock().await;
         let mut file = self.context.file()?;
@@ -145,15 +249,36 @@ impl Control {
         let store = open_database(&DatabaseConfig::Fields(Box::new(fields.clone())), self.pool)
             .await
             .map_err(ApiError::DatabaseUnreachable)?;
+        let events = database_events(actor, file.database.as_ref(), &fields);
+        let moved = file.database.as_ref().and_then(described) != described(&fields);
         file.database = Some(fields);
         self.context.save(&file)?;
+        // Entered in the history left behind and in the one used from now on. At the first
+        // set-up there is no history before.
+        // Not twice in the same history when the database stays.
+        for event in events.iter().filter(|_| moved) {
+            if let Err(error) = self.backend.add_audit(event).await {
+                tracing::debug!(%error, "no previous history to enter the change in");
+            }
+        }
         self.backend.install(store);
+        for event in events {
+            // An identifier of its own: the two databases may still be one.
+            let copy = AuditEvent::setting(actor, event.subject, event.old, event.new);
+            audit(&self.backend, copy).await;
+        }
         Ok(())
     }
 
-    /// Saves start-up settings for the next start.
-    pub async fn change(&self, change: Change) -> Result<(), ApiError> {
+    /// Saves settings; the accepted host names apply at once, the others at the next start.
+    pub async fn change(&self, change: Change, actor: &Actor) -> Result<(), ApiError> {
         let _one = self.changes.lock().await;
-        Ok(crate::settings::apply(&self.context, change)?)
+        let changed = crate::settings::apply(&self.context, change)?;
+        self.hosts.set(self.context.effective()?.allowed_hosts);
+        for setting in changed {
+            let event = AuditEvent::setting(actor, setting.name, setting.old, setting.new);
+            audit(&self.backend, event).await;
+        }
+        Ok(())
     }
 }
