@@ -2,6 +2,13 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.4.2 — 2026-12-06 09:46 +0000
+### Fixed
+- Continuous integration: the `advisories` job builds a CycloneDX list of the resolved Maven dependencies (cyclonedx-maven-plugin 2.9.1, test and provided scopes excluded) and osv-scanner scans that list. Before, osv-scanner could not resolve the sibling Maven modules from the pom files and checked nothing.
+
+### Security
+- Maven: guava is pinned to 33.7.2-android in the dependency management of `java/pom.xml`, which fixes GHSA-xxph-c9ww-hj94 (guava 32.1.3-android, pulled in by swagger-core through swagger-parser-v2-converter), the advisory the scan now reports.
+
 ## 0.4.1 — 2026-12-06 02:02 +0000
 ### Added
 - Business requirements for the hardening version (REQ-083 to REQ-115; REQ-088, REQ-089, REQ-091 and REQ-108 are planned and not built): stronger sign-in limits and password entry without the screen, TLS for every remote database connection, a health route and a container health check, paged reads of the Cassandra and DynamoDB stores, a pinned base image, a shared PostgreSQL between broker instances, Spring Boot 4 and Jackson 3 projects in the plugin, an internal certificate authority file for the plugin, and more checks in continuous integration (`docs/business-hardening.md`).

@@ -120,7 +120,13 @@ jobs:
             "https://github.com/google/osv-scanner/releases/download/v$OSV_SCANNER_VERSION/osv-scanner_linux_amd64"
           echo "$OSV_SCANNER_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum --check
           chmod +x "$RUNNER_TEMP/osv-scanner"
-          "$RUNNER_TEMP/osv-scanner" scan source --recursive java
+          # The scanner cannot resolve the sibling modules (contract-core, ...) from pom.xml
+          # files, so it scans the resolved dependency list (CycloneDX) of the whole build.
+          mvn -B -ntp -f java/pom.xml package -DskipTests \
+            org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom \
+            -DoutputFormat=json -DoutputName=bom -Dcyclonedx.skipAttach=true \
+            -DincludeTestScope=false -DincludeProvidedScope=false
+          "$RUNNER_TEMP/osv-scanner" scan source -L java/target/bom.json
 
   build:
     name: executable (${{ matrix.target }})

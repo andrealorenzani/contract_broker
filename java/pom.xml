@@ -6,7 +6,7 @@
 
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-broker-parent</artifactId>
-  <version>0.4.1</version>
+  <version>0.4.2</version>
   <packaging>pom</packaging>
 
   <name>contract-broker-parent</name>
@@ -60,6 +60,12 @@
 
   <dependencyManagement>
     <dependencies>
+      <!-- swagger-core 1.6.16 brings guava 32.1.3 (GHSA-xxph-c9ww-hj94); keep the fixed one -->
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>33.7.2-android</version>
+      </dependency>
       <dependency>
         <groupId>com.fasterxml.jackson</groupId>
         <artifactId>jackson-bom</artifactId>

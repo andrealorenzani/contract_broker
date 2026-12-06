@@ -279,7 +279,7 @@ fn the_build_fails_on_known_advisories_and_unaccepted_licences() {
         "cargo deny --locked check advisories licenses",
         "aggregate-add-third-party",
         "scripts/licence-check.sh",
-        "scan source --recursive java",
+        "scan source -L java/target/bom.json",
         "sha256sum --check",
     ] {
         assert!(workflow.contains(step), "{step}");

@@ -243,3 +243,6 @@ Tests: 106-110 broker/delivery (110 also tests/browser/pages.spec.js); 112 store
 Deviations (batch 3): Cassandra TLS uses `client_encryption_options` with the PEM factory (plan said server_encryption_options); example run uses SQLite, not memory (admin CLI cannot reach a memory store).
 Gotchas: provision::open and `Command::Serve` are boxed (2 MiB test stacks overflowed); never rebuild MySqlConnectOptions from `to_url_lossy` (writes `ssl-ca=file: /path`); `awk` variable names `open`/`close` are reserved.
 Debt: yanked sha2 and pin-project-lite versions in Cargo.lock (cargo deny warnings); DynamoDB Local under 50 writers has p95 about 4 s with 798 retries (shared meta record); architecture-quality.md does not link architecture-measures.md (Architect).
+
+## 0.4.2
+guava pinned to 33.7.2-android in `java/pom.xml` dependencyManagement (GHSA-xxph-c9ww-hj94). The CI `advisories` job scans the CycloneDX SBOM `java/target/bom.json` (`osv-scanner scan source -L`), not the pom files (sibling modules do not resolve). `tests/broker/delivery.rs` (REQ-088) asserts that exact command string: change both together.

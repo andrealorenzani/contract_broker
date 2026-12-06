@@ -39,7 +39,7 @@ No new Rust or Java runtime crate is added except `rpassword` (password prompt).
 - Database connections: one TLS rule for every engine and for every Cassandra node; a plain connection to another machine needs the explicit opt-out and then a start-up warning.
 - Secrets never reach the audit history, the logs, the set-up reasons or the command line (the password prompt reads from the terminal without echo).
 - Limits are stored, so several instances share them. The client address is the connection peer: a forwarded address header is not trusted (no trusted proxy setting in 0.4.1).
-- Supply chain: `cargo-deny` checks Rust advisories and licences; `osv-scanner` checks Maven dependencies; a licence list checks the plugin's Java libraries. Any Rust vulnerability advisory fails the gate; an accepted one needs a reason in `deny.toml`.
+- Supply chain: `cargo-deny` checks Rust advisories and licences; `osv-scanner` checks the resolved Maven dependency list (CycloneDX, built by the job); a licence list checks the plugin's Java libraries. Any Rust vulnerability advisory fails the gate; an accepted one needs a reason in `deny.toml`.
 - Plugin: the bundled libraries are relocated under a private package, so they cannot clash with Maven's. A certificate authority file is added to the JDK trust store for the plugin's own calls only; the JDK store stays in use.
 
 ## Performance and reliability targets

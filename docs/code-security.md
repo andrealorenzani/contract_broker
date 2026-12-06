@@ -22,4 +22,4 @@ Table `audit_events` (SQL) or collection `audit` (key-value). Team removal and s
 
 ## Supply chain
 
-`cargo deny check advisories licenses` (`deny.toml`) and, for Java, `scripts/licence-check.sh` (list: `java/licence-allowed.txt`) and `osv-scanner`, in the `advisories` job of the workflow.
+`cargo deny check advisories licenses` (`deny.toml`) and, for Java, `scripts/licence-check.sh` (list: `java/licence-allowed.txt`) and `osv-scanner` (on a CycloneDX list of the resolved Maven dependencies, built by cyclonedx-maven-plugin 2.9.1 without test and provided scopes), in the `advisories` job of the workflow.
