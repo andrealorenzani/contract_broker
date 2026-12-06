@@ -163,7 +163,7 @@ test.describe("the pages of a signed-in administrator", () => {
     const errors = watch(page);
     await page.goto("/history");
     await present(page, ["#configuration-changes"]);
-    await expect(page.locator("h2")).toHaveCount(3);
+    await expect(page.locator("main h2")).toHaveCount(3);
     await page.getByRole("link", { name: "removed teams" }).click();
     await expect(page).toHaveURL(/kind=team_removed/);
     expect(errors).toEqual([]);
