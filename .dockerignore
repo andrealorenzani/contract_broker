@@ -7,6 +7,12 @@
 !migrations
 !templates
 !static
+!assets/images/splash_screen.png
+!docs/changelog.md
+# Of each release only its notes: the rest of a snapshot is not needed to build.
+!releases
+releases/*/*
+!releases/*/RELEASE_NOTES.md
 # Never a certificate or a key, wherever it lies.
 **/*.pem
 **/*.crt

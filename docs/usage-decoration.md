@@ -51,14 +51,14 @@ public class GuestRoutes extends RouteBuilder {
 }
 ```
 
-What the plugin reads (Camel 4, Spring Boot 3.x or later, with the starter; a Camel project without Spring Boot is refused):
+What the plugin reads (Camel 4, with the starter on Spring Boot 3.x or later, or standalone without Spring Boot):
 
 - Routes: `to`, `toD`, `enrich`, `pollEnrich`, `wireTap`, `inOut` and `inOnly` with an `http:` or `https:` URI are calls. Other schemes (`direct:`, `seda:`, `file:`, `jms:`) are not calls and are not recorded.
 - Placeholders `{{key}}` are resolved from the application files; a missing key leaves the call unresolved. `${header.x}`, `${headers.x}`, `${exchangeProperty.x}` and `${variable.x}` after the host become a path variable `{x}`; any other expression, or a URI known only at run time, leaves the call unresolved.
 - Method: `httpMethod=` in the URI, else a constant `CamelHttpMethod` header (`constant("POST")` or `simple("POST")`), else `POST` when the route has `setBody`, `transform` or `marshal`, else `GET`. The last rule is an assumption of the analysis: camel-http sends `POST` when there is a body. A header `CamelHttpUri`, `CamelHttpPath` or `CamelHttpQuery` leaves the call unresolved.
 - `ProducerTemplate` and `FluentProducerTemplate` calls with a String URI are calls too.
 - REST DSL: `rest(base)` with `get`, `post`, `put`, `delete`, `patch`, `head` or `verb(name, path)` describes the endpoints of the service, with `consumes`, `produces`, `type(Class)`, `outType(Class)` and `param()`. A `to("http://...")` on a REST operation is a call.
-- Limits: the response of a Camel call carries no fields; `BindingMode` and JSON data formats are not read; a REST route without `outType` has no response schema; routes in the XML or YAML DSL are not read.
+- Limits: the response of a Camel call carries no fields; `BindingMode` and JSON data formats are not read; a REST route without `outType` has no response schema; routes in the YAML DSL are not read.
 
 ## Apache HttpClient 5 (classic API)
 

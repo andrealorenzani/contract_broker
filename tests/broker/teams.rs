@@ -439,7 +439,7 @@ async fn an_administrator_moves_a_service_and_a_removal_takes_the_services() {
     // Only an administrator gets the form on the team page, and only its page has a script.
     let seen = page(&app, &writer, "/teams/blue").await;
     assert!(!seen.text.contains("assign-service"), "{}", seen.text);
-    assert!(!seen.text.contains("<script"), "{}", seen.text);
+    assert!(!seen.text.contains("/static/app.js"), "{}", seen.text);
     let seen = page(&app, &admin, "/teams/blue").await;
     for text in [
         "id=\"assign-service\"",

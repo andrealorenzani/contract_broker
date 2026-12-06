@@ -63,6 +63,9 @@ fn the_image_runs_the_service_with_mounted_certificates_and_no_secret() {
             "COPY migrations ./migrations",
             "COPY templates ./templates",
             "COPY static ./static",
+            "COPY assets/images/splash_screen.png ./assets/images/splash_screen.png",
+            "COPY docs/changelog.md ./docs/changelog.md",
+            "COPY releases ./releases",
             "COPY --from=build /build/target/release/contract_broker \
              /usr/local/bin/contract_broker",
         ]
@@ -88,9 +91,15 @@ fn only_the_sources_reach_the_image_build() {
             "src",
             "migrations",
             "templates",
-            "static"
+            "static",
+            "assets/images/splash_screen.png",
+            "docs/changelog.md",
+            "releases",
+            "releases/*/RELEASE_NOTES.md"
         ]
     );
+    // Of a release only its notes stay: the other files of a snapshot are excluded again.
+    assert!(lines.iter().any(|line| line == "releases/*/*"));
     // Certificates and keys are excluded after the exceptions, so none can slip back in.
     let last_kept = lines
         .iter()

@@ -23,7 +23,7 @@ use crate::{
     error::ApiError,
     model::{ServiceName, Severity, TeamName},
     rights::Right,
-    session,
+    session, splash,
     store::{
         ActiveClients, AuditEvent, AuditKind, Broker, DatabaseStatus, DatabaseView, Deployment,
         EventKind, FailedRun, FaultEvent, HISTORY_DEFAULT, Run, ServiceInfo, Store, StoreError,
@@ -35,9 +35,10 @@ use crate::{
 /// Verification runs shown on a service page.
 const RUNS_SHOWN: i64 = 20;
 
-/// Policy of the pages without a script.
-const CSP: &str = "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; \
-                   frame-ancestors 'none'";
+/// Policy of the pages that only read: their one script is the splash screen, their one picture
+/// the splash image; no inline script is allowed.
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+                   base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// What the menu of a page offers to the caller.
 #[derive(Debug, Clone, Default)]
@@ -50,6 +51,18 @@ pub(crate) struct Menu {
     pub manage: bool,
     /// Names of the teams, for the dropdown.
     pub teams: Vec<String>,
+}
+
+impl Menu {
+    /// The version the splash screen announces (every page carries the splash).
+    pub(crate) fn splash_version(&self) -> &'static str {
+        splash::VERSION
+    }
+
+    /// The changes the splash screen lists; empty for the first version.
+    pub(crate) fn splash_changes(&self) -> &'static [&'static str] {
+        splash::changes()
+    }
 }
 
 /// The menu of this request: empty without a session or a database.

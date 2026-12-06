@@ -107,7 +107,9 @@ public final class FixtureProject {
   public Path compile(Path directory) throws IOException {
     Path output = Files.createDirectories(directory.resolve("classes"));
     for (var resource : resources.entrySet()) {
-      Files.writeString(output.resolve(resource.getKey()), resource.getValue());
+      Path file = output.resolve(resource.getKey());
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, resource.getValue());
     }
     if (sources.isEmpty()) {
       return output;

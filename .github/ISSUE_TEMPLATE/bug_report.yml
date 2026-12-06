@@ -1,0 +1,27 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For a security problem do not use this form: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Version of the broker or of the Maven plugin
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      description: Remove passwords, tokens and certificates before you paste
+      render: text

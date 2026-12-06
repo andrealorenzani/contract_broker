@@ -98,6 +98,14 @@
 - **Denial of service**: a removal deletes a team's data in one step on SQL; the key-value sweep runs in batches (ADR-117).
 - **Repudiation**: removals and reassignments are not in the history; they are in the logs only (risk, see [removal](architecture-removal.md)).
 
+## Additions in 0.6.0
+
+- **XML injection**: the Camel XML route files are read with a hardened parser: DOCTYPE declarations refused, external entities and XInclude off, a size limit, and a failed file gives no calls (ADR-160).
+- **Browser storage**: the splash keeps one version string under a fixed key in local storage; no server data reaches the script (ADR-155, ADR-157).
+- **Content policy**: every HTML page now allows `script-src 'self'` and `img-src 'self'`; no inline script, no remote origin (ADR-156).
+- **Public page**: `github_page/` is public and static: no script, no external resource, no personal address in the community documents, no internal workflow text; facts come from the changelog and release notes (ADR-166).
+- **Supply chain**: the `png` crate (MIT OR Apache-2.0) is a dev-dependency only, for the picture test; no new runtime crate.
+
 ## Residual risks
 
 - A database address to another machine can still be plain when the operator uses the opt-out (`--database-allow-unencrypted`, `allowUnencrypted`); the operator's choice, recorded in the settings or the environment (ADR-090).

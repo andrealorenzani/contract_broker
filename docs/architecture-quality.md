@@ -38,6 +38,7 @@ Rust (versions from the crates.io index on 2026-11-26; the exact versions are ch
 |---|---|---|---|
 | axum | 0.8.9 | MIT | HTTP server and routing |
 | tokio | 1.54.1 | MIT | async runtime |
+| png (dev-dependency, 0.6.0) | 0.18.1 | MIT OR Apache-2.0 | decodes the project page pictures in the tests (MSRV 1.73) |
 | tower-http | 0.7.1 | MIT | body limit, timeouts, headers, tracing |
 | sqlx | 0.9.1 | MIT or Apache-2.0 | PostgreSQL pool, queries, migrations |
 | rmcp | 3.12.1 | Apache-2.0 | MCP server, Streamable HTTP transport, stateless (0.2.0, MSRV 1.88; ADR-079) |

@@ -1,0 +1,20 @@
+<dialog id="splash" class="splash" data-version="{{ menu.splash_version() }}" aria-labelledby="splash-title">
+  <div class="splash-layout">
+    <div class="splash-picture">
+      <img src="/static/splash_screen.png" alt="Contract broker" width="1015" height="1511" loading="lazy">
+      <p class="splash-version">Version {{ menu.splash_version() }}</p>
+    </div>
+    <div class="splash-text">
+      <h2 id="splash-title">Contract broker {{ menu.splash_version() }}</h2>
+      {% if menu.splash_changes().is_empty() %}
+      <p>Welcome to the first version.</p>
+      {% else %}
+      <h3>What changed</h3>
+      <ul class="splash-changes">
+        {% for change in menu.splash_changes() %}<li>{{ change }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      <button type="button" data-close>Close</button>
+    </div>
+  </div>
+</dialog>

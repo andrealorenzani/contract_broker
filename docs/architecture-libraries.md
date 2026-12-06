@@ -28,7 +28,7 @@ The Maven plugin reads three more HTTP libraries from the compiled classes. Each
 
 ## Decisions (0.5.0)
 
-- **Camel only through the Spring Boot starter** (MINOR, business): the plugin already reads Spring Boot projects; plain Camel and the XML and YAML DSL are postponed.
+- **Camel with and without the Spring Boot starter** (MINOR, business): the plugin already reads Spring Boot projects; standalone Camel 4 and the XML DSL are built in 0.6.0; the YAML DSL is postponed.
 - **Models inside the existing analysis, no runtime dependency**: the three libraries are test-scope libraries of the fixtures; the shipped plugin gains no dependency (ADR-148).
 - **Response fields not recorded for HttpClient 5 and Camel** (TECHNICAL, ADR-143 and ADR-144): a breaking change of a response field used by a consumer is not detected for these calls; the same limit as OkHttp. Reason: response types need a deeper trace of the deserialiser than one method.
 - **Camel placeholders `{{key}}` read like `${key}`** (ADR-142): the same configuration files and rules as REQ-012; Camel's runtime property component is not run.

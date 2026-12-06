@@ -50,3 +50,12 @@ code { overflow-wrap: anywhere; }
 .swatch.faulty { background: #1c2430; }
 .swatch.red { background: #a40e26; }
 .swatch.yellow { background: #f5d90a; }
+/* The splash screen: the text sits on the rectangle (66,1341)-(945,1449) of the 1015 x 1511 picture. */
+.splash { max-width: min(60rem, 94vw); max-height: 94vh; padding: 0; border: 1px solid #57606a; border-radius: 8px; overflow: auto; }
+.splash::backdrop { background: rgba(28, 36, 48, 0.6); }
+.splash-layout { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; padding: 1rem; }
+.splash-picture { position: relative; flex: 0 1 22rem; aspect-ratio: 1015 / 1511; container-type: inline-size; }
+.splash-picture img { display: block; width: 100%; height: 100%; }
+.splash-version { position: absolute; left: 6.50%; top: 88.75%; width: 86.60%; height: 7.15%; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 5cqw; font-weight: 600; color: #1c2430; }
+.splash-text { flex: 1 1 18rem; min-width: 0; }
+.splash-changes { max-height: 55vh; overflow: auto; padding-left: 1.2rem; }

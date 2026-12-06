@@ -4,8 +4,8 @@
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
 - docs/architecture.md § Component map — L10-30 (21 lines)
-- docs/architecture.md § Sub-documents — L31-54 (24 lines)
-- docs/architecture.md § Main technical decisions — L55-77 (23 lines)
+- docs/architecture.md § Sub-documents — L31-58 (28 lines)
+- docs/architecture.md § Main technical decisions — L59-83 (25 lines)
 - docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
 - docs/architecture-start.md § Launch — L5-12 (8 lines)
 - docs/architecture-start.md § Platforms — L13-22 (10 lines)
@@ -89,11 +89,11 @@
 - docs/architecture-libraries.md § Apache Camel 4 (REQ-116 to REQ-119, REQ-122) — L5-14 (10 lines); § Apache HttpClient 5, classic API (REQ-120) — L15-21 (7 lines); § Retrofit (REQ-121) — L22-28 (7 lines); § Decisions (0.5.0) — L29-35 (7 lines); § Security — L36-41 (6 lines); § Limits — L42-47 (6 lines)
 - docs/architecture-localhost.md (0.5.0, planned): § Broker side (`serve`) — L5-11; § Certificate for a local HTTPS test — L12-17; § Maven plugin side (REQ-105, ADR-133) — L18-24; § Launcher (existing, 0.2.0) — L25-28; § Decisions (0.5.0) — L29-36; § Known limits — L37-43; § Security — L44-48
 - docs/architecture-quality.md § Architecture: quality and dependencies — L1-2 (2 lines)
-- docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-19 (17 lines)
-- docs/architecture-quality.md § Testing approach — L20-26 (7 lines)
-- docs/architecture-quality.md § Continuous integration — L27-30 (4 lines)
-- docs/architecture-quality.md § Crate and library shortlist — L31-94 (64 lines)
-- docs/architecture-quality.md § MSRV and toolchain — L95-98 (4 lines)
+- docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-21 (19 lines)
+- docs/architecture-quality.md § Testing approach — L22-28 (7 lines)
+- docs/architecture-quality.md § Continuous integration — L29-32 (4 lines)
+- docs/architecture-quality.md § Crate and library shortlist — L33-97 (65 lines)
+- docs/architecture-quality.md § MSRV and toolchain — L98-101 (4 lines)
 - docs/architecture-security.md § Architecture: security — L1-2 (2 lines)
 - docs/architecture-security.md § Assets — L3-13 (11 lines)
 - docs/architecture-security.md § Threat model (summary, STRIDE) — L14-42 (29 lines)
@@ -102,7 +102,8 @@
 - docs/architecture-security.md § Additions in 0.2.0 — L65-81 (17 lines)
 - docs/architecture-security.md § Additions in 0.3.0 — L82-90 (9 lines)
 - docs/architecture-security.md § Additions in 0.4.0 — L91-100 (10 lines)
-- docs/architecture-security.md § Residual risks — L101-113 (13 lines)
+- docs/architecture-security.md § Additions in 0.6.0 — L101-108 (8 lines)
+- docs/architecture-security.md § Residual risks — L109-121 (13 lines)
 - docs/architecture-hardening.md § Architecture: hardening and quality (0.4.1) — L1-4 (4 lines)
 - docs/architecture-hardening.md § Approach — L5-12 (8 lines)
 - docs/architecture-hardening.md § Components — L13-28 (16 lines)
@@ -180,10 +181,37 @@
 - docs/architecture-listeners.md § Start-up checks — L24-29 (6 lines)
 - docs/architecture-listeners.md § Decisions — L30-35 (6 lines)
 
+- docs/architecture-camel.md § Architecture: standalone Camel 4 and Camel XML routes (0.6.0) — L1-4 (4 lines)
+- docs/architecture-camel.md § Which projects the plugin accepts (REQ-017, REQ-130) — L5-19 (15 lines)
+- docs/architecture-camel.md § Standalone Camel 4 (REQ-127) — L20-25 (6 lines)
+- docs/architecture-camel.md § Camel routes in XML (REQ-128) — L26-34 (9 lines)
+- docs/architecture-camel.md § Provider of an XML route (REQ-129) — L35-43 (9 lines)
+- docs/architecture-camel.md § Decisions (0.6.0) — L44-49 (6 lines)
+- docs/architecture-camel.md § Limits — L50-54 (5 lines)
+- docs/architecture-splash.md § Architecture: splash screen (0.6.0) — L1-4 (4 lines)
+- docs/architecture-splash.md § Assets embedded in the binary — L5-11 (7 lines)
+- docs/architecture-splash.md § Changes text (build time) — L12-19 (8 lines)
+- docs/architecture-splash.md § Display — L20-26 (7 lines)
+- docs/architecture-splash.md § Once per browser per version — L27-35 (9 lines)
+- docs/architecture-splash.md § Security — L36-41 (6 lines)
+- docs/architecture-splash.md § Tests — L42-46 (5 lines)
+- docs/architecture-splash.md § Decisions (0.6.0) — L47-54 (8 lines)
+- docs/architecture-splash.md § Limits — L55-59 (5 lines)
+- docs/architecture-page.md § Architecture: project page and community documents (0.6.0) — L1-4 (4 lines)
+- docs/architecture-page.md § Community documents — L5-13 (9 lines)
+- docs/architecture-page.md § The project page — L14-29 (16 lines)
+- docs/architecture-page.md § How the page is generated — L30-37 (8 lines)
+- docs/architecture-page.md § Pictures (REQ-144) — L38-49 (12 lines)
+- docs/architecture-page.md § Pages workflow — L50-56 (7 lines)
+- docs/architecture-page.md § Tests — L57-62 (6 lines)
+- docs/architecture-page.md § Decisions (0.6.0) — L63-69 (7 lines)
+- docs/architecture-page.md § Limits — L70-74 (5 lines)
+
 Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 ## Sub-documents (ai-docs)
 
+- ai-docs/architecture-plan-0.6.0.md — PLAN 0.6.0 (not built; REQ-124 to REQ-144; ADR-152 to ADR-168): community files, plugin acceptance and Camel 4 standalone and XML routes, splash screen (build-time picture and changes, once per browser per version; changes = changelog bullets, decided A), static project page with picture conversion and Pages workflow; ordered steps 1 to 16 for the Principal Engineer, tests per REQ, NFR, security, risks. Human docs: docs/architecture-camel.md, docs/architecture-splash.md, docs/architecture-page.md.
 - ai-docs/architecture-plan-0.5.0.md — PLAN 0.5.0 (not built; REQ-116 to REQ-123; ADR-140 to ADR-151): Camel 4 models (routes, `to`/`toD`, `ProducerTemplate`, REST DSL), HttpClient 5 classic model, Retrofit model, localhost HTTP and HTTPS with the plugin's `caCertificate`, examples, ordered steps 1 to 16 for the Principal Engineer, tests per REQ, NFR, security, risks, deviations. Human docs: docs/architecture-libraries.md, docs/architecture-localhost.md.
 - ai-docs/architecture-plan-0.4.1.md — PLAN 0.4.1 (hardening, REQ-083 to REQ-115; ADR-121 to ADR-139; three batches with ordered steps for the Principal Engineer, tests per REQ, security and NFR targets, deviations, risks, future work). Human doc: docs/architecture-hardening.md.
 - ai-docs/architecture-plan-0.4.0.md — PLAN 0.4.0 (built; REFINE 1 done: Q1 and Q2 answered; REFINE 2: REQ-081, REQ-082, steps 13 to 24, departures ADR-119; REFINE 3: built state section, steps 14, 16, 17 aligned with the build): listeners and peer rule, team ownership and registration, pages and filters, admin routes, plugin change, ordered steps 1 to 12 for the Principal Engineer, tests per REQ, NFR and security targets, risks, open questions. Human docs: docs/architecture-teams.md, docs/architecture-ui.md, docs/architecture-listeners.md.
@@ -205,9 +233,11 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - 0.4.1: PLAN done, unattended (no question asked; REQ-083 to REQ-115 planned in docs/business-hardening.md; ADR-121 to ADR-139; plan in ai-docs/architecture-plan-0.4.1.md; human doc docs/architecture-hardening.md). Three batches for the Principal Engineer: 1 security and data, 2 robustness, 3 quality, CI and usability. Deviations recorded in the plan: command-line certificate reload postponed (REQ-091); advisory gate stricter than high or critical (REQ-088). Status of each batch: see the code notes.
 
 - 0.5.0: PLAN done (REQ-116 to REQ-123; ADR-140 to ADR-151; plan in ai-docs/architecture-plan-0.5.0.md; human docs architecture-libraries and architecture-localhost). No question open; not built.
+- 0.6.0: PLAN done (REQ-124 to REQ-144; ADR-152 to ADR-168; plan in ai-docs/architecture-plan-0.6.0.md; human docs architecture-camel, architecture-splash, architecture-page, architecture-security and architecture-config-page amended). REFINE 1: splash list text decided by the user, option A (changelog bullets as written); no question open. Not built.
 
 ## Open questions
 
+- 0.6.0 [TECHNICAL]: Camel 3 refused also in Spring Boot 3 projects (ADR-159, behaviour change); read pages gain one script (ADR-156).
 - 0.5.0 (PLAN): none SEVERE. TECHNICAL decisions: ADR-143 and ADR-144 (no response fields for Camel and HttpClient 5 calls, same limit as OkHttp; Product Manager to confirm against the REQ-120 wording), ADR-146 (JDK acceptance of the non-CA launcher certificate decided by the test), ADR-148 (Camel line on Spring Boot 3.5, verify).
 
 - 0.4.0 Q1 closed (user answer A, REFINE 1: a token writes only the services its team owns, REQ-031; an unknown service is registered to that team by the registration route, ADR-103; B refused). Details: ai-docs/architecture-plan-0.4.0.md.
@@ -225,7 +255,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 
 ## Technical decisions (TECHNICAL, decided here)
 
-- JavaScript only on the login and configuration pages (ADR-045); read pages stay without JavaScript. The business text "the page calls the broker's REST API" is consistent with this.
+- JavaScript only on the login and configuration pages (ADR-045); read pages stay without JavaScript, except one script for the splash from 0.6.0 (ADR-156). The business text "the page calls the broker's REST API" is consistent with this.
 - Transport (0.1.0): with a certificate and key the broker serves HTTPS only, TLS 1.3 only, on its one listener (ADR-059); without them it serves plain HTTP only on a loopback IP address and refuses to start on any other (ADR-060); PEM files by path, restart to renew (ADR-061); session cookie always `Secure` (ADR-062).
 - Admin API under `/api/v1/admin` with the session cookie (ADR-046); CLI kept (ADR-053).
 - Forced password change gate, admin reset sets a temporary password (ADR-049, ADR-050).
@@ -237,6 +267,8 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - Dependencies: new Rust crates `argon2` 0.6.0 (ADR-042), `tokio-rustls` 0.26.6, `rustls` 0.23.46 (ring, TLS 1.3 only), `rustls-pki-types` 1.16.0, `hyper-util` 0.1.21 (ADR-059), and `rcgen` 0.14.10 (tests; from 0.2.0 also the launcher's local certificate, ADR-083); no cookie crate, no `subtle` (ADR-044).
 
 - 0.3.0: six SQL and key-value engines plus memory, one set of store traits (ADR-086 to ADR-092); settings per engine, 0.2.0 files read as PostgreSQL (ADR-093); visibility by one conditional pointer write (ADR-094); severity on client calls and the outage answer computed from the map (ADR-095, ADR-096); history as append-only events and failed runs (ADR-097); one conformance suite for every engine (ADR-098).
+
+- 0.6.0 (TECHNICAL, ADR-152 to ADR-168): the splash is one dialog partial with one script on every HTML page; its picture and changes are compiled in; the project page is static HTML deployed by the artifact workflow; the Camel XML reader is a hardened JDK DOM reader that feeds the existing records; no runtime crate added.
 
 ## ADRs (id — context — choice — alternatives — reason)
 
@@ -395,6 +427,24 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
 - ADR-150 Documentation structure of 0.5.0 (documentation items of docs/business-usage.md) — README short (table of contents, what the project is, installation, usage steps with links), usage documents `docs/usage-*.md` indexed by `docs/usage.md`, example README with a Camel section; architecture sub-documents `architecture-libraries.md` and `architecture-localhost.md` — one long usage document (too long for a first read), the README with every detail (business: short).
 - ADR-151 Unresolved policy for the new libraries (REQ-028, REQ-024, ADR-017, ADR-027) — the existing unresolved entries and the strict default `fail`, no new mode — guessing constants (refused, ADR-017), a `warn` default for Camel (weakens ADR-027) — the new libraries have the same rules as the old ones.
 
+- ADR-152 Splash picture (REQ-132, 0.6.0) — the rectangle coordinates refer to the file as delivered — `include_bytes!` of `assets/images/splash_screen.png`, served at `/static/splash_screen.png` — file read at run time (breaks the single executable and the container), CDN, resized copy (coordinates change) — offline single binary; binary grows 1.2 MB.
+- ADR-153 Splash changes text (REQ-132, 0.6.0) — the list must survive the cleaning of the changelog at release — `build.rs` writes `OUT_DIR/splash_changes.rs` from `releases/<version> - */RELEASE_NOTES.md`, else the `## <version>` entry of `docs/changelog.md`; no list when no earlier version exists — runtime changelog read (no file in the container), text in code (drift), README (last three versions only) — build time, no runtime file, no drift.
+- ADR-154 Splash version text (REQ-132, 0.6.0) — text must stay on the rectangle at any width — HTML overlay, percentages 6.50, 88.75, 86.60, 7.15 of the image box with ratio 1015/1511; picture unchanged — text rendered into the PNG (font dependency), SVG wrapper — no crate; text selectable.
+- ADR-155 Splash display and memory (REQ-131, REQ-133, 0.6.0) — once per browser per version, a dialog inside the page, the same on every page — one partial in `base.html`, `<dialog data-version>`, script `static/splash.js`, local storage key `contract-broker.splash` written on close — server cookie set by a no-script route (sent with every request, more routes); inline script (CSP forbids; nonce adds per-response state) — the business chose local storage; one file.
+- ADR-156 Content policy of the HTML pages (REQ-131; amends ADR-014 and ADR-045 in part, 0.6.0) — every page loads the splash script and image — read pages: `script-src 'self'`, `img-src 'self'` added to `default-src 'none'`; no inline script; read pages still work without JavaScript — splash only on scripted pages (rejected: REQ-131 needs the first page) — smallest change that keeps the no-inline rule.
+- ADR-157 Splash storage failure and origin (REQ-131, 0.6.0) — storage may be disabled or private — no splash when storage throws; the memory is per origin, the splash may show once per listener — showing it every page (nags), a server record (state per browser) — no nagging, no server state; limit stated in the docs.
+- ADR-158 Splash changes list (REQ-132, 0.6.0) — short dialog text — top-level bullets of every section except `### Quality`; sub-bullets and headings dropped; text escaped by the template engine — full entry (long), a separate user text (not chosen: the user kept the changelog bullets, decided A) — the business asks for the changelog entry.
+- ADR-159 Plugin project acceptance (REQ-017, REQ-127, REQ-130, 0.6.0) — standalone Camel 4 accepted; Camel 3 and other projects refused with clear messages — accepted when `camel-api` 4.x is on the classpath; Camel 3 refused even with Spring Boot 3 (a behaviour change for such projects) — Camel 3 accepted silently (no calls found) — one table in the mojo; Spring Boot rule unchanged.
+- ADR-160 Camel XML reading (REQ-128, 0.6.0) — route files in the classes directory are read with the JDK DOM parser — DOCTYPE refused, external entities and XInclude off, file limit 1 MiB, records of the Java models reused — StAX (more code), the Camel runtime (runs code, refused by ADR-016), an XML binding library (new dependency) — no new dependency, no code run.
+- ADR-161 Provider of an XML route (REQ-129, 0.6.0) — the class that loads the file carries `@ContractProvider` — link by an `@ImportResource` value, or by a constant equal to the resource path plus a use of an `org/apache/camel/` type in the class; nearest decorated class wins; unlinked file = undeclared — a new annotation or key (business: no); linking by file name only (guesses) — as Java code.
+- ADR-162 Community files (REQ-124 to REQ-126, 0.6.0) — GitHub's standard files and forms; Covenant 2.1 text from its official source with attribution; contact through private reporting — own text (drift); an e-mail address (rejected by REQ-125) — GitHub shows them to visitors.
+- ADR-163 Project page form (REQ-134 to REQ-143, 0.6.0) — static HTML and CSS in `github_page/`, no JavaScript, CSS-only horizontal timeline — generator script, static-site framework (build chain) — no build step; nothing to run; page checks in Rust tests.
+- ADR-164 Project page deployment (REQ-134, 0.6.0) — `github_page/` deployed by the existing `.github/workflows/pages.yml` (artifact upload and deploy, on push to main) — Pages from a branch (`/` or `/docs` only), a `gh-pages` branch — the workflow exists; the owner sets Pages source to GitHub Actions once (external).
+- ADR-165 Project page pictures (REQ-144, 0.6.0) — PNG, transparent outside, at most 800 px wide, committed; originals stay in `assets/` — global white-to-alpha (holes in white interiors such as the paper), 1 MB originals (weight) — flood fill from the border through near-white opaque pixels (min channel >= 235, max-min <= 20); resize; checked with `png` 0.18.1 (dev-dependency, MIT OR Apache-2.0).
+- ADR-166 Project page facts (REQ-139, REQ-141, REQ-142, 0.6.0) — every fact comes from the changelog, the release notes, `cargo metadata` or the POM, never from memory; the copyright holder "not stated by the package" when absent — hand-written facts (drift) — tests compare timeline versions and the footer with the sources.
+- ADR-167 Build context for the splash (REQ-132, 0.6.0) — the container build copies `assets/images/splash_screen.png`, `docs/changelog.md` and `releases/*/RELEASE_NOTES.md` — `.dockerignore` exceptions and Dockerfile COPY lines — without them `build.rs` gives an empty list in the image — exceptions verified by an image build.
+- ADR-168 Splash release notes source (REQ-132, 0.6.0) — the list of a released version must not depend on the changelog, which is cleaned at release — the release notes folder is the first source (a tagged source keeps `releases/`) — changelog only (empty after the cleaning) — see ADR-153.
+
 ## Component map
 
 See docs/architecture.md (diagram) and the sub-documents. Rust modules (0.1.0): config, transport (ADR-059 to ADR-062: listener mode, certificate loading, TLS accept loop, HSTS), model, store, auth, account, session, rights, api, definitions, resolve, web, ui, admin, app, error. Java modules: contract-annotations (ADR-035), contract-core (reads JSON/YAML OpenAPI and converts Swagger 2.0), contract-analysis, contract-broker-client, contract-maven-plugin.
@@ -474,6 +524,17 @@ See docs/architecture-quality.md § Crate and library shortlist (versions, licen
 - `com.squareup.retrofit2:retrofit` 3.0.0 (Apache-2.0; 2.12.0 fallback, ADR-148).
 - `org.apache.camel.springboot:camel-spring-boot-bom` and `camel-spring-boot-starter`, `camel-http`: Camel 4 on the Spring Boot 3.5 line (4.18.x expected; latest Camel 4 is 4.24.0 and runs on Spring Boot 4 with JDK 21 from 4.19), Apache-2.0. Verify the chosen line and the dependency tree at coding time (ADR-148).
 - Rust: none new. Java runtime: none new.
+
+## NFR targets 0.6.0 (assumptions unless measured; detail in ai-docs/architecture-plan-0.6.0.md)
+
+- Binary growth at most 1.3 MB (splash picture as delivered); no runtime crate added; MSRV 1.100 and Java 17 bytecode unchanged.
+- Project page: no script; each picture at most 300 KB, all at most 1.5 MB (measured at the principal engineer's step).
+- Broker pages: one extra script and the splash image only when the dialog opens.
+
+## Crates 0.6.0
+
+- `png` 0.18.1, MIT OR Apache-2.0, rust-version 1.73: dev-dependency only (page picture test, ADR-165).
+- No other crate: `include_bytes!`, `build.rs` with std, JDK DOM parser for Camel XML, Covenant text by copy.
 
 ## Status of the 0.4.1 batches
 

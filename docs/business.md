@@ -14,8 +14,11 @@ Sub-documents:
 - [Database engines](business-storage.md): six database engines and an in-memory store, database created when missing, TLS for a remote database (0.3.0).
 - [Audit history](business-history.md): declared outages and broken contracts kept in histories (0.3.0).
 - [Hardening and quality](business-hardening.md): security, robustness, CI and quality items planned for 0.4.1.
-- [Apache Camel and more HTTP libraries](business-camel.md): Camel 4 routes, Apache HttpClient 5 and Retrofit calls, a Camel example (0.5.0).
+- [Apache Camel and more HTTP libraries](business-camel.md): Camel 4 routes, Apache HttpClient 5 and Retrofit calls, a Camel example (0.5.0); standalone Camel and XML routes (0.6.0).
 - [Usage documents and local use](business-usage.md): the README steps, the usage documents, HTTP and HTTPS on localhost (0.5.0).
+- [Community documents](business-community.md): code of conduct, contributing guide, security policy, support, issue and pull request forms (0.6.0).
+- [Splash screen](business-splash.md): the version splash of the broker's pages and of the configuration page (0.6.0).
+- [Project page](business-page.md): the GitHub project page with its sections, timeline, downloads and libraries (0.6.0).
 - [Left for later](business-later.md): roadmap items not in 0.4.1, with the reason (owner decision, external account, other systems, new scope).
 
 ## Purpose and problems solved
@@ -41,6 +44,8 @@ Sub-documents:
 - **Incident responders** (0.2.0): see which services depend on a failing service, and mark it faulty, on the map, by API or by a tool that speaks MCP.
 - **Apache Camel teams and teams using Apache HttpClient 5 or Retrofit** (0.5.0): the same build-time contract checks as Spring Boot services with REST calls.
 - **New users of the README** (0.5.0): they start the database, the broker, the team and the plugin by following short steps, each with its details in `docs/`.
+- **Standalone Camel teams and teams with Camel XML routes** (0.6.0): the same build-time contract checks without Spring Boot, and for routes written in XML.
+- **Visitors of the GitHub project page and contributors** (0.6.0): they read what the project is, download it, and find how to report a problem or send a change.
 
 ## Scope of 0.0.1
 
@@ -87,6 +92,20 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Apache Camel 4 projects on Spring Boot 3.x or later: the Camel HTTP calls, the Camel REST DSL endpoints and the `@ContractProvider` decoration (REQ-116 to REQ-119, REQ-122).
 - Apache HttpClient 5 (classic API) and Retrofit calls, added to the libraries of the plugin (REQ-120, REQ-121).
 - A README of short usage steps, each linked to a usage document in `docs/` with every detail, and everything local working over HTTP and over HTTPS on localhost (REQ-123 and the documentation items of [usage documents](business-usage.md)).
+
+## Scope of 0.6.0
+
+- Community documents on GitHub: code of conduct, contributing guide, security policy, support, issue forms and pull request template (REQ-124 to REQ-126).
+- Camel without Spring Boot and Camel routes in XML, read by the Maven plugin with the same checks as Spring Boot routes (REQ-127 to REQ-130; see [Apache Camel](business-camel.md)).
+- A splash screen per broker version on the broker's pages and on the configuration page, with the changes of the version (REQ-131 to REQ-133; see [splash screen](business-splash.md)).
+- The GitHub project page in `github_page/`, regenerated at each release, with a short introduction, three topic sections, timeline, downloads, libraries and footer (REQ-134 to REQ-144; see [project page](business-page.md)).
+
+## Out of scope (0.6.0)
+
+- Camel YAML DSL, Camel 3, Camel components beyond `camel-http`; JDK `java.net.http` and Jersey clients.
+- Comments, feedback forms or analytics on the project page; translations of the page.
+- Splash for API or MCP clients: it is a browser page only.
+- Any change to the verification rules.
 
 ## Out of scope (0.5.0)
 

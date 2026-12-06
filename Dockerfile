@@ -14,6 +14,10 @@ COPY src ./src
 COPY migrations ./migrations
 COPY templates ./templates
 COPY static ./static
+# The splash screen: its picture, and the changes it lists (the changelog, or the release notes).
+COPY assets/images/splash_screen.png ./assets/images/splash_screen.png
+COPY docs/changelog.md ./docs/changelog.md
+COPY releases ./releases
 RUN cargo build --release --locked --bin contract_broker
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f

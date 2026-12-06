@@ -15,14 +15,14 @@ use axum::{
 
 use crate::{
     api::AppState,
-    session,
+    session, splash,
     store::{Broker, DatabaseStatus, DatabaseView},
     web::{self, Menu},
 };
 
 /// Policy of the pages with a script: only the broker's own files and API.
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
-                   base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+                   connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 const SCRIPT: &str = include_str!("../static/app.js");
 const STYLE: &str = include_str!("../static/style.css");
@@ -84,6 +84,14 @@ pub(crate) fn routes<S: Broker>() -> Router<AppState<S>> {
         .route(
             "/static/app.js",
             get(async || asset("text/javascript; charset=utf-8", SCRIPT)),
+        )
+        .route(
+            "/static/splash.js",
+            get(async || asset("text/javascript; charset=utf-8", splash::SCRIPT)),
+        )
+        .route(
+            "/static/splash_screen.png",
+            get(async || asset("image/png", splash::IMAGE)),
         )
         .route(
             "/static/style.css",
@@ -166,7 +174,7 @@ pub(crate) fn scripted<T: Template>(template: &T) -> Response {
 }
 
 /// A file embedded in the binary, cached for an hour.
-fn asset(content_type: &'static str, content: &'static str) -> Response {
+fn asset(content_type: &'static str, content: impl IntoResponse) -> Response {
     let headers = [
         (header::CONTENT_TYPE, content_type),
         (header::CACHE_CONTROL, "max-age=3600"),
@@ -246,6 +254,97 @@ mod tests {
         ]
     }
 
+    // covers: REQ-131, REQ-132, REQ-133
+    #[test]
+    fn every_page_holds_the_splash_dialog_with_the_version_on_the_picture() {
+        for html in pages() {
+            for text in [
+                "<dialog id=\"splash\"",
+                &format!("data-version=\"{}\"", splash::VERSION),
+                &format!("Version {}", splash::VERSION),
+                "src=\"/static/splash_screen.png\"",
+                "loading=\"lazy\"",
+                "data-close",
+            ] {
+                assert!(html.contains(text), "{text}: {html}");
+            }
+        }
+        // The configuration page uses the same dialog and the same script as the others.
+        let config = ConfigPage {
+            database: connected(),
+            menu: Menu::default(),
+            memory: false,
+        }
+        .render()
+        .unwrap();
+        assert!(config.contains("<dialog id=\"splash\""));
+        assert!(config.contains("/static/splash.js"));
+        // The text rectangle (66,1341)-(945,1449) of the 1015 x 1511 picture, in percent.
+        let percent = |part: f64, whole: f64| format!("{:.2}%", part * 100.0 / whole);
+        for (name, value) in [
+            ("left", percent(66.0, 1015.0)),
+            ("top", percent(1341.0, 1511.0)),
+            ("width", percent(945.0 - 66.0, 1015.0)),
+            ("height", percent(1449.0 - 1341.0, 1511.0)),
+        ] {
+            assert!(
+                STYLE.contains(&format!("{name}: {value};")),
+                "{name} {value}"
+            );
+        }
+        assert!(STYLE.contains("aspect-ratio: 1015 / 1511"));
+    }
+
+    // covers: REQ-131, REQ-132
+    #[test]
+    fn the_splash_lists_the_changes_or_welcomes_the_first_version() {
+        let page = ConfigPage {
+            database: connected(),
+            menu: Menu::default(),
+            memory: false,
+        }
+        .render()
+        .unwrap();
+        if splash::changes().is_empty() {
+            assert!(page.contains("Welcome to the first version."));
+            assert!(!page.contains("splash-changes"));
+        } else {
+            assert!(page.contains("What changed"));
+            let escape = |text: &str| {
+                text.replace('&', "&#38;")
+                    .replace('<', "&#60;")
+                    .replace('>', "&#62;")
+                    .replace('"', "&#34;")
+                    .replace('\'', "&#39;")
+            };
+            for change in splash::changes() {
+                assert!(
+                    page.contains(&format!("<li>{}</li>", escape(change))),
+                    "{change}"
+                );
+            }
+        }
+    }
+
+    // covers: REQ-131
+    #[test]
+    fn the_splash_script_remembers_the_version_and_shows_nothing_without_storage() {
+        for text in [
+            "\"contract-broker.splash\"",
+            "getItem(KEY) === version",
+            "showModal()",
+            "addEventListener(\"close\"",
+            "dialog.dataset.version",
+        ] {
+            assert!(splash::SCRIPT.contains(text), "{text}");
+        }
+        // A browser without usable storage shows nothing.
+        assert!(splash::SCRIPT.contains("} catch (error) {\n    return;"));
+        for sink in ["innerHTML", "eval(", "document.write", "fetch("] {
+            assert!(!splash::SCRIPT.contains(sink), "{sink}");
+        }
+    }
+
     // covers: REQ-051, REQ-062, REQ-077
     #[test]
     fn hidden_database_fields_stay_disabled_and_a_refused_filter_empties_the_list() {
@@ -289,8 +388,10 @@ mod tests {
     fn the_pages_have_no_inline_script_and_the_script_writes_text_only() {
         // covers: REQ-039
         for html in pages() {
-            assert_eq!(html.matches("<script").count(), 1, "{html}");
+            // The page script and the splash script, both files of the broker.
+            assert_eq!(html.matches("<script").count(), 2, "{html}");
             assert!(html.contains("<script src=\"/static/app.js\" defer></script>"));
+            assert!(html.contains("<script src=\"/static/splash.js\" defer></script>"));
             assert!(
                 !html.contains(" onclick=") && !html.contains(" style="),
                 "{html}"

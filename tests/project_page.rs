@@ -1,0 +1,478 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Andrea Lorenzani
+
+//! The project page in `github_page/`: static HTML, checked against the repository's own files.
+
+use std::{collections::BTreeSet, path::Path};
+
+const REPOSITORY: &str = "https://github.com/andrealorenzani/contract_broker";
+
+fn root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+fn page() -> String {
+    read("github_page/index.html")
+}
+
+/// The text between `<tag ...>` and `</tag>` of the first element with that id.
+fn section(html: &str, id: &str) -> String {
+    let start = html
+        .find(&format!("id=\"{id}\""))
+        .unwrap_or_else(|| panic!("no element with id {id}"));
+    let begin = html[..start].rfind("<section").expect("a section");
+    let end = html[begin..].find("</section>").expect("a closed section");
+    html[begin..begin + end].to_string()
+}
+
+fn paragraphs(html: &str) -> Vec<String> {
+    html.split("<p>")
+        .skip(1)
+        .filter_map(|rest| rest.split("</p>").next())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The text of a fragment without its tags.
+fn text(html: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in html.chars() {
+        match c {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn released(html: &str) -> bool {
+    !html.contains("No release exists yet")
+}
+
+// covers: REQ-134
+#[test]
+fn the_title_comes_first_and_the_download_link_just_after_it() {
+    let html = page();
+    let title = html.find("<h1>contract_broker</h1>").expect("the title");
+    let after = &html[title + "<h1>contract_broker</h1>".len()..];
+    let link = after.trim_start();
+    assert!(
+        link.starts_with("<a class=\"download\" href=\"#downloads\">Download</a>"),
+        "{}",
+        &link[..80.min(link.len())]
+    );
+    assert!(
+        html[..title].find("<h2").is_none(),
+        "nothing precedes the title"
+    );
+    assert!(html.contains("id=\"downloads\""));
+    for link in [
+        "https://andrealorenzani.github.io/contract_broker/",
+        "/actions/workflows/build.yml?query=branch%3Amain",
+    ] {
+        assert!(html.contains(link), "{link}");
+    }
+    if released(&html) {
+        assert!(html.contains(&format!("{REPOSITORY}/releases/tag/v")));
+    } else {
+        // No release: nothing points to a file that does not exist.
+        assert!(html.contains("Latest release: none yet"));
+        assert!(!html.contains("/releases/download/"));
+        assert!(!html.contains("/releases/tag/"));
+        assert!(!html.contains("/releases/latest"));
+    }
+}
+
+// covers: REQ-135
+#[test]
+fn the_introduction_has_the_contract_testing_picture_and_the_aims() {
+    let html = page();
+    let intro = section(&html, "introduction");
+    assert!(intro.contains("images/contract_testing.png"));
+    let words = text(&intro).to_lowercase();
+    for aim in [
+        "tools that write code for people",
+        "one place",
+        "fails the build",
+        "who depends on whom",
+    ] {
+        assert!(words.contains(aim), "{aim}");
+    }
+    assert!(
+        root()
+            .join("github_page/images/contract_testing.png")
+            .is_file()
+    );
+}
+
+// covers: REQ-136
+#[test]
+fn the_maven_and_spring_section_lists_what_was_added() {
+    let html = page();
+    let part = section(&html, "maven-and-spring");
+    assert!(part.contains("<h2>Thought for Maven and Spring</h2>"));
+    assert!(part.contains("images/maven_to_spring.png"));
+    for word in [
+        "Maven plugin",
+        "@ContractProvider",
+        "database engines",
+        "outages",
+        "teams",
+        "Apache Camel",
+        "configuration page",
+    ] {
+        assert!(part.contains(word), "{word}");
+    }
+}
+
+// covers: REQ-137
+#[test]
+fn the_incident_tracking_section_explains_the_impact() {
+    let html = page();
+    let part = section(&html, "incident-tracking");
+    assert!(part.contains("<h2>Incident tracking</h2>"));
+    assert!(part.contains("images/incident_impact.png"));
+    for word in [
+        "map of the services",
+        "faulty",
+        "severity",
+        "affected endpoints",
+        "REST API and MCP",
+    ] {
+        assert!(part.contains(word), "{word}");
+    }
+}
+
+// covers: REQ-138
+#[test]
+fn the_security_section_states_the_measures_and_the_accepted_risks() {
+    let html = page();
+    let part = section(&html, "security");
+    assert!(part.contains("<h2>Security</h2>"));
+    assert!(part.contains("images/security.png"));
+    for word in [
+        "a token per team for writes",
+        "reads are open",
+        "HTTPS or on loopback",
+        "own certificate",
+        "double-click start",
+        "plain HTTP",
+        "initial administrator is public until its password is changed",
+    ] {
+        assert!(part.contains(word), "{word}");
+    }
+}
+
+/// The versions with an entry in the changelog or in the release notes of a release.
+fn documented_versions() -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut texts = vec![read("docs/changelog.md")];
+    if let Ok(releases) = std::fs::read_dir(root().join("releases")) {
+        for entry in releases.flatten() {
+            if let Ok(notes) = std::fs::read_to_string(entry.path().join("RELEASE_NOTES.md")) {
+                texts.push(notes);
+            }
+        }
+    }
+    for text in texts {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("## ")
+                && let Some(version) = rest.split_whitespace().next()
+                && version.chars().next().is_some_and(|c| c.is_ascii_digit())
+            {
+                found.insert(version.to_string());
+            }
+        }
+    }
+    found
+}
+
+fn key(version: &str) -> Vec<u32> {
+    version.split('.').filter_map(|n| n.parse().ok()).collect()
+}
+
+// covers: REQ-139
+#[test]
+fn the_timeline_lists_every_documented_version_newest_first() {
+    let html = page();
+    let part = section(&html, "timeline");
+    let shown: Vec<String> = part
+        .split("<h3>")
+        .skip(1)
+        .filter_map(|rest| rest.split("</h3>").next())
+        .map(str::to_string)
+        .collect();
+    assert_eq!(shown.last().map(String::as_str), Some("0.0.1"));
+    let mut sorted = shown.clone();
+    sorted.sort_by_key(|v| std::cmp::Reverse(key(v)));
+    assert_eq!(shown, sorted, "newest first");
+    let documented = documented_versions();
+    for version in &shown {
+        assert!(documented.contains(version), "{version} is not documented");
+    }
+    // The newest version of the documents is the one on the left.
+    let newest = documented.iter().max_by_key(|v| key(v)).unwrap();
+    assert_eq!(&shown[0], newest);
+    // One entry per version, none lost: every version of the documents is shown.
+    for version in &documented {
+        assert!(shown.contains(version), "{version} is missing");
+    }
+    let css = read("github_page/style.css");
+    assert!(css.contains("overflow-x: auto"), "the timeline scrolls");
+    assert!(css.contains("flex-direction: row"));
+}
+
+// covers: REQ-140
+#[test]
+fn the_downloads_section_lists_the_release_or_says_there_is_none() {
+    let html = page();
+    let part = section(&html, "downloads");
+    if released(&html) {
+        let base = format!("{REPOSITORY}/releases/download/v");
+        let links = part.matches(&base).count();
+        // Executables for three systems, the Java artefacts, and the sources of the release.
+        assert!(links >= 4, "{links} links");
+    } else {
+        assert!(part.contains("No release exists yet"));
+        assert!(
+            !part.contains("href=\"https://github.com/andrealorenzani/contract_broker/releases")
+        );
+        assert!(!part.contains("/releases/download/"));
+    }
+}
+
+/// The names of the direct dependencies of the broker, from `Cargo.toml`.
+fn direct_dependencies() -> Vec<String> {
+    let manifest = read("Cargo.toml");
+    let section = manifest
+        .split("[dependencies]")
+        .nth(1)
+        .and_then(|rest| rest.split("\n[").next())
+        .expect("a dependencies table");
+    section
+        .lines()
+        .filter_map(|line| {
+            line.split_once(" = ")
+                .map(|(name, _)| name.trim().to_string())
+        })
+        .collect()
+}
+
+/// The versions of a package in `Cargo.lock`.
+fn locked(name: &str) -> Vec<String> {
+    let lock = read("Cargo.lock");
+    lock.split("[[package]]")
+        .filter(|block| block.contains(&format!("name = \"{name}\"\n")))
+        .filter_map(|block| {
+            block
+                .lines()
+                .find_map(|line| line.strip_prefix("version = \""))
+                .map(|v| v.trim_end_matches('"').to_string())
+        })
+        .collect()
+}
+
+// covers: REQ-141
+#[test]
+fn the_libraries_section_lists_every_direct_library_with_holder_and_licence() {
+    let html = page();
+    let part = section(&html, "libraries");
+    let rows: Vec<Vec<String>> = part
+        .split("<tr>")
+        .skip(1)
+        .map(|row| {
+            row.split("<td>")
+                .skip(1)
+                .map(|cell| text(cell.split("</td>").next().unwrap()))
+                .collect::<Vec<_>>()
+        })
+        .filter(|cells: &Vec<String>| !cells.is_empty())
+        .collect();
+    for cells in &rows {
+        assert_eq!(cells.len(), 4, "{cells:?}");
+        assert!(cells.iter().all(|c| !c.trim().is_empty()), "{cells:?}");
+    }
+    let names = direct_dependencies();
+    assert!(names.len() > 30, "{names:?}");
+    for name in &names {
+        let versions = locked(name);
+        assert!(!versions.is_empty(), "{name} is not in Cargo.lock");
+        let listed = rows.iter().any(|cells| {
+            versions.iter().any(|v| {
+                cells[0].split('+').next()
+                    == Some(&format!("{name} {}", v.split('+').next().unwrap()))
+            })
+        });
+        assert!(listed, "{name} {versions:?} is not listed");
+    }
+    // The Java libraries the plugin ships, with the versions of the Maven build.
+    let pom = read("java/pom.xml");
+    for (name, property) in [
+        ("jackson-databind", "jackson.version"),
+        ("swagger-parser-v3", "swagger-parser.version"),
+        ("asm-tree", "asm.version"),
+    ] {
+        let tag = format!("<{property}>");
+        let version = pom
+            .split(&tag)
+            .nth(1)
+            .and_then(|r| r.split('<').next())
+            .unwrap();
+        assert!(
+            rows.iter().any(|c| c[0] == format!("{name} {version}")),
+            "{name} {version}"
+        );
+    }
+    // A holder that a package does not state is said so, never guessed.
+    assert!(
+        rows.iter()
+            .any(|c| c[2].contains("not stated by the package"))
+    );
+    assert!(rows.iter().all(|c| !c[3].contains("TODO")));
+}
+
+// covers: REQ-142
+#[test]
+fn the_footer_has_the_three_lines() {
+    let html = page();
+    let footer = html
+        .split("<footer>")
+        .nth(1)
+        .and_then(|f| f.split("</footer>").next())
+        .unwrap();
+    let lines = paragraphs(footer);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    let first = text(&lines[0]);
+    let (date, rest) = first
+        .strip_prefix("Page updated on ")
+        .and_then(|r| r.split_once(' '))
+        .and_then(|(day, r)| {
+            let mut words = r.splitn(3, ' ');
+            let month = words.next()?;
+            let year = words.next()?;
+            let rest = words.next()?;
+            Some((format!("{day} {month} {year}"), rest.to_string()))
+        })
+        .expect("the date");
+    assert!(
+        date.split(' ').next().unwrap().parse::<u32>().is_ok(),
+        "{date}"
+    );
+    if released(&html) {
+        assert!(rest.starts_with("for release "), "{rest}");
+        assert!(rest.ends_with('.'));
+    } else {
+        assert_eq!(rest, "before the first release.");
+    }
+    assert_eq!(
+        text(&lines[1]),
+        format!(
+            "Copyright (C) {} Andrea Lorenzani.",
+            &date[date.len() - 4..]
+        )
+    );
+    assert!(
+        lines[1].contains("<a href=\"https://andrealorenzani.github.io\">Andrea Lorenzani</a>")
+    );
+    assert_eq!(
+        text(&lines[2]),
+        "Released under the GNU General Public License v3.0. See LICENSE, and the source code on GitHub."
+    );
+    assert!(lines[2].contains(&format!(
+        "<a href=\"{REPOSITORY}/blob/main/LICENSE\">LICENSE</a>"
+    )));
+    assert!(lines[2].contains(&format!("<a href=\"{REPOSITORY}\">source code</a>")));
+}
+
+/// Words that never appear on the page: the internal way of working is not a page subject.
+fn forbidden(text: &str) -> Option<&'static str> {
+    let lower = text.to_lowercase();
+    for term in [
+        "agent",
+        "claude",
+        "ai-docs",
+        ".claude",
+        "workflow",
+        "agents.md",
+        "llm",
+        "chatbot",
+    ] {
+        if lower.contains(term) {
+            return Some(term);
+        }
+    }
+    text.split(|c: char| !c.is_alphanumeric())
+        .any(|word| word == "AI")
+        .then_some("AI")
+}
+
+// covers: REQ-143
+#[test]
+fn the_page_is_short_static_and_says_nothing_about_how_it_was_made() {
+    let html = page();
+    // The words a visitor reads; the address of the build page is not one of them.
+    assert_eq!(forbidden(&text(&html)), None);
+    assert!(!html.contains("<script"));
+    assert!(!html.contains("javascript:"));
+    assert!(html.contains("Content-Security-Policy"));
+    // The outline: introduction, three themes, timeline, downloads, libraries, footer.
+    let ids: Vec<&str> = html
+        .split("<section id=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "introduction",
+            "maven-and-spring",
+            "incident-tracking",
+            "security",
+            "timeline",
+            "downloads",
+            "libraries"
+        ]
+    );
+    for id in &ids {
+        let part = section(&html, id);
+        assert!(part.matches("<img").count() <= 1, "{id}");
+        for paragraph in paragraphs(&part) {
+            let words = text(&paragraph).split_whitespace().count();
+            assert!(words <= 80, "{id}: {words} words");
+        }
+    }
+    // The first screen: the title, the links and the introduction come before everything else.
+    let first = html.find("id=\"introduction\"").unwrap();
+    assert!(html.find("<h1>").unwrap() < first);
+    assert!(html.find("class=\"links\"").unwrap() < first);
+    assert!(first < html.find("id=\"maven-and-spring\"").unwrap());
+    // Every external link goes to the project or to its author's page; the rest is local.
+    for href in html
+        .split("href=\"")
+        .skip(1)
+        .filter_map(|r| r.split('"').next())
+    {
+        let allowed = href.starts_with('#')
+            || !href.contains("://")
+            || href.starts_with(REPOSITORY)
+            || href.starts_with("https://andrealorenzani.github.io");
+        assert!(allowed, "{href}");
+    }
+    assert!(root().join("github_page/.nojekyll").is_file());
+    assert!(root().join("github_page/style.css").is_file());
+    assert!(root().join(".github/workflows/pages.yml").is_file());
+}
+
+#[test]
+fn the_forbidden_word_check_works() {
+    assert_eq!(forbidden("an agent"), Some("agent"));
+    assert_eq!(forbidden("made with AI tools"), Some("AI"));
+    assert_eq!(forbidden("said the maid"), None);
+}

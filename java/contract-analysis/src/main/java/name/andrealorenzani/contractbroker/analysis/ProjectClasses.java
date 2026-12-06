@@ -35,6 +35,7 @@ public final class ProjectClasses implements AutoCloseable {
   private final List<Path> directories = new ArrayList<>();
   private final List<ZipFile> jars = new ArrayList<>();
   private final List<String> warnings = new ArrayList<>();
+  private Path root;
 
   private ProjectClasses() {}
 
@@ -49,6 +50,7 @@ public final class ProjectClasses implements AutoCloseable {
     ProjectClasses classes = new ProjectClasses();
     try {
       if (Files.isDirectory(classesDirectory)) {
+        classes.root = classesDirectory;
         classes.readProject(classesDirectory);
       }
       for (Path entry : classpath) {
@@ -94,6 +96,11 @@ public final class ProjectClasses implements AutoCloseable {
       warnings.add("cannot read the class " + origin + ": " + e);
       return Optional.empty();
     }
+  }
+
+  /** The directory of the compiled classes and resources of the project, when it exists. */
+  public Optional<Path> directory() {
+    return Optional.ofNullable(root);
   }
 
   /** The classes of the project, by internal name order. */

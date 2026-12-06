@@ -2,6 +2,7 @@
 
 ## Latest changes
 
+- **0.6.0** — Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin; Spring Boot 3 projects with Camel 3 stop the build with a clear message; a splash screen per version is shown once per browser; community documents on GitHub and a project page with transparent pictures.
 - **0.5.0** — the Maven plugin analyses Apache Camel 4 routes and REST DSL endpoints, Apache HttpClient 5 and Retrofit calls; HTTP and HTTPS on `localhost` are documented and checked, with the plugin's `caCertificate` file; an example of Camel producer and consumer; the README is a short guide and the usage details are in these documents.
 - **0.4.2** — the continuous integration checks the Java dependencies for known advisories, and the Guava library of the Maven plugin is pinned to a version without the known advisory.
 - **0.4.1** — hardening: a sign-in lock after 5 failed attempts (15 minutes) and a registration limit of 10 per hour per client address; a `/health` route, the `contract_broker health` command and a container health check; certificate reload on the configuration page and an expiry warning at start-up; accepted host names for a reverse proxy; the set-up page shows why a database does not connect; configuration changes in the history; Spring Boot 4 projects and an optional `caCertificate` file in the Maven plugin; paged Cassandra and DynamoDB reads; pinned base images; the database TLS rule covers Cassandra nodes.

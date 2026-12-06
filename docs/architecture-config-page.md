@@ -9,9 +9,9 @@ Business rules: [configuration page](business-ui.md). Accounts and roles: [archi
 - `/` and `/services/{service}` (read pages, REQ-007): need a session of role `reader`, `writer` or `admin`. No session redirects to `/login` (303); `untrusted` gets a 403 page that says the account has no role yet. An account that must change its password is redirected (303) to `/config`. The data pages send `Cache-Control: no-store`.
 - `GET /static/app.js`, `GET /static/style.css`: embedded in the binary (`include_str!`), cached one hour.
 
-The page is plain HTML with one vanilla JavaScript file (no framework, no build step). It calls the JSON API below. The read pages keep working without JavaScript. Page text comes from the API with `textContent`; no server data is put in `innerHTML`.
+The page is plain HTML with one vanilla JavaScript file (no framework, no build step). It calls the JSON API below. The read pages keep working without JavaScript; from 0.6.0 they load one script, `static/splash.js`, for the splash screen (ADR-156, [splash](architecture-splash.md)). Page text comes from the API with `textContent`; no server data is put in `innerHTML`.
 
-Headers of the pages: `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`; `Strict-Transport-Security` in HTTPS mode; `Cache-Control: no-store` on `/login`, `/config` and the data pages.
+Headers of the pages: `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`; `Strict-Transport-Security` in HTTPS mode; `Cache-Control: no-store` on `/login`, `/config` and the data pages.
 
 ## JSON API (base `/api/v1`, session cookie, no bearer token)
 

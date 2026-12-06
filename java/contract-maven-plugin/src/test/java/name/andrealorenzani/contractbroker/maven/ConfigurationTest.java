@@ -187,7 +187,7 @@ class ConfigurationTest {
       assertTrue(refusal(probe).contains("only Spring Boot 3.x"), version);
     }
     maven.project.setArtifacts(Set.of());
-    assertTrue(refusal(probe).contains("not a Spring Boot project"));
+    assertTrue(refusal(probe).contains("neither Spring Boot 3.x nor Apache Camel 4"));
     for (String version : List.of("3.0.0", "4.1.0-SNAPSHOT")) {
       maven.springBoot(version);
       run(probe);
@@ -195,19 +195,35 @@ class ConfigurationTest {
     assertEquals(2, probe.settings.size());
   }
 
-  // covers: REQ-116, REQ-017
+  // covers: REQ-116, REQ-017, REQ-130
   @Test
-  void aCamelProjectIsAcceptedThroughTheSpringBootStarterOnly() throws Exception {
+  void aCamelProjectNeedsCamel4OrSpringBoot3() throws Exception {
     MavenFixture maven = maven();
     Probe probe = maven.goal(new Probe(), "https://b");
     maven.artifacts("org.apache.camel:camel-core-model:4.18.6", "org.apache.camel:camel-http:4.18.6");
-    assertTrue(refusal(probe).contains("not a Spring Boot project"));
+    assertTrue(refusal(probe).contains("neither Spring Boot 3.x nor Apache Camel 4"));
     maven.artifacts(
         "org.apache.camel.springboot:camel-spring-boot-starter:4.18.6",
-        "org.apache.camel:camel-http:4.18.6",
+        "org.apache.camel:camel-api:4.18.6",
         "org.springframework.boot:spring-boot:3.5.16");
     run(probe);
     assertEquals(1, probe.settings.size());
+  }
+
+  // covers: REQ-127, REQ-130
+  @Test
+  void standaloneCamel4IsAcceptedAndCamel3IsRefused() throws Exception {
+    MavenFixture maven = maven();
+    Probe probe = maven.goal(new Probe(), "https://b");
+    maven.artifacts("org.apache.camel:camel-api:4.18.6");
+    run(probe);
+    maven.artifacts("org.apache.camel:camel-api:4.0.0", "org.springframework.boot:spring-boot:2.7.18");
+    run(probe);
+    assertEquals(2, probe.settings.size());
+    maven.artifacts("org.apache.camel:camel-api:3.22.4");
+    assertTrue(refusal(probe).contains("Apache Camel 3.22.4 is not supported: only Camel 4"));
+    maven.artifacts("org.apache.camel:camel-api:3.22.4", "org.springframework.boot:spring-boot:3.5.0");
+    assertTrue(refusal(probe).contains("Apache Camel 3.22.4 is not supported"));
   }
 
   @Test

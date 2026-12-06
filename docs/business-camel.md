@@ -37,3 +37,36 @@ Teams that build integrations with Apache Camel call REST services from routes a
 - A Camel URI or Retrofit path that is built from values known only at runtime is reported as unresolved (REQ-028), not guessed.
 - Camel routes that call through a `direct:` or `seda:` route to an HTTP route are followed only as far as they are in the same project (assumption).
 - Response fields and types of `camel-http` and HttpClient 5 calls are not recorded (ADR-143, ADR-144); a breaking change of a response field is not detected for them.
+
+## Standalone Camel and XML routes (0.6.0)
+
+Some Camel teams run Camel without Spring Boot, and many keep their routes in XML files. Both must get the same build-time checks as the Java DSL on Spring Boot.
+
+### Users
+
+- **Standalone Camel 4 teams**: Camel 4 in a plain Java project, routes in the Java DSL or in XML.
+- **Camel teams with XML routes**: routes in XML files, on Spring Boot or standalone.
+
+### Requirements
+
+- REQ-127 (implemented): The plugin analyses Apache Camel 4 projects that do not use Spring Boot, with routes in the Java DSL (`RouteBuilder` classes of the project), with the same publish and verify goals and the same rules as REQ-116 to REQ-119.
+- REQ-128 (implemented): The plugin analyses Camel routes written in XML (the Camel XML DSL) in Spring Boot and in standalone projects: `to` and `toD` with a readable URI, and `rest` verbs with their paths, parameters and types, recorded as REQ-117 and REQ-118 record them, with the same limit on response fields. Route files are the XML files of the project's main sources and resources whose root element is a Camel route element.
+- REQ-129 (implemented): The provider of an XML route is named with `@ContractProvider` on the class that loads its file (through `@ImportResource`, or the class that starts the Camel context), nearest one wins as in REQ-014 and REQ-119; `@ContractServiceName` works unchanged. An XML route loaded by no decorated class falls under the strict default for an undeclared provider.
+- REQ-130 (implemented): A project that uses neither Spring Boot 3.x nor Apache Camel 4 still stops the build with a clear message (REQ-017). A Camel 3 project also stops with a clear message.
+
+### Decisions
+
+- Provider of XML routes (MINOR): the class that loads the file carries the annotation, as Java code does. No new annotation and no new configuration key. Reason: one rule for every Camel route.
+- Standalone detection (MINOR): the project is Camel 4 when it has the Camel 4 core dependency; RouteBuilder classes are found in the project's sources, not through a running Spring context.
+- Camel 3 stays refused (assumption, as in REQ-017 for Spring Boot 2.x).
+- REQ-017 rewritten at the 0.6.0 STATUS (REQ-127 to REQ-130 implemented).
+
+### Out of scope (0.6.0)
+
+- Camel YAML DSL routes, Camel 3, Camel components other than `camel-http` for outgoing calls, `camel-rest-openapi`.
+- JDK `java.net.http` and Jersey clients (still postponed, see 0.5.0).
+
+### Known limitations (expected)
+
+- An XML route whose URI is built at runtime, or whose loading class is not found, is reported as unresolved or undeclared (REQ-028), not guessed.
+- Standalone projects with routes loaded from other modules are read only inside the project (assumption).

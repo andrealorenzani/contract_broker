@@ -24,7 +24,7 @@ All in `java/contract-analysis/src/main/java/.../analysis/clients/`; `Engine.lib
 - `ProducerTemplate` (`send*`, `request*`, `asyncSend*`, `asyncRequest*` with a String URI as first argument; a name with `Body` means `POST`; `sendBodyAndHeader` honours `CamelHttpMethod`; a `Class` argument gives the response type) and `FluentProducerTemplate` (`to`, `withBody`, `withHeader`, then `send` or `request`).
 - Provider: nearest `@ContractProvider` of the method, then the `RouteBuilder` class (the frame stack, as REQ-014), then the template bean, then a `@Bean` that returns `HttpComponent` (`Injection.componentProvider`).
 - REST DSL: `rest(base)` starts a chain (`camelRest`); `get`, `post`, `put`, `delete`, `patch`, `head` and `verb(name, path)` start an operation; `consumes`, `produces`, `type(Class)`, `outType(Class)`, `param()...endParam()` fill it (parameter kinds `path`, `query`, `header`, `body`; Camel 4 names the parameter class `ParamDefinition`, older ones `RestOperationParamDefinition`, both are accepted). `Engine.rest` keeps the richest state of each `verb path`; `ClientAnalyzer.Result.rest()` feeds `EndpointExtractor.extract(service, version, rest)`, which adds the operations to the OpenAPI document. The path is prefixed with `server.servlet.context-path` and `camel.rest.context-path` (or `camel.servlet.mapping.context-path` without `/*`). `to("http://...")` on a REST operation is a call.
-- Limits: the response of Camel and HttpClient 5 calls carries no fields (the caller's reads are not followed); `BindingMode` and JSON data formats are not read; a REST route without `outType` has no response schema; Camel routes in the XML or YAML DSL are not read; a project with Camel but without Spring Boot is refused by REQ-017 (the starter brings `spring-boot`).
+- Limits: the response of Camel and HttpClient 5 calls carries no fields (the caller's reads are not followed); `BindingMode` and JSON data formats are not read; a REST route without `outType` has no response schema; Camel routes in the YAML DSL are not read (XML routes and projects without Spring Boot: [Camel XML](code-camel-xml.md)).
 
 ## Test libraries
 
@@ -59,7 +59,7 @@ Run on this machine with the debug binary, a SQLite database, and the Camel exam
 
 | Requirement | Tests |
 |---|---|
-| REQ-116 | `ConfigurationTest.aCamelProjectIsAcceptedThroughTheSpringBootStarterOnly`; `CamelAnalysisTest` |
+| REQ-116 | `ConfigurationTest.aCamelProjectNeedsCamel4OrSpringBoot3`; `CamelAnalysisTest` |
 | REQ-117 | `CamelAnalysisTest` (`httpEndpointsOfRoutesAreCalls`, `otherSchemesAreNotCallsAndRuntimeUrisAreUnresolved`, `aConstantAuthorizationValueIsNotPublished`, `producerTemplatesAreCalls`) |
 | REQ-118 | `CamelAnalysisTest.theRestDslIsTheEndpointDefinition`, `aRestRouteThatBridgesToHttpIsACall` |
 | REQ-119 | `CamelAnalysisTest.theNearestProviderWinsOnRoutesAndComponents`, `aProducerTemplateBeanNamesItsProvider` |

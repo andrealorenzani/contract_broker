@@ -24,6 +24,7 @@ pub mod resolve;
 pub mod rights;
 pub mod session;
 pub mod settings;
+mod splash;
 pub mod store;
 pub mod throttle;
 pub mod transport;

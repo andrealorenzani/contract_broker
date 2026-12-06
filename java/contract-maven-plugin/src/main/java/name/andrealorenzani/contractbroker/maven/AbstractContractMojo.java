@@ -16,6 +16,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.function.UnaryOperator;
 import javax.net.ssl.SSLContext;
@@ -133,33 +134,48 @@ abstract class AbstractContractMojo extends AbstractMojo {
       getLog().info("Skipped: a project of packaging pom has no code.");
       return;
     }
-    requireSpringBoot3();
+    requireSupportedProject();
     run(settings(), build());
   }
 
-  private void requireSpringBoot3() throws MojoFailureException {
-    String version =
-        project.getArtifacts().stream()
-            .filter(
-                a ->
-                    "org.springframework.boot".equals(a.getGroupId())
-                        && "spring-boot".equals(a.getArtifactId()))
-            .map(Artifact::getVersion)
-            .findFirst()
-            .orElseThrow(
-                () ->
-                    new MojoFailureException(
-                        "This is not a Spring Boot project: only Spring Boot 3.x or later is "
-                            + "supported."));
-    int major;
-    try {
-      major = Integer.parseInt(version.split("[.-]", 2)[0]);
-    } catch (NumberFormatException e) {
-      major = 0;
-    }
-    if (major < 3) {
+  /**
+   * The project must use Spring Boot 3.x or later, or Apache Camel 4 (the {@code camel-api}
+   * artefact decides). Camel 3 is refused even beside Spring Boot 3, because its routes would be
+   * read as nothing.
+   */
+  private void requireSupportedProject() throws MojoFailureException {
+    Optional<String> camel = version("org.apache.camel", "camel-api");
+    if (camel.isPresent()) {
+      if (majorOf(camel.get()) >= 4) {
+        return;
+      }
       throw new MojoFailureException(
-          "Spring Boot " + version + " is not supported: only Spring Boot 3.x or later is.");
+          "Apache Camel " + camel.get() + " is not supported: only Camel 4 is.");
+    }
+    Optional<String> spring = version("org.springframework.boot", "spring-boot");
+    if (spring.isEmpty()) {
+      throw new MojoFailureException(
+          "This project uses neither Spring Boot 3.x nor Apache Camel 4: only those are "
+              + "supported.");
+    }
+    if (majorOf(spring.get()) < 3) {
+      throw new MojoFailureException(
+          "Spring Boot " + spring.get() + " is not supported: only Spring Boot 3.x or later is.");
+    }
+  }
+
+  private Optional<String> version(String groupId, String artifactId) {
+    return project.getArtifacts().stream()
+        .filter(a -> groupId.equals(a.getGroupId()) && artifactId.equals(a.getArtifactId()))
+        .map(Artifact::getVersion)
+        .findFirst();
+  }
+
+  private static int majorOf(String version) {
+    try {
+      return Integer.parseInt(version.split("[.-]", 2)[0]);
+    } catch (NumberFormatException e) {
+      return 0;
     }
   }
 

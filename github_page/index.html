@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>contract_broker</title>
+  <meta name="description" content="One place for the contracts of all services, a build that fails on a break, and a map of who depends on whom.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>contract_broker</h1>
+    <a class="download" href="#downloads">Download</a>
+    <ul class="links">
+      <li>Latest release: none yet</li>
+      <li><a href="https://andrealorenzani.github.io/contract_broker/">Project page</a></li>
+      <li><a href="https://github.com/andrealorenzani/contract_broker/actions/workflows/build.yml?query=branch%3Amain">Latest build of the main branch</a></li>
+      <li><a href="https://github.com/andrealorenzani/contract_broker">Source code</a></li>
+    </ul>
+  </header>
+  <main>
+    <section id="introduction" class="with-picture">
+      <div>
+        <h2>Why contract testing</h2>
+        <p>Code and interfaces now change quickly, with tools that write code for people, and a small change in one service can break another without anyone noticing. Contract testing finds it before the change is merged. contract_broker keeps the contracts of all services in one place, fails the build when a change breaks one, and draws a map of who depends on whom.</p>
+      </div>
+      <img src="images/contract_testing.png" alt="Two smiling men in suits shaking hands, as two services agree on a contract" width="800" height="818">
+    </section>
+
+    <section id="maven-and-spring" class="with-picture">
+      <div>
+        <h2>Thought for Maven and Spring</h2>
+        <p>The project started as a Maven plugin and a Spring annotation, <code>@ContractProvider</code>, that name where each HTTP call goes. Since then it has grown:</p>
+        <ul>
+          <li>database engines: MySQL, PostgreSQL, Cassandra, DynamoDB, Redis, SQLite and an in-memory store;</li>
+          <li>the history of outages and of broken contracts;</li>
+          <li>teams that own their services;</li>
+          <li>Apache Camel and HTTP library support;</li>
+          <li>a configuration page.</li>
+        </ul>
+      </div>
+      <img src="images/maven_to_spring.png" alt="A smiling runner leaping from Maven to Spring" width="800" height="805">
+    </section>
+
+    <section id="incident-tracking" class="with-picture">
+      <div>
+        <h2>Incident tracking</h2>
+        <p>The project is not only contract testing. It keeps a map of the services and their calls and marks a service as faulty. It then shows the impact: the services that depend on the faulty one, their severity and the affected endpoints, through the REST API and MCP.</p>
+      </div>
+      <img src="images/incident_impact.png" alt="A row of men in suits leaning on each other like falling dominoes, with a warning sign" width="800" height="386">
+    </section>
+
+    <section id="security" class="with-picture">
+      <div>
+        <h2>Security</h2>
+        <p>What was considered about security and TLS:</p>
+        <ul>
+          <li>a token per team for writes; reads are open;</li>
+          <li>passwords and session cookies are sent only over HTTPS or on loopback;</li>
+          <li>HTTPS with your own certificate, and a generated local certificate for the double-click start.</li>
+        </ul>
+        <p>Accepted risks: write tokens and reads travel in clear over plain HTTP, and the initial administrator is public until its password is changed.</p>
+      </div>
+      <img src="images/security.png" alt="A detective with a magnifying glass watching a burglar who picks a lock" width="800" height="792">
+    </section>
+
+    <section id="timeline">
+      <h2>Timeline</h2>
+      <p>From the newest version on the left to the first on the right: scroll to go back.</p>
+      <ol class="timeline">
+        <li><h3>0.6.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Community documents (code of conduct, contributing, security policy, support), Apache Camel 4 without Spring Boot, Camel routes in XML, a splash screen with the changes of each version, and this page.</p></li>
+        <li><h3>0.5.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Apache Camel 4, Apache HttpClient 5 and Retrofit calls are analysed by the Maven plugin; a Camel example; HTTP and HTTPS on localhost with a CA certificate; a shorter README with usage steps.</p></li>
+        <li><h3>0.4.2</h3><time datetime="2026-12-06">2026-12-06</time><p>Fix of the dependency scan of the continuous integration and an update of Guava to a fixed version.</p></li>
+        <li><h3>0.4.1</h3><time datetime="2026-12-06">2026-12-06</time><p>Hardening: sign-in lock and registration limit, TLS for remote database connections, audit of configuration changes, certificate reload, a health route.</p></li>
+        <li><h3>0.4.0</h3><time datetime="2026-12-05">2026-12-05</time><p>Teams own their services and register them with their write token; Teams, Map, API and History pages; rules for the plain HTTP listener.</p></li>
+        <li><h3>0.3.0</h3><time datetime="2026-12-05">2026-12-05</time><p>Six database engines and an in-memory store; the outage endpoint with the affected components; the audit history.</p></li>
+        <li><h3>0.2.0</h3><time datetime="2026-12-05">2026-12-05</time><p>Double-click start with the browser interface over local HTTPS, database set-up, service aliases, the interaction map with faulty services, REST API and MCP.</p></li>
+        <li><h3>0.1.1</h3><time datetime="2026-11-26">2026-11-26</time><p>A fix of the continuous integration for Maven Central rate limits; not visible to users.</p></li>
+        <li><h3>0.1.0</h3><time datetime="2026-11-26">2026-11-26</time><p>Accounts with four roles, the configuration page, HTTPS with TLS 1.3 only, and the container image.</p></li>
+        <li><h3>0.0.1</h3><time datetime="2026-11-26">2026-11-26</time><p>The first version: the broker in Rust (REST API, web page, PostgreSQL, team tokens) and the Maven plugin in Java.</p></li>
+      </ol>
+    </section>
+
+    <section id="downloads">
+      <h2>Downloads</h2>
+      <p>No release exists yet, so there is nothing to download. When one is published, this section lists its executables for Linux, macOS and Windows, the container image, the Java artefacts (the Maven plugin and its libraries) and the Maven Central coordinates. Until then, build from the <a href="https://github.com/andrealorenzani/contract_broker">source code</a>: the README explains how.</p>
+    </section>
+
+    <section id="libraries">
+      <h2>Libraries</h2>
+      <p>The direct libraries of the broker and of the Maven plugin, with the description, copyright holder and licence their own packages state.</p>
+      <h3>Broker (Rust)</h3>
+      <div class="scroll">
+        <table>
+          <tr><th>Library</th><th>What it is for</th><th>Copyright holder</th><th>Licence</th></tr>
+          <tr><td>argon2 0.6.0</td><td>Pure Rust implementation of the Argon2 password hashing function with support for the Argon2d, Argon2i, and Argon2id algorithmic variants</td><td>Copyright (c) 2021-2026 The RustCrypto Project Developers</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>askama 0.16.1</td><td>Type-safe, compiled Jinja-like templates for Rust</td><td>Copyright (c) 2017-2020 Dirkjan Ochtman</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>aws-config 1.13.4</td><td>AWS SDK config and credential provider implementations.</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
+          <tr><td>aws-sdk-dynamodb 1.141.0</td><td>AWS SDK for Amazon DynamoDB</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
+          <tr><td>axum 0.8.9</td><td>HTTP routing and request handling library that focuses on ergonomics and modularity</td><td>Copyright (c) 2019 axum Contributors</td><td>MIT</td></tr>
+          <tr><td>base64 0.23.1</td><td>encodes and decodes base64 as bytes or utf8</td><td>Copyright (c) 2025 Alice Maz, Marshall Pierce</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>chrono 0.4.45</td><td>Date and time library for Rust</td><td>Copyright (c) 2014, Kang Seonghoon.</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>clap 4.6.10</td><td>A simple to use, efficient, and full-featured Command Line Argument Parser</td><td>Copyright (c) Individual contributors</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>directories 6.0.0</td><td>A tiny mid-level library that provides platform-specific standard locations of directories for config, cache and other data on Linux, Windows and macOS by leveraging the mechanisms defined by the XDG base/user directory specifications on Linux, the Known Folder API on Windows, and the Standard Directory guidelines on macOS.</td><td>Copyright (c) 2018 directories-rs contributors</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>futures-util 0.3.34</td><td>Common utilities and extension traits for the futures-rs library.</td><td>Copyright (c) 2016 Alex Crichton</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>http-body-util 0.1.5</td><td>Combinators and adapters for HTTP request or response bodies.</td><td>Copyright (c) 2019-2026 Sean McArthur &amp; Hyper Contributors</td><td>MIT</td></tr>
+          <tr><td>hyper-util 0.1.21</td><td>hyper utilities</td><td>Copyright (c) 2023-2025 Sean McArthur</td><td>MIT</td></tr>
+          <tr><td>open 5.4.5</td><td>Open a path or URL using the program configured on the system</td><td>Copyright © 2015 Sebastian Thiel</td><td>MIT</td></tr>
+          <tr><td>rand 0.10.4</td><td>Random number generators and other randomness functionality.</td><td>Copyright 2018 Developers of the Rand project</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>rcgen 0.14.10</td><td>Rust X.509 certificate generator</td><td>Copyright (c) 2019-2026 est31 and contributors</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>redis 1.8.3</td><td>Redis driver for Rust.</td><td>Copyright (c) 2022 by redis-rs contributors</td><td>BSD-3-Clause</td></tr>
+          <tr><td>rmcp 3.12.1</td><td>Rust SDK for Model Context Protocol</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
+          <tr><td>rpassword 7.5.5</td><td>Read passwords in console applications (unix, windows, macos, wasm).</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
+          <tr><td>rustls 0.23.46</td><td>Rustls is a modern TLS library written in Rust.</td><td>Copyright (c) 2016, Joseph Birr-Pixton</td><td>Apache-2.0 OR ISC OR MIT</td></tr>
+          <tr><td>rustls-native-certs 0.8.5</td><td>rustls-native-certs allows rustls to use the platform native certificate store</td><td>Copyright (c) 2016, Joseph Birr-Pixton</td><td>Apache-2.0 OR ISC OR MIT</td></tr>
+          <tr><td>rustls-pki-types 1.16.0</td><td>Shared types for the rustls PKI ecosystem</td><td>Copyright (c) 2023 Dirkjan Ochtman</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>scylla 1.10.0</td><td>Async CQL driver for Rust, optimized for ScyllaDB, fully compatible with Apache Cassandra™</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>serde 1.0.229</td><td>A generic serialization/deserialization framework</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>serde_json 1.0.154</td><td>A JSON serialization file format</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>sha2 0.11.2</td><td>Pure Rust implementation of the SHA-2 hash function family including SHA-224, SHA-256, SHA-384, and SHA-512.</td><td>Copyright (c) 2016-2026 The RustCrypto Project Developers</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>sqlx 0.9.1</td><td>The Rust SQL Toolkit. An async, pure Rust SQL crate featuring compile-time checked queries without a DSL. Supports PostgreSQL, MySQL, and SQLite.</td><td>Copyright (C) SQLx Contributors</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>thiserror 2.0.21</td><td>derive(Error)</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>time 0.3.55</td><td>Date and time library. Fully interoperable with the standard library. Mostly compatible with #![no_std].</td><td>Copyright (c) Jacob Pratt et al.</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>tokio 1.54.1</td><td>An event-driven, non-blocking I/O platform for writing asynchronous I/O backed applications.</td><td>Copyright (c) Tokio Contributors</td><td>MIT</td></tr>
+          <tr><td>tokio-rustls 0.26.6</td><td>Asynchronous TLS/SSL streams for Tokio using Rustls.</td><td>Copyright (c) 2017 quininer kel</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>toml 1.2.3</td><td>A native Rust encoder and decoder of TOML-formatted files and streams. Provides implementations of the standard Serialize/Deserialize traits for TOML data to facilitate deserializing and serializing Rust structures.</td><td>Copyright (c) Individual contributors</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>tower 0.5.3</td><td>Tower is a library of modular and reusable components for building robust clients and servers.</td><td>Copyright (c) 2019 Tower Contributors</td><td>MIT</td></tr>
+          <tr><td>tower-http 0.7.1</td><td>Tower middleware and utilities for HTTP clients and servers</td><td>Copyright (c) 2019-2021 Tower Contributors</td><td>MIT</td></tr>
+          <tr><td>tracing 0.1.44</td><td>Application-level tracing for Rust.</td><td>Copyright (c) 2019 Tokio Contributors</td><td>MIT</td></tr>
+          <tr><td>tracing-subscriber 0.3.23</td><td>Utilities for implementing and composing `tracing` subscribers.</td><td>Copyright (c) 2019 Tokio Contributors</td><td>MIT</td></tr>
+          <tr><td>url 2.5.9</td><td>URL library for Rust, based on the WHATWG URL Standard</td><td>Copyright (c) 2013-2025 The rust-url developers</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>uuid 1.29.3</td><td>A library to generate and parse UUIDs.</td><td>Copyright (c) 2014 The Rust Project Developers</td><td>Apache-2.0 OR MIT</td></tr>
+          <tr><td>x509-parser 0.18.1</td><td>Parser for the X.509 v3 format (RFC 5280 certificates)</td><td>Copyright (c) 2017 Pierre Chifflier</td><td>MIT OR Apache-2.0</td></tr>
+        </table>
+      </div>
+      <h3>Maven plugin (Java)</h3>
+      <div class="scroll">
+        <table>
+          <tr><th>Library</th><th>What it is for</th><th>Copyright holder</th><th>Licence</th></tr>
+          <tr><td>jackson-databind 2.23.0</td><td>General data-binding functionality for Jackson: works on core streaming API</td><td>Copyright 2007-, Tatu Saloranta</td><td>Apache License 2.0</td></tr>
+          <tr><td>jackson-dataformat-yaml 2.23.0</td><td>Support for reading and writing YAML-encoded data via Jackson abstractions.</td><td>Copyright 2007-, Tatu Saloranta</td><td>Apache License 2.0</td></tr>
+          <tr><td>swagger-parser-v3 2.1.49</td><td>The package gives only its name as description; the plugin uses it to read OpenAPI documents</td><td>not stated by the package</td><td>Apache License 2.0</td></tr>
+          <tr><td>swagger-parser-v2-converter 2.1.49</td><td>The package gives only its name as description; the plugin uses it to read Swagger 2 documents</td><td>not stated by the package</td><td>Apache License 2.0</td></tr>
+          <tr><td>asm 9.11.1</td><td>ASM, a very small and fast Java bytecode manipulation framework</td><td>not stated by the package (organization: OW2)</td><td>BSD-3-Clause</td></tr>
+          <tr><td>asm-tree 9.11.1</td><td>Tree API of ASM, a very small and fast Java bytecode manipulation framework</td><td>not stated by the package (organization: OW2)</td><td>BSD-3-Clause</td></tr>
+        </table>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <p>Page updated on 6 December 2026 before the first release.</p>
+    <p>Copyright (C) 2026 <a href="https://andrealorenzani.github.io">Andrea Lorenzani</a>.</p>
+    <p>Released under the GNU General Public License v3.0. See <a href="https://github.com/andrealorenzani/contract_broker/blob/main/LICENSE">LICENSE</a>, and the <a href="https://github.com/andrealorenzani/contract_broker">source code</a> on GitHub.</p>
+  </footer>
+</body>
+</html>

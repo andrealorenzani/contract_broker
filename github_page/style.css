@@ -1,0 +1,27 @@
+/* The project page: static, no script, no web font. */
+:root { --ink: #1c2430; --muted: #57606a; --line: #d0d7de; --accent: #0b5cad; --soft: #f2f4f7; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: var(--ink); line-height: 1.55; background: #fff; }
+a { color: var(--accent); }
+.top { background: var(--ink); color: #fff; padding: 1.2rem 1.5rem; }
+.top a { color: #9ecbff; }
+.top h1 { display: inline-block; margin: 0 1rem 0 0; font-size: 1.8rem; }
+.download { display: inline-block; padding: 0.3rem 0.9rem; border-radius: 6px; background: #2da44e; color: #fff !important; font-weight: 600; text-decoration: none; }
+.links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin: 0.8rem 0 0; padding: 0; list-style: none; font-size: 0.95rem; }
+main { max-width: 62rem; margin: 0 auto; padding: 0 1.5rem 2rem; }
+section { padding: 1.5rem 0; border-bottom: 1px solid var(--line); }
+section h2 { margin: 0 0 0.6rem; }
+.with-picture { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; }
+.with-picture > div { flex: 1 1 22rem; min-width: 0; }
+.with-picture img { flex: 0 1 18rem; width: 18rem; max-width: 100%; height: auto; }
+.timeline { display: flex; flex-direction: row; gap: 1rem; margin: 0; padding: 0.5rem 0 1rem; list-style: none; overflow-x: auto; }
+.timeline li { flex: 0 0 15rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.timeline h3 { margin: 0; }
+.timeline time { color: var(--muted); font-size: 0.85rem; }
+.timeline p { margin: 0.4rem 0 0; font-size: 0.92rem; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { border: 1px solid var(--line); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+th { background: var(--soft); }
+.scroll { overflow-x: auto; }
+footer { max-width: 62rem; margin: 0 auto; padding: 1rem 1.5rem 2rem; color: var(--muted); font-size: 0.9rem; }
+footer p { margin: 0.2rem 0; }

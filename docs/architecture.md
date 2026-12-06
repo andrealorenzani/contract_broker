@@ -46,8 +46,12 @@ flowchart LR
 - [Team removal, reassignment and owner checks](architecture-removal.md) (0.4.0; REQ-081, REQ-082): what a removal deletes, the reassignment, the atomic owner check per engine, the broken-contract archive.
 - [Interface menu, pages and filters](architecture-ui.md) (0.4.0): Teams, Map and API pages, Configuration sections, account page.
 - [Listeners and token calls](architecture-listeners.md) (0.4.0): HTTPS main listener, plain token listener, peer rule and its allow-list.
-- [Libraries](architecture-libraries.md) (0.5.0, planned): Apache Camel 4 routes and REST DSL, Apache HttpClient 5 and Retrofit calls, bytecode models and their limits.
-- [Localhost](architecture-localhost.md) (0.5.0, planned): HTTP and HTTPS on `localhost`, the operator's certificate, the plugin's CA file.
+- [Libraries](architecture-libraries.md) (0.5.0, built): Apache Camel 4 routes and REST DSL, Apache HttpClient 5 and Retrofit calls, bytecode models and their limits.
+- [Localhost](architecture-localhost.md) (0.5.0, built): HTTP and HTTPS on `localhost`, the operator's certificate, the plugin's CA file.
+- [Standalone Camel and XML routes](architecture-camel.md) (0.6.0): which projects the plugin accepts, Camel 4 without Spring Boot, Camel XML route files and their provider link.
+- [Splash screen](architecture-splash.md) (0.6.0): the splash on every page once per browser per version, the picture and the changes embedded at build time.
+- [Community documents and project page](architecture-page.md) (0.6.0): the GitHub community files, the static project page in `github_page/`, its pictures and the Pages workflow.
+
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
 - [Hardening](architecture-hardening.md) (0.4.1): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, browser and measurement checks; measured results in [measures](architecture-measures.md).
@@ -72,6 +76,8 @@ flowchart LR
 
 - 0.4.0: team ownership replaces grants, the registration route claims a service for a token team, the token listener serves token calls over plain HTTP, the peer rule decides the routes of plain connections, the interface gets Teams, Map filters, an API page, a five-section Configuration page and an account page (ADR-100 to ADR-112). Removing a team deletes its services; an administrator reassigns a service; every write checks the owner in its own atomic step; the broken-contract history of a removed team is archived (ADR-113 to ADR-120; [removal](architecture-removal.md)).
 
-- 0.5.0 (planned): Camel 4 and two more HTTP libraries as bytecode models of the same analysis, no runtime dependency added; localhost over HTTP and HTTPS with the operator's certificate and the plugin's CA file, no broker behaviour change.
+- 0.5.0 (built): Camel 4 and two more HTTP libraries as bytecode models of the same analysis, no runtime dependency added; localhost over HTTP and HTTPS with the operator's certificate and the plugin's CA file, no broker behaviour change.
+
+- 0.6.0: standalone Camel 4 and Camel XML routes read by the plugin with the same analysis and a hardened XML parser; a splash screen embedded in the broker, once per browser per version; community files and a static project page with a Pages workflow; no runtime dependency added.
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

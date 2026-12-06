@@ -1,6 +1,6 @@
 [package]
 name = "contract_broker"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
@@ -51,6 +51,7 @@ x509-parser = "0.18.1"
 
 [dev-dependencies]
 futures-core = "0.3.31"
+png = "0.18.1"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
 testcontainers-modules = { version = "0.15.0", features = ["blocking", "postgres"] }

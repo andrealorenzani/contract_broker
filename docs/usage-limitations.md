@@ -80,7 +80,7 @@ Distribution:
 
 Camel, Apache HttpClient 5 and Retrofit (0.5.0):
 
-- The Camel routes of the XML and YAML DSL are not read, and only `camel-http` calls are read (other components are not checked).
+- The Camel routes of the YAML DSL are not read, and only `camel-http` calls are read (other components are not checked).
 - When a Camel route has no `httpMethod` and no method header, the analysis takes `POST` for a route with a body and `GET` otherwise; this is an assumption, not checked on real calls.
 - The response of a Camel or Apache HttpClient 5 call carries no fields, so a change in a response field used by a consumer is not detected for these calls.
 - The `java.net.http` (JDK) and Jersey clients are not analysed.

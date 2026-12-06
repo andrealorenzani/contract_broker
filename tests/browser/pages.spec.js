@@ -9,6 +9,21 @@ const { test, expect } = require("@playwright/test");
 
 const PASSWORD = "browser-check-password";
 
+// The splash screen is checked in splash.spec.js; here it is recorded as already shown, because an
+// open modal dialog would block every click of the pages.
+const VERSION = fs
+  .readFileSync(__dirname + "/../../Cargo.toml", "utf8")
+  .match(/^version = "([^"]+)"/m)[1];
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript((version) => {
+    try {
+      window.localStorage.setItem("contract-broker.splash", version);
+    } catch (error) {
+      // Storage may be refused on some origins.
+    }
+  }, VERSION);
+});
+
 // Collects the script errors of a page. The only accepted console error is the icon that the
 // content security policy refuses.
 function watch(page) {

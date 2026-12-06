@@ -10,6 +10,7 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Favicon** — the web pages have no favicon, so browsers show a generic icon. Owner decision: yes (the icon design). (source: 0.4.0, open item).
 - **Map folding for crowded maps** — a large map wrapped per team can become hard to read; folding groups or services would keep it usable (source: 0.4.0, postponed from the 0.4.0 request).
 
+- **Splash shown once per origin** — the splash is remembered per browser and per origin (scheme, host and port), so the HTTPS listener and the plain token listener each show it once; accepted as built (source: 0.6.0, architecture decision).
 - **Single sign-on** — accounts are local to the broker and their passwords are set by hand; an external identity provider would remove that manual work (source: 0.0.1, postponed in the business scope).
 - **Custom roles** — 0.1.0 has four fixed roles (`untrusted`, `reader`, `writer`, `admin`); roles built from a list of rights would fit other organisations (source: 0.1.0, business decision).
 - **Sign-in for REST reads** — the REST API stays open to reads in 0.1.0, so an untrusted account can read everything it shows; requiring an account for reads would close that gap (source: 0.1.0, business decision).
@@ -17,7 +18,8 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Gradle support** — the Maven plugin only covers Maven builds (source: 0.0.1, out of scope).
 - **Spring Boot 2.x support** — projects on Spring Boot 2.x are refused today (source: 0.0.1, out of scope).
 - **Other protocols** — gRPC, GraphQL and messaging contracts are not checked (source: 0.0.1, out of scope).
-- **Camel XML and YAML DSL** — Camel routes written in XML or YAML are not analysed; only the Java DSL is covered by 0.5.0 (source: 0.5.0, postponed from the 0.5.0 request).
+- **Camel YAML DSL** — Camel routes written in YAML are not analysed; the Java DSL is covered by 0.5.0 and the XML DSL is covered by 0.6.0 (source: 0.6.0, postponed from the 0.6.0 request).
+- **Camel 3** — a Spring Boot 3 project with Camel 3 on the classpath stops the build with a clear message; their analysis is not planned yet (source: 0.6.0, postponed from the 0.6.0 request).
 - **Other Camel components** — only `camel-http` is analysed; other Camel components are not checked (source: 0.5.0, postponed from the 0.5.0 request).
 - **JDK HTTP client and Jersey client** — calls made with `java.net.http` and with the Jersey client are not analysed; the JDK client needs no extra library (source: 0.5.0, postponed from the 0.5.0 request).
 - **HttpClient async API and HttpClient 4** — the asynchronous API of Apache HttpClient 5 and the HttpClient 4 library are not analysed (source: 0.5.0, postponed from the 0.5.0 request, ADR-144).
@@ -41,7 +43,10 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Outage reports by monitoring tools** — a provider's outage needs a token whose scope covers that provider, so the provider's own team reports it; a shared reporting token for monitoring tools would need a new scope (source: 0.3.0, architecture security).
 
 
+- **Translations of the project page** — the project page is in English only; a translation would need a copy of each page per language (source: 0.6.0, postponed from the 0.6.0 request).
+
 ## Performance
+- **Splash picture size** — the splash picture adds 1.2 MB to the binary and to the container image; a lossless recompression would reduce it (source: 0.6.0, postponed in the architecture decisions).
 - **Analysis time and jar size at release** — measure the analysis time of a project and the size of the Maven plugin jar, with the Camel, Apache HttpClient 5 and Retrofit libraries, at each release (source: 0.5.0, quality measure).
 
 - **Cassandra core partition growth** — the `core` partition holds the verification results and the outage history and is never purged, so it grows with use; a purge rule or a split of the partition would bound it. Owner decision: yes (retention rule). (source: 0.4.0, known limitation).
@@ -67,6 +72,9 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Packaging
 
+- **Container build context** — the Dockerfile and `.dockerignore` must include the splash picture, the changelog and the release notes, or the image build misses them (source: 0.6.0, architecture).
+- **Release notes before the tag** — the release clean-up must not empty the splash picture source, and the release notes folder must exist before the tag is created (source: 0.6.0, architecture).
+
 - **First registry push** — the publication to the GitHub Container Registry and the package visibility are unproven until the first `v*` tag; if the push is refused, REQ-042 reopens (source: 0.1.0, code).
 - **Other container registries** — 0.1.0 publishes the image to the GitHub Container Registry only; Docker Hub or another registry would reach other users (source: 0.1.0, business future work).
 - **Multi-architecture container images** — REQ-041 and REQ-042 do not state the processor architectures; images for several architectures would run on more hosts (source: 0.1.0, business future work).
@@ -80,10 +88,16 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **One TLS crypto provider** — the build links two rustls crypto providers; using one would simplify the dependency tree (source: 0.3.0, architecture).
 - **macOS and Windows builds with the new dependencies** — the macOS and Windows executables have not been compiled with the new database drivers yet (source: 0.3.0, open item).
 
+- **Picture sources in the repository** — `assets/images/` holds the splash and project page pictures and is not committed yet; committing it lets the build and the page use their sources (source: 0.6.0, repository state).
+- **Full Docker image build** — the full image build was not run for 0.6.0; check it at the first release, and make sure the image build finds `releases/*/RELEASE_NOTES.md` in the tagged source (source: 0.6.0, not run).
+- **Project page libraries and timeline** — the libraries table and the timeline of the project page are written by hand at each release; a small generator script, reading the POMs, `Cargo.toml` and the changelog, would remove that work (source: 0.6.0, release work).
+
 ## Security
 
 - **Protection for calls over plain HTTP** — in 0.4.0 reads and write tokens are accepted over plain HTTP without encryption, so team tokens travel in clear on the network without a certificate; a protection for these calls is open. Owner decision: yes (keep the risk, or require TLS for team tokens). (source: 0.4.0, known limitation and user decision on reads over plain HTTP).
 
+- **Owner settings on GitHub** — the project page in `github_page/` is published only after the owner sets the GitHub Pages source to GitHub Actions in the repository settings, and the issue forms need issues enabled; these are owner tasks outside the repository (source: 0.6.0, owner task).
+- **Private vulnerability reporting** — the security policy points to GitHub private vulnerability reporting, which the owner must enable in the repository settings; this is an owner task outside the repository (source: 0.6.0, owner task).
 - **E-mail confirmation of registration** — accounts are created without proof of an e-mail address; a confirmation step would limit fake accounts (source: 0.1.0, business future work).
 - **Two-factor sign-in** — the sign-in uses a password only; a second factor would protect the configuration page (source: 0.1.0, business future work).
 - **Password policy beyond length** — 0.1.0 requires at least 12 characters; complexity or breach checks would strengthen passwords (source: 0.1.0, business future work).
@@ -107,6 +121,8 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 
 ## Quality
 
+- **Compact the architecture design notes at release** — the architecture design notes, about 530 lines, are compacted at release (source: 0.6.0, architecture).
+
 - **Response fields for HttpClient 5 and Camel calls** — the response type of these calls is not recorded, so a breaking change of a response field used by a consumer is not detected for them, the same limit as OkHttp (source: 0.5.0, known limitation, ADR-143 and ADR-144).
 - **Advisory gate by severity** — the RustSec advisory check of REQ-088 fails on every vulnerability advisory, because RustSec entries do not always carry a severity; a rule by advisory class would let known low-impact entries pass (source: 0.4.1, known limitation).
 - **Confirm the first CI run on 0.1.1** — the Google mirror and the Maven cache changes are unproven until the first CI run after 0.1.1 is green; check the logs and the mirror use (source: 0.1.1, CI fix).
@@ -121,6 +137,9 @@ Ideas for future versions, grouped by area. Each item names the version it comes
 - **Size and build time at release** — measure the container image size, the executable size and the build time at each release, since the new database drivers add weight (source: 0.3.0, architecture risk).
 
 - **Real AWS DynamoDB and multi-node Cassandra** — not tested yet against the real AWS DynamoDB service or a Cassandra cluster of several nodes; the TLS tests of MySQL, Redis and Cassandra run against containers (REQ-112), and TLS conformance tests are not done. Owner decision: no. (source: 0.3.0 and 0.4.0, architecture quality)
+
+- **Browser specs not run** — `tests/browser/splash.spec.js` and `tests/browser/pages.spec.js` are written but were not run for 0.6.0; run them in the browser check before the release (source: 0.6.0, not run).
+- **Flaky Cassandra conformance test** — the Cassandra "concurrent replacements" test is flaky under load; make it deterministic or give it its own load bound (source: 0.6.0, test run).
 
 ## Not planned
 

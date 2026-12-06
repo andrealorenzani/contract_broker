@@ -204,14 +204,49 @@ final class CamelModel {
       engine.unresolved(call, request, "a configuration key of the Camel URI is missing");
       return null;
     }
-    text = resolved.get().trim();
+    Reading reading = read(resolved.get().trim(), request.field("dynamic") != null);
+    if (reading.problem() != null) {
+      engine.unresolved(call, request, reading.problem());
+      return null;
+    }
+    if (reading.target() == null) {
+      return null;
+    }
+    String verb = reading.target().verb();
+    request = request.with("uri", new Value.Constant(reading.target().uri()));
+    if (verb != null) {
+      request = request.with("method", new Value.EnumValue(verb));
+    } else if (method != null) {
+      request = request.with("method", method);
+    } else if (request.field("method") == null) {
+      request =
+          request.with(
+              "method", new Value.EnumValue(request.field("body") == null ? "GET" : "POST"));
+    }
+    return engine.emit(call, request);
+  }
+
+  /** An HTTP endpoint URI without the options of the endpoint itself, and the method it names. */
+  record Target(String uri, String verb) {}
+
+  /**
+   * What a URI text gives: an HTTP target, or the reason it cannot be read; both null when the
+   * URI is not an HTTP call.
+   */
+  record Reading(Target target, String problem) {}
+
+  /**
+   * Reads a Camel endpoint URI (placeholders already resolved, trimmed).
+   *
+   * @param dynamic whether a header of the route sets the URI or the path at run time
+   */
+  static Reading read(String uriText, boolean dynamic) {
+    String text = uriText;
     boolean http = startsWithScheme(text, "http") || startsWithScheme(text, "https");
     boolean simple = text.contains("${") || text.contains("$simple{");
     if (!http) {
-      if (simple && (text.startsWith("${") || text.startsWith("$simple{"))) {
-        engine.unresolved(call, request, "the Camel URI uses the simple language");
-      }
-      return null;
+      boolean language = simple && (text.startsWith("${") || text.startsWith("$simple{"));
+      return new Reading(null, language ? "the Camel URI uses the simple language" : null);
     }
     if (simple) {
       // A header in the path is a variable of the path; anything else is computed at run time.
@@ -219,14 +254,12 @@ final class CamelModel {
       String converted = SIMPLE_VARIABLE.matcher(text).replaceAll("{$1}");
       if (authority < 0 || text.indexOf("${") >= 0 && text.indexOf("${") < authority
           || converted.contains("${") || converted.contains("$simple{")) {
-        engine.unresolved(call, request, "the Camel URI uses the simple language");
-        return null;
+        return new Reading(null, "the Camel URI uses the simple language");
       }
       text = converted;
     }
-    if (request.field("dynamic") != null) {
-      engine.unresolved(call, request, "the URI or the path is set in a header");
-      return null;
+    if (dynamic) {
+      return new Reading(null, "the URI or the path is set in a header");
     }
     text = text.replaceFirst("^(?i)(https?):(?!//)", "$1://");
     int question = text.indexOf('?');
@@ -244,17 +277,8 @@ final class CamelModel {
         }
       }
     }
-    request = request.with("uri", new Value.Constant(kept.isEmpty() ? base : base + "?" + String.join("&", kept)));
-    if (verb != null) {
-      request = request.with("method", new Value.EnumValue(verb));
-    } else if (method != null) {
-      request = request.with("method", method);
-    } else if (request.field("method") == null) {
-      request =
-          request.with(
-              "method", new Value.EnumValue(request.field("body") == null ? "GET" : "POST"));
-    }
-    return engine.emit(call, request);
+    return new Reading(
+        new Target(kept.isEmpty() ? base : base + "?" + String.join("&", kept), verb), null);
   }
 
   /** The text known before the first computed part of a URI. */

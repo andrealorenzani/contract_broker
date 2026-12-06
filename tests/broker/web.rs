@@ -72,6 +72,7 @@ async fn the_sign_in_and_configuration_pages_load_one_own_script() {
         for part in [
             "default-src 'none'",
             "script-src 'self';",
+            "img-src 'self';",
             "connect-src 'self';",
             "form-action 'none'",
             "frame-ancestors 'none'",
@@ -85,7 +86,9 @@ async fn the_sign_in_and_configuration_pages_load_one_own_script() {
     }
     for (path, kind) in [
         ("/static/app.js", "text/javascript; charset=utf-8"),
+        ("/static/splash.js", "text/javascript; charset=utf-8"),
         ("/static/style.css", "text/css; charset=utf-8"),
+        ("/static/splash_screen.png", "image/png"),
     ] {
         let asset = app.get(path).await;
         assert_eq!(asset.status, StatusCode::OK, "{path}");
@@ -93,6 +96,44 @@ async fn the_sign_in_and_configuration_pages_load_one_own_script() {
         assert_eq!(asset.headers[header::CACHE_CONTROL], "max-age=3600");
         assert_eq!(asset.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
     }
+}
+
+// covers: REQ-131, REQ-132, REQ-133
+#[tokio::test]
+async fn every_page_carries_the_splash_and_the_image_is_the_delivered_file() {
+    let app = App::new().await;
+    let reader = app.signed_in("reader", Role::Reader).await;
+    let version = env!("CARGO_PKG_VERSION");
+    for (path, scripted) in [
+        ("/login", true),
+        ("/config", true),
+        ("/static/splash.js", false),
+    ] {
+        let page = app.get(path).await;
+        assert_eq!(page.status, StatusCode::OK, "{path}");
+        if scripted {
+            assert!(
+                page.text
+                    .contains("<script src=\"/static/splash.js\" defer></script>")
+            );
+            assert!(
+                page.text.contains(&format!("data-version=\"{version}\"")),
+                "{path}"
+            );
+            assert!(page.text.contains(&format!("Version {version}")), "{path}");
+        }
+    }
+    let read = open(&app, &reader, "/").await;
+    assert!(read.text.contains("<dialog id=\"splash\""), "{}", read.text);
+    assert!(read.text.contains(&format!("data-version=\"{version}\"")));
+    assert_eq!(read.text.matches("<script").count(), 1, "{}", read.text);
+    let image = app.get("/static/splash_screen.png").await;
+    let file = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/assets/images/splash_screen.png"
+    ))
+    .unwrap();
+    assert_eq!(image.bytes, file);
 }
 
 // covers: REQ-007, REQ-026
@@ -150,15 +191,19 @@ async fn the_pages_show_services_callers_deployments_and_results() {
             page.text
         );
     }
-    assert!(!page.text.contains("<img"), "{}", page.text);
-    assert!(!page.text.contains("<script"));
+    // The only picture and the only script of a reading page belong to the splash screen.
+    assert_eq!(page.text.matches("<img").count(), 1, "{}", page.text);
+    assert_eq!(page.text.matches("<script").count(), 1, "{}", page.text);
+    assert!(!page.text.contains("/static/app.js"));
     assert!(!page.text.contains("<form"));
     for reply in [&index, &page] {
         let csp = reply.headers[header::CONTENT_SECURITY_POLICY]
             .to_str()
             .unwrap();
         assert!(
-            csp.starts_with("default-src 'none'; style-src 'self'"),
+            csp.starts_with(
+                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+            ),
             "{csp}"
         );
         assert_eq!(reply.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");

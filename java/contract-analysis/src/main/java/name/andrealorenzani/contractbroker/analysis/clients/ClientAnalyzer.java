@@ -24,7 +24,7 @@ import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
-/** Finds the outgoing HTTP calls of a project. */
+/** Finds the outgoing HTTP calls of a project: its code and its Camel XML routes. */
 public final class ClientAnalyzer {
   private ClientAnalyzer() {}
 
@@ -55,8 +55,13 @@ public final class ClientAnalyzer {
     methods.forEach(m -> run(engine, m, true, warnings));
     new InterfaceClients(engine).analyse();
     Observations.Selection selection = engine.observations().select(called::contains);
-    return new Result(
-        numbered(selection.calls()), selection.unresolved(), warnings, engine.restOperations());
+    XmlRoutes.Result xml = XmlRoutes.analyse(engine, warnings);
+    xml.rest().forEach(engine::rest);
+    List<Call> calls = new ArrayList<>(selection.calls());
+    calls.addAll(xml.calls());
+    List<Unresolved> unresolved = new ArrayList<>(selection.unresolved());
+    unresolved.addAll(xml.unresolved());
+    return new Result(numbered(calls), unresolved, warnings, engine.restOperations());
   }
 
   /** The methods that other methods of the project call. */

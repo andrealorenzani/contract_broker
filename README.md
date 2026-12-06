@@ -1,8 +1,8 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.5.0-blue)
+![version](https://img.shields.io/badge/version-0.6.0-blue)
 ![coverage](https://img.shields.io/badge/coverage-96.5%25-brightgreen)
-![java_coverage](https://img.shields.io/badge/java_coverage-92.9%25-green)
+![java_coverage](https://img.shields.io/badge/java_coverage-93.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
 ![axum](https://img.shields.io/badge/axum-0.8.9-blue)
@@ -17,6 +17,7 @@
 - [What the project is](#what-the-project-is)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Latest changes](#latest-changes)
 - [Documentation](#documentation)
 - [Licence](#licence)
 
@@ -78,13 +79,13 @@ The steps below run a broker on your machine over plain HTTP and publish one ser
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>0.5.0</version>
+     <version>0.6.0</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>0.5.0</version>
+     <version>0.6.0</version>
      <configuration>
        <brokerUrl>http://127.0.0.1:8080</brokerUrl>
        <environment>test</environment>
@@ -128,6 +129,14 @@ The steps below run a broker on your machine over plain HTTP and publish one ser
 
 7. **Examples**: [example/](example/README.md) holds two Spring Boot services and two Apache Camel services that publish in the same way.
 
+## Latest changes
+
+- **0.6.0** — Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin; Spring Boot 3 projects with Camel 3 stop the build with a clear message; a splash screen per version is shown once per browser; community documents on GitHub and a project page with transparent pictures.
+- **0.5.0** — the Maven plugin analyses Apache Camel 4 routes and REST DSL endpoints, Apache HttpClient 5 and Retrofit calls; HTTP and HTTPS on `localhost` are documented and checked, with the plugin's `caCertificate` file; an example of Camel producer and consumer; the README is a short guide and the usage details are in these documents.
+- **0.4.1** — hardening: a sign-in lock after 5 failed attempts (15 minutes) and a registration limit of 10 per hour per client address; a `/health` route, the `contract_broker health` command and a container health check; certificate reload on the configuration page and an expiry warning at start-up; accepted host names for a reverse proxy; the set-up page shows why a database does not connect; configuration changes in the history; Spring Boot 4 projects and an optional `caCertificate` file in the Maven plugin; paged Cassandra and DynamoDB reads; pinned base images; the database TLS rule covers Cassandra nodes.
+
+Older changes: [changelog](docs/changelog.md) and the release notes in [releases](releases/).
+
 ## Documentation
 
 - [Usage](docs/usage.md): every usage step in detail, the broker options, HTTPS, accounts, the plugin, the decorations, the known limitations and the latest changes.
@@ -137,6 +146,7 @@ The steps below run a broker on your machine over plain HTTP and publish one ser
 - [Code](docs/code.md)
 - [Changelog](docs/changelog.md)
 - [Roadmap](docs/roadmap.md)
+- Community: [Contributing](CONTRIBUTING.md), [Code of conduct](CODE_OF_CONDUCT.md), [Security policy](SECURITY.md), [Getting help](SUPPORT.md).
 
 ## Licence
 

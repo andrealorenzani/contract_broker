@@ -2,6 +2,19 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 0.6.0 — 2026-12-06 18:52 +0000
+### Added
+- Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin (REQ-124 to REQ-144, built; `docs/business-camel.md`).
+- A splash screen per broker version, shown once per browser in the broker and on the configuration page (`docs/business-splash.md`).
+- Community documents on GitHub: code of conduct, contributing guide, security policy, support and issue forms (`docs/business-community.md`).
+- A project page in `github_page/` with introduction, topic sections, timeline, downloads, libraries and footer, with transparent PNG pictures (`docs/business-page.md`).
+- Architecture for the standalone Camel 4, Camel XML routes, splash screen and project page, now built: Camel 4 projects without Spring Boot and Camel XML route files read with a hardened XML parser (`docs/architecture-camel.md`); a splash screen embedded in the broker, shown once per browser (`docs/architecture-splash.md`); the community files and the project page with its pictures and the Pages workflow (`docs/architecture-page.md`); the overview in `docs/architecture.md`.
+
+### Changed
+- Maven plugin: a Spring Boot 3 project with Camel 3 on the classpath now stops the build with a clear message.
+- Documentation: the business requirements for 0.6.0 are split into `docs/business-community.md`, `docs/business-camel.md`, `docs/business-splash.md` and `docs/business-page.md`, indexed from `docs/business.md`.
+- Roadmap: the Camel XML DSL item is removed (delivered in 0.6.0); Camel YAML DSL, Camel 3, other Camel components and the JDK and Jersey clients stay in the roadmap; the owner settings (GitHub Pages, private vulnerability reporting) are listed; the 0.6.0 architecture markers of the architecture documents are set to built, and the Camel library line is updated.
+
 ## 0.5.0 — 2026-12-06 10:13 +0000
 ### Added
 - Business requirements for the Apache Camel, HTTP library and usage version (REQ-116 to REQ-123): the plugin analyses Apache Camel 4 Java DSL projects on Spring Boot 3.x or later (`camel-http` calls, REST DSL endpoints and `@ContractProvider` decoration), Apache HttpClient 5 classic API and Retrofit calls, an example of Camel producer and consumer, and a README of short usage steps with linked usage documents, working over HTTP and HTTPS on localhost (`docs/business-camel.md`, `docs/business-usage.md`).

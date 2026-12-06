@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/andrealorenzani/contract_broker/security/advisories/new
+    about: Use private vulnerability reporting. Never describe a vulnerability in a public issue.
