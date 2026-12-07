@@ -19,7 +19,7 @@
 - docs/code-broker.md § Accounts — L84-87 (4 lines)
 - docs/code-broker.md § Administration — L88-107 (20 lines)
 - docs/code-broker.md § REST API — L108-133 (26 lines)
-- docs/code-broker.md § Main patterns — L134-143 (10 lines)
+- docs/code-broker.md § Main patterns — L134-144 (11 lines)
 - docs/code-index.md § Code index — L1-7 (7 lines)
 - docs/code-index.md § Broker (Rust) — L8-35 (28 lines)
 - docs/code-index.md § Storage (Rust) — L36-45 (10 lines)
@@ -173,6 +173,7 @@ SPDX header on every .rs/.java (also build.rs, app.js, Dockerfile). `// covers: 
 - `src/store/sql_common.rs` (1745 lines, included by mysql.rs and sqlite.rs) and `src/store/kv/store.rs` (1644) are the largest modules; a split by store trait would read better, not done (no behaviour gain, high churn).
 - Cassandra conformance `concurrent replacements` failed twice in 1.0.1 on a loaded machine (CAS write timeouts): fixed by one LWT at a time per backend (`CassandraBackend::turn`). Flaky once, not reproduced: `accounts::the_initial_administrator_must_change_its_password_first` (thread-local log capture under load).
 - testcontainers 0.27.3 (pinned by testcontainers-modules 0.15.0).
+- serde_json has `raw_value` on (axum, sqlx): the parser expands a `$serde_json::private::RawValue` object into a `Value` with a fresh depth budget, so `definitions::parse` checks the depth (127) again on the value. 1.0.2: 1.0.156 -> 1.0.157 (RUSTSEC-2026-0649/0650).
 - cargo deny: duplicates warnings only (base64, digest, getrandom, hashbrown, rand, sha1, syn, windows-sys ...), all transitive.
 
 ## Libraries (0.6.1 release)

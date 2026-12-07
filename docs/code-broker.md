@@ -141,3 +141,4 @@ curl -b jar -H 'Content-Type: application/json' -H "X-CSRF-Token: $TOKEN" \
 - Other changes that must not race (last administrator, tokens, a new session against a password reset) lock the rows they depend on.
 - Names start with a letter or digit and hold only letters, digits, `.`, `_`, `-` (100 characters, versions 128, usernames 3 to 64, lower case). Maven versions with `+` are refused.
 - A verification run may name a version that was never published (a build is verified before it is published).
+- A document is accepted only if it can be read back: at most 127 arrays and objects inside one another, also inside a `$serde_json::private::RawValue` object, which the parser expands; no U+0000 (`definitions::parse`).

@@ -69,25 +69,44 @@ fn canonical(value: &Value, out: &mut Vec<u8>) {
     }
 }
 
-/// Parses a JSON body. Nesting depth is limited by the parser, and the NUL character, which
-/// PostgreSQL cannot store, is refused.
+/// Most arrays and objects inside one another: the limit of the parser when it reads a
+/// document back. It is checked again on the parsed value, because the parser expands an object
+/// with the key `$serde_json::private::RawValue` and counts what it holds from zero.
+const MAX_DEPTH: usize = 127;
+
+/// Parses a JSON body. A document nested deeper than [`MAX_DEPTH`], or holding the NUL
+/// character, which PostgreSQL cannot store, is refused.
 pub fn parse(body: &[u8]) -> Result<Value, DocumentError> {
     let value: Value = serde_json::from_slice(body)
         .map_err(|error| DocumentError(format!("invalid JSON: {error}")))?;
-    if has_nul(&value) {
-        return refuse("the character U+0000 is not accepted");
-    }
+    check_storable(&value, MAX_DEPTH)?;
     Ok(value)
 }
 
-fn has_nul(value: &Value) -> bool {
+fn check_storable(value: &Value, depth: usize) -> Result<(), DocumentError> {
+    let nul = || refuse("the character U+0000 is not accepted");
+    let inner = || match depth.checked_sub(1) {
+        Some(inner) => Ok(inner),
+        None => refuse("the document is nested too deeply"),
+    };
     match value {
-        Value::String(text) => text.contains('\0'),
-        Value::Array(items) => items.iter().any(has_nul),
-        Value::Object(fields) => fields
-            .iter()
-            .any(|(key, value)| key.contains('\0') || has_nul(value)),
-        _ => false,
+        Value::String(text) if text.contains('\0') => nul(),
+        Value::Array(items) => {
+            let inner = inner()?;
+            items
+                .iter()
+                .try_for_each(|item| check_storable(item, inner))
+        }
+        Value::Object(fields) => {
+            let inner = inner()?;
+            fields.iter().try_for_each(|(key, value)| {
+                if key.contains('\0') {
+                    return nul();
+                }
+                check_storable(value, inner)
+            })
+        }
+        _ => Ok(()),
     }
 }
 
@@ -204,6 +223,36 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn no_accepted_document_is_too_deep_to_be_read_back() {
+        let arrays = |levels: usize, inner: &str| {
+            format!("{}{inner}{}", "[".repeat(levels), "]".repeat(levels))
+        };
+        // An object that the parser replaces with the JSON held in its text.
+        let held = |text: &str| json!({ "$serde_json::private::RawValue": text }).to_string();
+
+        let deepest = parse(arrays(127, "1").as_bytes()).unwrap();
+        assert!(serde_json::from_str::<Value>(&deepest.to_string()).is_ok());
+        assert!(parse(arrays(128, "1").as_bytes()).is_err());
+
+        // Each part is within the limit of the parser, the whole is not.
+        let joined = arrays(100, &held(&arrays(28, "1")));
+        let refused = parse(joined.as_bytes()).unwrap_err();
+        assert_eq!(refused.0, "the document is nested too deeply");
+
+        // RUSTSEC-2026-0650: held texts inside held texts once overflowed the stack.
+        // Every level escapes the one before, so the text doubles each time: keep them few.
+        let mut nested = "1".to_string();
+        for _ in 0..10 {
+            nested = held(&arrays(120, &nested));
+            assert!(nested.len() < 16 * 1024, "the test input grew too large");
+        }
+        assert!(parse(nested.as_bytes()).is_err());
+
+        // What is held is checked like the rest.
+        assert!(parse(held(r#""\u0000""#).as_bytes()).is_err());
+    }
 
     fn names() -> (ServiceName, Version) {
         (

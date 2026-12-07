@@ -196,7 +196,7 @@ mod tests {
             engine: crate::model::Engine::Postgres,
             host: "db.internal".into(),
             port: 5432,
-            name: Some("contracts".into()),
+            name: Some("contracts_db".into()),
             user: "dbuser".into(),
         };
         DatabaseView::of(DatabaseStatus::Connected(info), signed_in)
@@ -457,7 +457,7 @@ mod tests {
     fn the_banner_gives_details_only_when_signed_in_and_warns_without_a_database() {
         for html in pages() {
             assert!(
-                html.contains("postgres dbuser@db.internal:5432/contracts"),
+                html.contains("postgres dbuser@db.internal:5432/contracts_db"),
                 "{html}"
             );
         }
@@ -467,7 +467,7 @@ mod tests {
         };
         let anonymous = login(view(false));
         assert!(anonymous.contains("Database: connected"), "{anonymous}");
-        for detail in ["db.internal", "5432", "contracts", "dbuser"] {
+        for detail in ["db.internal", "5432", "contracts_db", "dbuser"] {
             assert!(!anonymous.contains(detail), "{detail}: {anonymous}");
         }
         let status = DatabaseStatus::NotConnected {

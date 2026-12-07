@@ -1,6 +1,6 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-1.0.1-blue)
+![version](https://img.shields.io/badge/version-1.0.2-blue)
 ![coverage](https://img.shields.io/badge/coverage-96.1%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-88.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
@@ -46,7 +46,7 @@ Prebuilt executables and the Maven artefacts will be attached to the GitHub Rele
 
 ## Usage
 
-The steps below run a broker on your machine over HTTPS and publish one service to it. Prerequisites: Docker, Java 17 or later, Maven and Rust. Each step links to the document that holds every detail; the whole list is in the [usage documents](docs/usage.md). Every connection that leaves the machine is encrypted: the broker serves HTTPS only. Plain HTTP is off by default; when the operator switches it on, it is accepted only to `127.0.0.1`, for tools on the same machine.
+The steps below run a broker on your machine over HTTPS and publish one service to it. Prerequisites: Docker, Java 17 or later, Maven and Rust. Each step links to the document that holds every detail; the whole list is in the [usage documents](docs/usage.md). Every connection that leaves the machine is encrypted: the broker serves HTTPS only. Plain HTTP is accepted only to `127.0.0.1`, for tools on the same machine; it is off by default until the operator switches it on.
 
 1. **Start a database**: MySQL 8 in Docker, on the loopback address only ([database](docs/usage-database.md)).
 
@@ -88,13 +88,13 @@ The steps below run a broker on your machine over HTTPS and publish one service 
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>1.0.1</version>
+     <version>1.0.2</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>1.0.1</version>
+     <version>1.0.2</version>
      <configuration>
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
@@ -123,7 +123,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
    ```groovy
    plugins {
-     id 'name.andrealorenzani.contractbroker' version '1.0.1'
+     id 'name.andrealorenzani.contractbroker' version '1.0.2'
    }
    ```
 
@@ -157,9 +157,9 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
 ## Latest changes
 
+- **1.0.2** — a document uploaded with too many nested levels is refused instead of being accepted; a security update of a JSON library.
 - **1.0.1** — the configuration page has the certificate form: renew and reload the certificate without a restart; `contract_broker certificate --force` re-issues an expired or expiring authority; plain HTTP is off by default and only to `127.0.0.1`; a Gradle plugin on Maven Central; Apache Camel 3 standalone, Camel YAML routes, `camel-ahc` calls and Kotlin compiled classes are analysed; `caCertificate` takes a comma-separated list; trusted proxies and a per-address sign-in limit; an outage can be declared through MCP. Breaking: a key file readable by its group or by others stops the start.
 - **0.6.1** — every connection that leaves the machine is encrypted: the broker serves HTTPS only and does not start without a certificate; plain HTTP is kept only on `127.0.0.1`; the new `contract_broker certificate` command makes a certificate authority and a server certificate; the Maven plugin requires `https://` except for `127.0.0.1`; the project page has a Security section. Breaking: a plain `http://` broker URL other than `127.0.0.1` stops the build, and clients take the `ca.crt` file.
-- **0.6.0** — Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin; Spring Boot 3 projects with Camel 3 stop the build with a clear message; a splash screen per version is shown once per browser; community documents on GitHub and a project page with transparent pictures.
 
 Older changes: [changelog](docs/changelog.md) and the release notes in [releases](releases/).
 

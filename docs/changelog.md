@@ -2,6 +2,11 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 1.0.2 — 2026-12-07 23:31 +0000
+- Security: `serde_json` upgraded to 1.0.157 for advisories RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+- Fixed: the broker refuses an uploaded document nested too deeply to be read back, instead of accepting it.
+- Fixed: the README statement about plain HTTP is corrected (plain HTTP is accepted only to the loopback address, and it is off by default until the operator switches it on).
+
 ## 1.0.1 — 2026-12-07 01:08 +0000
 - Added: code of 1.0.1 (237 Rust tests and 132 Java tests pass; Rust line coverage 96.1%, Java line coverage 88.0%, feature coverage 100%): certificate form and renewal on the configuration page with reload, `--force` re-issues an expired or expiring authority with the same key and name, a key file readable by others stops the start, Windows protected key ACL, plain HTTP only to `127.0.0.1` and off by default, set-up token in an owner-only `setup-open.html`, trusted proxies and a per-address sign-in limit, administrators not locked by the account rule, reload route `POST /api/v1/admin/certificates/reload`, Camel 3 standalone, Camel YAML routes and `camel-ahc` analysis, Kotlin compiled classes, comma list for `caCertificate`, Gradle plugin and shared `contract-runner` module, outage declared through MCP (`declare_outage`), republished contracts under the same version number (REQ-159).
 - Changed: business requirements of 1.0.1: REQ-149 to REQ-166 (certificates and sign-in, API versions, Camel YAML and Camel 3 analysis, Gradle and Kotlin, MCP outage) and rewrites of REQ-044, REQ-045, REQ-089, REQ-091, REQ-123, REQ-138, REQ-145 and REQ-148; new documents `docs/business-certificates.md`, `docs/business-versions.md` and `docs/business-build-tools.md`.
