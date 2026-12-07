@@ -14,7 +14,7 @@
 
 ## Poem and README
 
-- Last README poem: 2026-11-26 (first poem, 0.0.1). Rewritten only by /release POEM.
+- Last README poem: 2026-12-07 (POEM mode, opened 1.0.0 after 0.6.1; replaces the 0.0.1 poem). Rewritten only by /release POEM.
 - README has no Known limitations section: the list is in docs/usage-limitations.md (linked from docs/usage.md).
 - README "Installation" says no GitHub Release is published yet: true at 0.6.1 (no tag, no releases/ folder yet).
 
@@ -121,3 +121,4 @@ Distribution:
 - 0.1.0 to 0.6.0: see docs/changelog.md (the notes keep only open items).
 - 0.6.1 RELEASE-CLEAN (2026-12-06): known-limitations hand-off written above; README Spring Boot wording fixed; architecture-security and architecture-accounts rate-limit and CI facts fixed; github_page/after release.md created with the Documenter section.
 - 0.6.1 release summary (RELEASE step 3.2, 2026-12-07): changelog release summary added under 0.6.1 (breaking notes included); README coverage badges 96.4 / 93.0; usage-limitations.md fixed (audit history REQ-090, TLS containers REQ-112; the set-up page reason item was not in that file, it is only in usage-upgrade.md as a 0.4.1 feature); notes limitations list updated. Open: Installation still says no GitHub Release is published yet, true only until the tag is pushed.
+- 1.0.0 POEM (2026-12-07): README poem replaced (10 verses) after opening 1.0.0; no other README change. docs-check ok, version consistent.

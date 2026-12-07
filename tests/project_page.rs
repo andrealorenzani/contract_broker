@@ -80,7 +80,15 @@ fn the_title_comes_first_and_the_download_link_just_after_it() {
         assert!(html.contains(link), "{link}");
     }
     if released(&html) {
-        assert!(html.contains(&format!("{REPOSITORY}/releases/tag/v")));
+        let version = last_release().expect("the page names a release that the repository has");
+        let header = html
+            .split("class=\"links\"")
+            .nth(1)
+            .and_then(|r| r.split("</ul>").next())
+            .unwrap();
+        assert!(header.contains(&format!(
+            "Latest release: <a href=\"{REPOSITORY}/releases/tag/v{version}\">{version}"
+        )));
     } else {
         // No release: nothing points to a file that does not exist.
         assert!(html.contains("Latest release: none yet"));
@@ -194,28 +202,46 @@ fn the_security_section_states_the_measures_and_links_the_remaining_limits() {
     }
 }
 
-/// The versions with an entry in the changelog or in the release notes of a release.
-fn documented_versions() -> BTreeSet<String> {
+/// The `## <version>` headers of a changelog or of release notes.
+fn versions_in(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.lines().filter_map(|line| {
+        let version = line.strip_prefix("## ")?.split_whitespace().next()?;
+        version
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit())
+            .then(|| version.to_string())
+    })
+}
+
+/// The versions in the release notes of every release.
+fn released_versions() -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    let mut texts = vec![read("docs/changelog.md")];
     if let Ok(releases) = std::fs::read_dir(root().join("releases")) {
         for entry in releases.flatten() {
             if let Ok(notes) = std::fs::read_to_string(entry.path().join("RELEASE_NOTES.md")) {
-                texts.push(notes);
-            }
-        }
-    }
-    for text in texts {
-        for line in text.lines() {
-            if let Some(rest) = line.strip_prefix("## ")
-                && let Some(version) = rest.split_whitespace().next()
-                && version.chars().next().is_some_and(|c| c.is_ascii_digit())
-            {
-                found.insert(version.to_string());
+                found.extend(versions_in(&notes));
             }
         }
     }
     found
+}
+
+/// The versions the timeline shows: once a release exists, the released versions (the changelog
+/// then holds only the version in development, which is not on the page until it is released);
+/// before the first release, the versions of the changelog.
+fn documented_versions() -> BTreeSet<String> {
+    let released = released_versions();
+    if released.is_empty() {
+        versions_in(&read("docs/changelog.md")).collect()
+    } else {
+        released
+    }
+}
+
+/// The newest released version, the one the page points to.
+fn last_release() -> Option<String> {
+    released_versions().into_iter().max_by_key(|v| key(v))
 }
 
 fn key(version: &str) -> Vec<u32> {
@@ -259,10 +285,23 @@ fn the_downloads_section_lists_the_release_or_says_there_is_none() {
     let html = page();
     let part = section(&html, "downloads");
     if released(&html) {
-        let base = format!("{REPOSITORY}/releases/download/v");
-        let links = part.matches(&base).count();
-        // Executables for three systems, the Java artefacts, and the sources of the release.
-        assert!(links >= 4, "{links} links");
+        let version = last_release().expect("a released version");
+        let base = format!("{REPOSITORY}/releases/download/v{version}/contract_broker-{version}-");
+        // Executables for three systems and the Java artefacts, the names the build gives them.
+        for file in [
+            "x86_64-unknown-linux-gnu",
+            "aarch64-apple-darwin",
+            "x86_64-pc-windows-msvc.exe",
+            "maven-repository.zip",
+        ] {
+            assert!(part.contains(&format!("href=\"{base}{file}\"")), "{file}");
+        }
+        // Every download link points to the last release only.
+        let links = part.matches("/releases/download/").count();
+        assert_eq!(links, part.matches(&base).count());
+        assert!(part.contains(&format!(
+            "ghcr.io/andrealorenzani/contract_broker:{version}"
+        )));
     } else {
         assert!(part.contains("No release exists yet"));
         assert!(
@@ -425,8 +464,8 @@ fn the_footer_has_the_three_lines() {
         "{date}"
     );
     if released(&html) {
-        assert!(rest.starts_with("for release "), "{rest}");
-        assert!(rest.ends_with('.'));
+        let version = last_release().expect("a released version");
+        assert_eq!(rest, format!("for release {version}."));
     } else {
         assert_eq!(rest, "before the first release.");
     }

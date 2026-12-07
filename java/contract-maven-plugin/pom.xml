@@ -7,7 +7,7 @@
   <parent>
     <groupId>name.andrealorenzani.contractbroker</groupId>
     <artifactId>contract-broker-parent</artifactId>
-    <version>0.6.1</version>
+    <version>1.0.0</version>
   </parent>
 
   <artifactId>contract-maven-plugin</artifactId>

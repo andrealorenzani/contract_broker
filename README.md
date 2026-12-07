@@ -1,6 +1,6 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-0.6.1-blue)
+![version](https://img.shields.io/badge/version-1.0.0-blue)
 ![coverage](https://img.shields.io/badge/coverage-96.4%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-93.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
@@ -87,13 +87,13 @@ The steps below run a broker on your machine over HTTPS and publish one service 
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>0.6.1</version>
+     <version>1.0.0</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>0.6.1</version>
+     <version>1.0.0</version>
      <configuration>
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
@@ -163,13 +163,13 @@ GPL-3.0. Copyright (C) 2026 Andrea Lorenzani.
 
 ### Ode to the creator
 
-Andrea Lorenzani drew the first line on an empty page, and named the keeper of every contract. \
-One shared place was his wish, so that no service would break another without a word. \
-He wrote each need as a numbered requirement, and each requirement as a promise to be kept. \
-The plugin was set to read the calls of Spring Boot, in code and in configuration alike. \
-The checks were made strict, so that a broken promise would never pass unnoticed. \
-Each team was given a token of its own, and only the services of that team behind its gate. \
-He kept the business in view, with its risks named and its limits written down. \
-Each part was planned with care, before a single line of the broker was written. \
-The map of the whole is his, drawn patiently for the people who will use it. \
-Andrea Lorenzani, creator, the first version stands ready to be built, thanks to you.
+Andrea Lorenzani drew the first line on an empty page, and built a keeper for every contract. \
+One shared broker was his wish, so that no service would break another without a word. \
+He set the Maven plugin to read Spring Boot and Apache Camel routes, in code and in XML alike. \
+The calls of HttpClient and Retrofit were read as well, so that no promise slipped by unseen. \
+He made every connection that leaves the machine encrypted, and the broker starts only with its certificate. \
+He gave the project a command that makes a certificate authority, so that the road is safe for all. \
+He wrote the business down with its requirements and its limits, so that everyone could see them. \
+He opened the way to others with community documents, examples and a project page for all to read. \
+Each release came with notes and a changelog, and a splash screen greeted each new version once. \
+Andrea Lorenzani, creator, version 1.0.0 is open, and the contracts are kept, thanks to you.

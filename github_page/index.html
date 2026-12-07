@@ -13,7 +13,7 @@
     <h1>contract_broker</h1>
     <a class="download" href="#downloads">Download</a>
     <ul class="links">
-      <li>Latest release: none yet</li>
+      <li>Latest release: <a href="https://github.com/andrealorenzani/contract_broker/releases/tag/v0.6.1">0.6.1, Broker and plugin for Maven Camel and Spring</a></li>
       <li><a href="https://andrealorenzani.github.io/contract_broker/">Project page</a></li>
       <li><a href="https://github.com/andrealorenzani/contract_broker/actions/workflows/build.yml?query=branch%3Amain">Latest build of the main branch</a></li>
       <li><a href="https://github.com/andrealorenzani/contract_broker">Source code</a></li>
@@ -73,7 +73,7 @@
       <h2>Timeline</h2>
       <p>From the newest version on the left to the first on the right: scroll to go back.</p>
       <ol class="timeline">
-        <li><h3>0.6.1</h3><time datetime="2026-12-06">2026-12-06</time><p>Every connection that leaves the machine is encrypted: the broker serves HTTPS only, plain HTTP stays on 127.0.0.1, the command <code>contract_broker certificate</code> makes the local certificate, and the Maven plugin accepts a plain broker URL only to 127.0.0.1.</p></li>
+        <li><h3>0.6.1</h3><time datetime="2026-12-07">released 2026-12-07</time><p>The first release, &ldquo;Broker and plugin for Maven Camel and Spring&rdquo;. Every connection that leaves the machine is encrypted: the broker serves HTTPS only, plain HTTP stays on 127.0.0.1, the command <code>contract_broker certificate</code> makes the local certificate, and the Maven plugin accepts a plain broker URL only to 127.0.0.1.</p></li>
         <li><h3>0.6.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Community documents (code of conduct, contributing, security policy, support), Apache Camel 4 without Spring Boot, Camel routes in XML, a splash screen with the changes of each version, and this page.</p></li>
         <li><h3>0.5.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Apache Camel 4, Apache HttpClient 5 and Retrofit calls are analysed by the Maven plugin; a Camel example; HTTP and HTTPS on localhost with a CA certificate; a shorter README with usage steps.</p></li>
         <li><h3>0.4.2</h3><time datetime="2026-12-06">2026-12-06</time><p>Fix of the dependency scan of the continuous integration and an update of Guava to a fixed version.</p></li>
@@ -89,7 +89,15 @@
 
     <section id="downloads">
       <h2>Downloads</h2>
-      <p>No release exists yet, so there is nothing to download. When one is published, this section lists its executables for Linux, macOS and Windows, the container image, the Java artefacts (the Maven plugin and its libraries) and the Maven Central coordinates. Until then, build from the <a href="https://github.com/andrealorenzani/contract_broker">source code</a>: the README explains how.</p>
+      <p>Release <a href="https://github.com/andrealorenzani/contract_broker/releases/tag/v0.6.1">0.6.1, Broker and plugin for Maven Camel and Spring</a>, published on 7 December 2026. The executables are single files: no installer, and they are not code-signed, so macOS and Windows may warn on the first run. The README explains how to start the broker and how to add the plugin to a build.</p>
+      <ul>
+        <li>Linux (x86_64): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-x86_64-unknown-linux-gnu">contract_broker-0.6.1-x86_64-unknown-linux-gnu</a>, 61.8 MB</li>
+        <li>macOS (Apple silicon): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-aarch64-apple-darwin">contract_broker-0.6.1-aarch64-apple-darwin</a>, 50.8 MB</li>
+        <li>Windows (x86_64): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-x86_64-pc-windows-msvc.exe">contract_broker-0.6.1-x86_64-pc-windows-msvc.exe</a>, 47.5 MB</li>
+        <li>Java (Maven plugin and its libraries, Java 17 or later): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-maven-repository.zip">contract_broker-0.6.1-maven-repository.zip</a>, 8.6 MB, a Maven repository to unpack</li>
+        <li>Container image (linux/amd64): <code>ghcr.io/andrealorenzani/contract_broker:0.6.1</code>; it needs a certificate and key mounted at run time</li>
+      </ul>
+      <p>The Maven artefacts are not on Maven Central. To build from the <a href="https://github.com/andrealorenzani/contract_broker">source code</a> instead, follow the README.</p>
     </section>
 
     <section id="libraries">
@@ -131,7 +139,7 @@
     </section>
   </main>
   <footer>
-    <p>Page updated on 6 December 2026 before the first release.</p>
+    <p>Page updated on 7 December 2026 for release 0.6.1.</p>
     <p>Copyright (C) 2026 <a href="https://andrealorenzani.github.io">Andrea Lorenzani</a>.</p>
     <p>Released under the GNU General Public License v3.0. See <a href="https://github.com/andrealorenzani/contract_broker/blob/main/LICENSE">LICENSE</a>, and the <a href="https://github.com/andrealorenzani/contract_broker">source code</a> on GitHub.</p>
   </footer>
