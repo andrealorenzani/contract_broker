@@ -57,7 +57,7 @@
         <p>What was considered about security and TLS:</p>
         <ul>
           <li>every connection that leaves the machine is encrypted with HTTPS (TLS 1.3), and the broker does not start without a certificate and its key;</li>
-          <li>plain HTTP only when asked for, on the loopback address <code>127.0.0.1</code>; connections from other machines are closed;</li>
+          <li>plain HTTP is off by default and switched on by the operator, only on the loopback address <code>127.0.0.1</code>; connections from other machines are closed;</li>
           <li>a token per team for writes, limited to the services of the team and revoked at once; reads are open without a token;</li>
           <li>passwords, session cookies and tokens are sent over HTTPS, and over plain HTTP only on the same machine;</li>
           <li>passwords hashed with Argon2id; sessions end after 30 minutes unused or 12 hours; five failed sign-ins in ten minutes lock the account for 15 minutes; the initial administrator must change its password at the first sign-in;</li>

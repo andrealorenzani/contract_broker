@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-package name.andrealorenzani.contractbroker.maven;
+package name.andrealorenzani.contractbroker.runner;
 
 import name.andrealorenzani.contractbroker.core.openapi.ContractFormatException;
 import name.andrealorenzani.contractbroker.core.openapi.OpenApiReader;
@@ -9,13 +9,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.apache.maven.plugin.logging.Log;
 
-/** An API file the POM declares in {@code externalSwaggers}, read the same way by both goals. */
+/** An API file the build declares in {@code externalSwaggers}, read the same way by both goals. */
 final class ExternalFile {
   private ExternalFile() {}
 
-  /** Why the file cannot be used. The message names the file as the POM writes it. */
+  /** Why the file cannot be used. The message names the file as the build writes it. */
   static final class Unusable extends Exception {
     Unusable(String message, Throwable cause) {
       super(message, cause);
@@ -25,9 +24,9 @@ final class ExternalFile {
   /**
    * Reads the file, converting Swagger 2.0 to OpenAPI 3, and logs what the reader has to tell.
    *
-   * @param declared the path written in the POM, relative to the project directory
+   * @param declared the path written in the build, relative to the project directory
    */
-  static OpenApiReader.Result read(Path basedir, String declared, Log log) throws Unusable {
+  static OpenApiReader.Result read(Path basedir, String declared, BuildLog log) throws Unusable {
     if (declared == null || declared.isBlank()) {
       throw new Unusable("no file path is written for it", null);
     }

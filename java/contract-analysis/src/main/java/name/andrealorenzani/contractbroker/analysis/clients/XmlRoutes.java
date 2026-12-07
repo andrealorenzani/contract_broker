@@ -45,9 +45,10 @@ import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
 /**
- * Apache Camel routes written in XML: the HTTP endpoints of {@code to} and {@code toD} and the
- * {@code rest} verbs. The file is read with a hardened parser (no DOCTYPE, no external entity, no
- * XInclude, a size limit); a file that cannot be read gives a warning and no calls.
+ * Apache Camel routes written in XML or in YAML: the HTTP endpoints of {@code to} and {@code toD}
+ * and the {@code rest} verbs. XML is read with a hardened parser (no DOCTYPE, no external entity,
+ * no XInclude), YAML as a plain tree (see {@link YamlRoutes}), both with a size limit; a file that
+ * cannot be read gives a warning and no calls.
  */
 final class XmlRoutes {
   static final String NAMESPACE = "http://camel.apache.org/schema/spring";
@@ -68,7 +69,7 @@ final class XmlRoutes {
   private static final Set<String> DYNAMIC_HEADERS =
       Set.of("CamelHttpUri", "CamelHttpPath", "CamelHttpQuery");
 
-  /** The calls, the unresolved calls and the REST operations of all the XML files. */
+  /** The calls, the unresolved calls and the REST operations of all the route files. */
   record Result(List<Call> calls, List<Unresolved> unresolved, List<RestOperation> rest) {}
 
   /** One XML element: the local name, the attributes without a namespace, children and line. */
@@ -106,37 +107,43 @@ final class XmlRoutes {
     this.warnings = warnings;
   }
 
-  /** Reads the route files of the classes directory. */
+  /** Reads the route files of the output directories. */
   static Result analyse(Engine engine, List<String> warnings) {
     XmlRoutes routes = new XmlRoutes(engine, warnings);
-    Optional<Path> directory = engine.classes().directory();
-    if (directory.isPresent()) {
-      routes.readAll(directory.get());
-    }
+    routes.readAll(engine.classes().directories());
     return new Result(routes.calls, routes.unresolved, routes.rest);
   }
 
-  private void readAll(Path root) {
-    List<Path> files;
-    try (Stream<Path> walk = Files.walk(root)) {
-      files =
-          walk.filter(p -> p.toString().endsWith(".xml") && Files.isRegularFile(p))
-              .sorted()
-              .toList();
-    } catch (IOException e) {
-      warnings.add("cannot list the XML files: " + e.getMessage());
-      return;
-    }
+  private void readAll(List<Path> roots) {
     Map<String, Node> routeFiles = new TreeMap<>();
-    for (Path file : files) {
-      String resource = root.relativize(file).toString().replace('\\', '/');
-      parse(file, resource).ifPresent(node -> routeFiles.put(resource, node));
+    for (Path root : roots) {
+      List<Path> files;
+      try (Stream<Path> walk = Files.walk(root)) {
+        files =
+            walk.filter(p -> isXml(p) || YamlRoutes.isYaml(p))
+                .filter(Files::isRegularFile)
+                .sorted()
+                .toList();
+      } catch (IOException e) {
+        warnings.add("cannot list the route files: " + e.getMessage());
+        continue;
+      }
+      for (Path file : files) {
+        String resource = root.relativize(file).toString().replace('\\', '/');
+        Optional<Node> parsed =
+            isXml(file) ? parse(file, resource) : YamlRoutes.parse(file, resource, warnings);
+        parsed.ifPresent(node -> routeFiles.put(resource, node));
+      }
     }
     if (routeFiles.isEmpty()) {
       return;
     }
     Map<String, List<ClassNode>> links = links(routeFiles.keySet());
     routeFiles.forEach((resource, node) -> read(resource, node, links.getOrDefault(resource, List.of())));
+  }
+
+  private static boolean isXml(Path file) {
+    return file.toString().endsWith(".xml");
   }
 
   /** The tree of a route file, or empty when the file is not one or cannot be read. */
@@ -412,7 +419,7 @@ final class XmlRoutes {
       return;
     }
     Location place = location(resource, node, route);
-    String library = LIBRARY;
+    String library = CamelModel.library(uri);
     String providerName = provider.map(Provider::name).orElse(null);
     Optional<String> resolved = engine.config().resolvePlaceholders(uri);
     if (resolved.isEmpty()) {

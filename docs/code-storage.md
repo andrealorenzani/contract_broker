@@ -24,6 +24,12 @@ Migrations are embedded, one folder per SQL engine (`migrations/postgres`, `mysq
 - `failed_runs` merges the live runs and the archive; the run identifier is the one cursor.
 - Design: [removal](architecture-removal.md); for the key-value engines the rules below are what is built.
 
+## Definitions published again
+
+`definitions::digest` is the SHA-256 of the document as canonical JSON (sorted keys, compact). It is kept beside the endpoint document, the client definition and each external file (`*_digests.sql`; fields of the version record on the key-value engines). The same digest writes nothing; a different one replaces the definition and records the publication and an audit entry; a row from before 1.0.1 has no digest and, when the content is equal, only gets one.
+
+An API version label is the first path segment when it is `v` and digits (`definitions::api_version`). It is computed when read: the map lines, the clients answer and the endpoint list (`apiVersion`, with a filter `v<digits>` or `unversioned`) carry it.
+
 ## Key-value rules
 
 - The owner of a service is kept with its name and alias (one record, one compare-and-set). Grants stored by releases before 0.4.0 become owners at start-up (first team by name); the SQL engines do it in a migration (`*_owners.sql`, lowest team id).
@@ -32,6 +38,7 @@ Migrations are embedded, one folder per SQL engine (`migrations/postgres`, `mysq
 - `KvBackend::transact` applies several steps (check a version, create, replace, put, delete) at once or not at all: one lock in memory, one Lua script on Redis (single server, no cluster), `TransactWriteItems` on DynamoDB, one conditional batch on Cassandra.
 - Publication, deployment, verification result, alias, fault mark with its history entry, clearing, registration and reassignment are each one transaction that also requires `meta/teams` and `meta/names` to be as read (the token still active, the owner unchanged). A token revocation is a change of `meta/teams`, so no write that read the earlier state can follow it.
 - Removing a team is one transaction that revokes its token, marks the team removed, hides its services and lists their names for the histories. What is stored for them is deleted afterwards, step by step; each deletion requires the service to be still marked, and an interrupted removal is finished at the next start.
+- The Cassandra backend sends one lightweight transaction at a time per broker: competing Paxos rounds on the one partition time out on a loaded node.
 - Cassandra transactions are atomic within one partition only, so `meta`, `services`, `faults`, `events/*` and `runs/*` share the partition `core` (collection at the start of the clustering key). Opening a database of an earlier release moves its records there (`adopt_layout`; not atomic, safe to run again; stop the older broker first).
 
 ### What is not atomic on the key-value engines

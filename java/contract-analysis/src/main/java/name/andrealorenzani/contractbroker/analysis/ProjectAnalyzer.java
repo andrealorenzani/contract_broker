@@ -36,8 +36,18 @@ public final class ProjectAnalyzer {
   public static Result analyse(
       Path classesDirectory, List<Path> classpath, String service, String version)
       throws AnalysisException {
-    try (ProjectClasses classes = ProjectClasses.open(classesDirectory, classpath)) {
-      ApplicationConfig config = ApplicationConfig.load(classesDirectory);
+    return analyse(List.of(classesDirectory), classpath, service, version);
+  }
+
+  /**
+   * As {@link #analyse(Path, List, String, String)}, for builds with several output directories,
+   * such as one per language and one for the resources.
+   */
+  public static Result analyse(
+      List<Path> classesDirectories, List<Path> classpath, String service, String version)
+      throws AnalysisException {
+    try (ProjectClasses classes = ProjectClasses.open(classesDirectories, classpath)) {
+      ApplicationConfig config = ApplicationConfig.load(classesDirectories);
       ClientAnalyzer.Result calls = ClientAnalyzer.analyse(classes, config);
       ObjectNode endpoints =
           new EndpointExtractor(classes, config).extract(service, version, calls.rest());

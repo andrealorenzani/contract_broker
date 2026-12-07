@@ -5,6 +5,7 @@
 //! broker only refuses what it cannot serve back or use.
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::model::{ServiceName, Severity, Version};
 
@@ -15,6 +16,57 @@ pub struct DocumentError(pub String);
 
 fn refuse<T>(reason: impl Into<String>) -> Result<T, DocumentError> {
     Err(DocumentError(reason.into()))
+}
+
+/// The API version a path carries: its first segment made of `v` and digits.
+pub fn api_version(path: &str) -> Option<&str> {
+    path.split('/').find(|segment| {
+        segment
+            .strip_prefix('v')
+            .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+/// SHA-256, in hexadecimal, of the canonical form of a document: compact JSON with the keys
+/// of every object in order. Two documents that differ only in layout have the same digest.
+pub fn digest(document: &Value) -> String {
+    let mut text = Vec::new();
+    canonical(document, &mut text);
+    Sha256::digest(&text)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Writes the canonical form. The depth is that of a parsed document, which is limited.
+fn canonical(value: &Value, out: &mut Vec<u8>) {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
+            out.push(b'{');
+            for (index, (key, item)) in entries.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(b',');
+                }
+                out.extend_from_slice(Value::from(key.as_str()).to_string().as_bytes());
+                out.push(b':');
+                canonical(item, out);
+            }
+            out.push(b'}');
+        }
+        Value::Array(items) => {
+            out.push(b'[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(b',');
+                }
+                canonical(item, out);
+            }
+            out.push(b']');
+        }
+        other => out.extend_from_slice(other.to_string().as_bytes()),
+    }
 }
 
 /// Parses a JSON body. Nesting depth is limited by the parser, and the NUL character, which
@@ -113,6 +165,42 @@ pub fn check_clients(
 
 #[cfg(test)]
 mod tests {
+    // covers: REQ-157
+    #[test]
+    fn the_api_version_is_the_first_segment_made_of_v_and_digits() {
+        for (path, expected) in [
+            ("/v2/orders", Some("v2")),
+            ("/api/v1/orders", Some("v1")),
+            ("/v2", Some("v2")),
+            ("/v2/", Some("v2")),
+            ("/v01/a", Some("v01")),
+            ("/v1/v2/a", Some("v1")),
+            ("/orders", None),
+            ("/v2x/a", None),
+            ("/v/a", None),
+            ("/V1/a", None),
+            ("/v1.2/a", None),
+            ("", None),
+        ] {
+            assert_eq!(api_version(path), expected, "{path}");
+        }
+    }
+
+    // covers: REQ-159
+    #[test]
+    fn the_digest_ignores_the_order_of_the_keys_and_nothing_else() {
+        let one: Value = serde_json::from_str(r#"{"b":[1,{"d":"x","c":2}],"a":1}"#).unwrap();
+        let other: Value =
+            serde_json::from_str("{ \"a\": 1, \"b\": [1, {\"c\": 2, \"d\": \"x\"}] }").unwrap();
+        assert_eq!(digest(&one), digest(&other));
+        assert_eq!(digest(&one).len(), 64);
+        let reordered: Value = serde_json::from_str(r#"{"a":1,"b":[{"c":2,"d":"x"},1]}"#).unwrap();
+        assert_ne!(digest(&one), digest(&reordered));
+        let mut text = Vec::new();
+        canonical(&one, &mut text);
+        assert_eq!(text, br#"{"a":1,"b":[1,{"c":2,"d":"x"}]}"#);
+    }
+
     use serde_json::json;
 
     use super::*;

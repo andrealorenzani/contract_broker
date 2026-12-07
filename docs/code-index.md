@@ -14,11 +14,13 @@ data flows are in [Code: module architecture](code-architecture.md).
 | Launcher (double-click start) | `launcher.rs:run`, `launcher.rs:Opener`, `transport/local_cert.rs:ensure` | `tests/broker/setup.rs` | REQ-046, REQ-089 |
 | Set-up and settings changes | `control.rs:Control`, `control.rs:open_database`, `control.rs:clean`, `api/setup.rs:routes` | `tests/broker/setup.rs`, `tests/broker/outage.rs` | REQ-047 to REQ-050, REQ-090, REQ-097 |
 | HTTPS, plain loopback, limits | `transport.rs:serve_with`, `transport.rs:prepare_reloadable`, `transport.rs:check_plain_address`, `transport.rs:plain_router`, `transport.rs:Limits`, `transport.rs:Mode` | `transport.rs` unit, `tests/broker/transport.rs` | REQ-043 to REQ-045, REQ-111, REQ-123, REQ-145, REQ-147 |
-| Certificates | `transport/certificate.rs:Certificates` (reload, expiry), `transport/issue.rs:run` (the `certificate` command), `transport/local_cert.rs:generate_authority`, `generate_signed`, `generate` | `certificate.rs` unit, `local_cert.rs` unit, `tests/broker/certificate.rs` | REQ-046, REQ-091, REQ-092, REQ-146 |
+| Certificates | `transport/certificate.rs:Certificates` (reload, expiry), `transport/issue.rs:{run, write_set, renew, inspect}`, `transport/local_cert.rs:{generate_authority, reissue_authority, generate_signed, generate}`, `control.rs:write_certificates`, `api/certificates.rs:routes` | `certificate.rs`, `local_cert.rs` unit, `tests/broker/{certificate,config_page,security}.rs` | REQ-046, REQ-091, REQ-092, REQ-146, REQ-152, REQ-153, REQ-155 |
+| Private key files | `transport/key_check.rs:check_private`, `transport/windows_acl.rs:{restrict, readable_by_others}` | unit tests of both (Windows ones in CI) | REQ-149, REQ-150 |
+| Trusted proxies | `transport/proxies.rs:{parse_proxies, client_address}` | `proxies.rs` unit, `tests/broker/security.rs` | REQ-156 |
 | Host names | `transport/hosts.rs:HostNames`, `parse_host_names` | `hosts.rs` unit, `tests/broker/security.rs` | REQ-093 |
 | Health | `health.rs:route` (`/health`), `health.rs:probe` (the `health` command) | `health.rs` unit, `tests/broker/health.rs` | REQ-095, REQ-096 |
 | Router and REST API | `api.rs:router`, `api.rs:publish`, `api.rs:read_body`, `api.rs:require_database`, `api/{teams,endpoints,history,map}.rs:routes` | `tests/broker/api.rs`, `teams.rs`, `map.rs`, `outage.rs` | REQ-001 to REQ-009, REQ-026, REQ-053 to REQ-059, REQ-065 to REQ-070, REQ-073, REQ-076, REQ-077 |
-| Documents | `definitions.rs:parse`, `check_openapi`, `check_clients` | `definitions.rs` unit, `tests/broker/store.rs` | REQ-001, REQ-002, REQ-068 |
+| Documents | `definitions.rs:{parse, check_openapi, check_clients, digest, api_version}`, `migrations/*/*_digests.sql`, `store/security.rs:AuditEvent::version_changed` | `definitions.rs` unit, `tests/broker/{store,api}.rs`, `store_conformance/behaviour.rs`, `map.rs` unit | REQ-001, REQ-002, REQ-068, REQ-157 to REQ-160 |
 | Resolve and consumers | `resolve.rs:endpoints`, `resolve.rs:consumers` | `tests/broker/api.rs` | REQ-020 to REQ-022 |
 | Map and impact | `map.rs:build`, `map.rs:affected`, `map.rs:summarize`, `store/map.rs:MapStore` | `map.rs` unit, `tests/broker/map.rs` | REQ-054 to REQ-059, REQ-065 to REQ-067 |
 | Tokens and teams | `auth.rs:authorize`, `auth.rs:registrant`, `auth.rs:hash`, `api/teams.rs:register` | `tests/broker/teams.rs`, `admin.rs` | REQ-004, REQ-030, REQ-031, REQ-072, REQ-073, REQ-081, REQ-082 |
@@ -27,7 +29,7 @@ data flows are in [Code: module architecture](code-architecture.md).
 | Administration CLI | `admin.rs:execute`, `admin.rs:configure`, `config.rs:AdminCommand` | `admin.rs` unit, `tests/broker/admin.rs` | REQ-030, REQ-031, REQ-034, REQ-050 |
 | Web pages | `web.rs:routes`, `web.rs:security_headers`, `ui.rs` (login, configuration, set-up, map, API pages), `templates/`, `static/app.js` | `web.rs`, `ui.rs` unit, `tests/broker/{web,config_page}.rs`, `tests/browser/` | REQ-007, REQ-039, REQ-040, REQ-048, REQ-074 to REQ-079, REQ-098 |
 | Splash screen | `splash.rs:changes`, `splash/changes.rs` (shared with `build.rs`), `static/splash.js` | `splash.rs`, `ui.rs` unit, `tests/broker/web.rs` | REQ-131 to REQ-133 |
-| MCP | `mcp.rs:service`, `mcp.rs:Tools`, `mcp.rs:check_origin` | `tests/broker/map.rs` | REQ-058 |
+| MCP | `mcp.rs:service`, `mcp.rs:Tools` (with `declare_outage`, shared with `api/map.rs:declare_outage`), `mcp.rs:check_origin` | `tests/broker/map.rs` | REQ-058, REQ-166 |
 | Errors | `error.rs:ApiError` | every API test | — |
 | Names and roles | `model.rs:Username`, `Role`, `Engine`, `DatabaseName`, `Severity`, `name_type!` | `model.rs` unit | REQ-032, REQ-033, REQ-035, REQ-062, REQ-067 |
 
@@ -41,17 +43,17 @@ data flows are in [Code: module architecture](code-architecture.md).
 | MySQL and SQLite | `store/mysql.rs:MySqlStore`, `store/sqlite.rs:SqliteStore`, `store/sql_common.rs` (included by both), `migrations/{mysql,sqlite}/` | `store_conformance/engines.rs`, `migration.rs` | REQ-062, REQ-072 |
 | Key-value engines | `store/kv/store.rs:KvStore`, `store/kv/mod.rs:KvBackend`, `kv/{memory,redis,dynamodb,cassandra}.rs`, `kv/security.rs:remove_orphans` | `kv/tests.rs`, `store_conformance/{engines,transactions}.rs` | REQ-062, REQ-081, REQ-087, REQ-099 |
 
-## Maven plugin (Java)
+## Maven and Gradle plugins (Java)
 
 | Area | Code | Tests | Requirements |
 |---|---|---|---|
-| Goals and settings | `maven/AbstractContractMojo`, `PublishMojo`, `VerifyMojo`, `Settings`, `BranchDetector`, `ExternalFile` | `ConfigurationTest`, `PublishMojoTest`, `VerifyMojoTest`, `ShadedJarIT` | REQ-015 to REQ-017, REQ-024, REQ-030, REQ-104, REQ-116, REQ-127, REQ-130 |
-| Publish and verify | `maven/PublishRunner`, `maven/VerifyRunner`, `maven/Build` | `PublishMojoTest`, `VerifyMojoTest` | REQ-004, REQ-009 to REQ-011, REQ-018 to REQ-027, REQ-053, REQ-054, REQ-068, REQ-072 |
-| Broker client | `client/BrokerClient`, `client/BrokerAddress`, `client/TrustedCertificates` | `BrokerClientTest`, `BrokerAddressTest`, `TrustedCertificatesTest` | REQ-015, REQ-045, REQ-105, REQ-123, REQ-145, REQ-146 |
+| Goals and tasks | `maven/AbstractContractMojo`, `PublishMojo`, `VerifyMojo`, `gradle/ContractBrokerPlugin`, `ContractBrokerExtension`, `ContractBrokerTask`, `PublishTask`, `VerifyTask` | `ConfigurationTest`, `PublishMojoTest`, `VerifyMojoTest`, `ShadedJarIT`, `GradleBuildIT` | REQ-017, REQ-024, REQ-030, REQ-104, REQ-116, REQ-127, REQ-130, REQ-164 |
+| Publish and verify | `runner/Settings`, `PublishRunner`, `VerifyRunner`, `Build`, `BranchDetector`, `ExternalFile`, `SupportedProject` | `PublishMojoTest`, `VerifyMojoTest`, `BranchDetectorTest`, `SupportedProjectTest` | REQ-004, REQ-009 to REQ-011, REQ-015, REQ-016, REQ-018 to REQ-027, REQ-053, REQ-054, REQ-068, REQ-072, REQ-162 |
+| Broker client | `client/BrokerClient`, `client/BrokerAddress`, `client/TrustedCertificates` | `BrokerClientTest`, `BrokerAddressTest`, `TrustedCertificatesTest` | REQ-015, REQ-045, REQ-105, REQ-123, REQ-145, REQ-146, REQ-154 |
 | Contracts and checks | `core/check/ContractValidator`, `SchemaCompatibility`, `Report`, `core/openapi/OpenApiReader`, `core/model/*` | `ContractValidatorTest`, `ReportTest`, `OpenApiReaderTest`, `ClientDefinitionJsonTest`, `QualityGateTest` | REQ-002, REQ-009, REQ-020, REQ-021, REQ-024 to REQ-026, REQ-029 |
-| Endpoint analysis | `analysis/ProjectAnalyzer`, `EndpointExtractor`, `SchemaBuilder`, `ApplicationConfig` | `EndpointExtractorTest`, `ServiceNameAnalysisTest`, `SpringBoot4AnalysisTest` | REQ-011, REQ-053, REQ-102 |
+| Endpoint analysis | `analysis/ProjectAnalyzer`, `EndpointExtractor`, `SchemaBuilder`, `ApplicationConfig`, `Kotlin` | `EndpointExtractorTest`, `ServiceNameAnalysisTest`, `SpringBoot4AnalysisTest`, `KotlinAnalysisTest` | REQ-011, REQ-053, REQ-102, REQ-165 |
 | Client analysis | `analysis/clients/ClientAnalyzer`, `Engine`, `Interpreter`, `Observations`, `Injection`, `Proxies`, `InterfaceClients`, the `*Model` classes | `RestTemplateAnalysisTest`, `FluentClientAnalysisTest`, `OtherLibrariesAnalysisTest`, `HttpClient5AnalysisTest`, `RetrofitAnalysisTest`, `SeverityAnalysisTest` | REQ-012 to REQ-014, REQ-027, REQ-028, REQ-067, REQ-068, REQ-120, REQ-121 |
-| Camel | `analysis/clients/CamelModel`, `analysis/clients/XmlRoutes` | `CamelAnalysisTest`, `CamelStandaloneTest`, `CamelXmlTest`, `CamelXmlProviderTest`, `CamelExampleTest` | REQ-116 to REQ-119, REQ-122, REQ-127 to REQ-129 |
+| Camel | `analysis/clients/CamelModel`, `XmlRoutes`, `YamlRoutes` | `CamelAnalysisTest`, `CamelStandaloneTest`, `CamelXmlTest`, `CamelXmlProviderTest`, `CamelExampleTest`, `CamelYamlTest`, `Camel3AnalysisTest` | REQ-116 to REQ-119, REQ-122, REQ-127 to REQ-129, REQ-161 to REQ-163 |
 | Annotations | `ContractProvider`, `ContractServiceName` (package root of `contract-annotations`) | analysis tests | REQ-053, REQ-067 |
 | Analysis time | — | `AnalysisTimeTest` (`-Dmeasure=true`), `tests/measure.rs`, `tests/concurrency.rs` (ignored, run by scripts) | REQ-114, REQ-115 |
 

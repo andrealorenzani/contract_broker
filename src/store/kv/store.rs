@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use super::{ATTEMPTS, Action, Blob, Changes, KvBackend, KvStore, Op, decode, encode};
 use crate::{
+    definitions,
     map::{self, AffectedComponent, CallSummary, Fault, MapData, Node, RawCall},
     model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
     store::{
@@ -225,6 +226,38 @@ pub(super) struct Published {
     clients_at: Option<DateTime<Utc>>,
     pub(super) externals: BTreeMap<String, Blob>,
     calls: Vec<CallSummary>,
+    /// The digests of the definitions; absent for what was published before they were kept.
+    #[serde(default)]
+    endpoints_sha256: Option<String>,
+    #[serde(default)]
+    clients_sha256: Option<String>,
+    #[serde(default)]
+    external_sha256: BTreeMap<String, String>,
+}
+
+impl Published {
+    /// The definition a publication would replace, with its digest when it has one.
+    fn previous(&self, publication: &Publication) -> (Option<&Blob>, Option<&String>) {
+        match publication {
+            Publication::Endpoints => (self.endpoints.as_ref(), self.endpoints_sha256.as_ref()),
+            Publication::Clients => (self.clients.as_ref(), self.clients_sha256.as_ref()),
+            Publication::External(provider) => (
+                self.externals.get(provider.as_str()),
+                self.external_sha256.get(provider.as_str()),
+            ),
+        }
+    }
+
+    fn set_digest(&mut self, publication: &Publication, digest: &str) {
+        let digest = digest.to_owned();
+        match publication {
+            Publication::Endpoints => self.endpoints_sha256 = Some(digest),
+            Publication::Clients => self.clients_sha256 = Some(digest),
+            Publication::External(provider) => {
+                self.external_sha256.insert(provider.to_string(), digest);
+            }
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -350,15 +383,31 @@ impl<B: KvBackend> KvStore<B> {
         token_id: i64,
         mut change: impl FnMut(&mut Service) -> Result<R> + Send,
     ) -> Result<R> {
+        self.write_service_audited(service, token_id, move |record| {
+            change(record).map(|result| (result, None))
+        })
+        .await
+    }
+
+    /// As [`Self::write_service`], with the audit entry of the change in the same step.
+    async fn write_service_audited<R: Send>(
+        &self,
+        service: &str,
+        token_id: i64,
+        mut change: impl FnMut(&mut Service) -> Result<(R, Option<AuditEvent>)> + Send,
+    ) -> Result<R> {
         for attempt in 0..ATTEMPTS {
             let ops = self.permit(service, Some(token_id)).await?;
             let mut record = self.latest::<Service>(SERVICES, service).await?;
-            let result = change(&mut record.value)?;
+            let (result, event) = change(&mut record.value)?;
             let mut changes = Changes {
                 ops,
                 ..Changes::default()
             };
             self.replacing(&mut changes, &record).await?;
+            if let Some(event) = &event {
+                self.audit_step(&mut changes, event).await?;
+            }
             if self.apply(changes).await? {
                 return Ok(result);
             }
@@ -731,6 +780,39 @@ impl<B: KvBackend> Store for KvStore<B> {
     ) -> Result<()> {
         // Refused before anything is written, and again when the record is replaced.
         self.permit(service.as_str(), Some(token_id)).await?;
+        let digest = definitions::digest(document);
+        // The digest of a definition stored before digests were kept, read once.
+        let mut undigested = None;
+        let record = self.service(service.as_str()).await?;
+        if let Some(published) = record.version(version.as_str()) {
+            match published.previous(publication) {
+                (_, Some(old)) if *old == digest => return Ok(()),
+                (Some(blob), None) => {
+                    if let Some(bytes) = self.read_blob(blob).await? {
+                        let stored: Value = serde_json::from_slice(&bytes)
+                            .map_err(|error| StoreError::Backend(error.to_string()))?;
+                        undigested = Some(definitions::digest(&stored));
+                    }
+                    if undigested.as_ref() == Some(&digest) {
+                        // It gets its digest now, and nothing else changes.
+                        return self
+                            .write_service(service.as_str(), token_id, |record| {
+                                if let Some(found) = record
+                                    .versions
+                                    .iter_mut()
+                                    .find(|v| v.version == version.as_str())
+                                {
+                                    found.set_digest(publication, &digest);
+                                }
+                                Ok(())
+                            })
+                            .await;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let team = self.teams_record().await?.writer(token_id)?.to_owned();
         // Written first; the compare-and-set of the service record makes it visible.
         let blob = self.write_blob(&encode(document)?).await?;
         let calls = match publication {
@@ -738,7 +820,7 @@ impl<B: KvBackend> Store for KvStore<B> {
             _ => Vec::new(),
         };
         let replaced = self
-            .write_service(service.as_str(), token_id, |record| {
+            .write_service_audited(service.as_str(), token_id, |record| {
                 let now = Utc::now();
                 let position = record
                     .versions
@@ -754,10 +836,31 @@ impl<B: KvBackend> Store for KvStore<B> {
                         clients_at: None,
                         externals: BTreeMap::new(),
                         calls: Vec::new(),
+                        endpoints_sha256: None,
+                        clients_sha256: None,
+                        external_sha256: BTreeMap::new(),
                     });
                     record.versions.len() - 1
                 });
                 let target = &mut record.versions[position];
+                let (stored, known) = target.previous(publication);
+                let before = stored.and_then(|_| known.or(undigested.as_ref()).cloned());
+                // Another publication of the same definition may have come in between.
+                if before.as_ref() == Some(&digest) {
+                    return Ok(((Some(blob.clone()), false), None));
+                }
+                let event = before.map(|before| {
+                    AuditEvent::version_changed(
+                        &team,
+                        token_id,
+                        service.as_str(),
+                        version.as_str(),
+                        publication,
+                        &before,
+                        &digest,
+                    )
+                });
+                target.set_digest(publication, &digest);
                 let old = match publication {
                     Publication::Endpoints => {
                         target.endpoints_at = Some(now);
@@ -772,10 +875,10 @@ impl<B: KvBackend> Store for KvStore<B> {
                         target.externals.insert(provider.to_string(), blob.clone())
                     }
                 };
-                Ok(old)
+                Ok(((old, true), event))
             })
             .await;
-        let replaced = match replaced {
+        let (replaced, changed) = match replaced {
             Ok(replaced) => replaced,
             Err(refused) => {
                 self.delete_blob(&blob).await?;
@@ -784,6 +887,9 @@ impl<B: KvBackend> Store for KvStore<B> {
         };
         if let Some(old) = replaced {
             self.delete_blob(&old).await?;
+        }
+        if !changed {
+            return Ok(());
         }
         // The log is written after the commit: a crash in between loses a log line only.
         let entry = serde_json::json!({

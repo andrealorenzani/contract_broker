@@ -104,3 +104,9 @@ Error codes added: `503 no_database` (every route but status and set-up), `403 f
 - A service without a published client definition has no lines.
 - Only direct neighbours are notified.
 - The map is drawn in the browser; very large maps (thousands of services) are not targeted.
+
+## 1.0.1 (planned): outage over MCP (REQ-166)
+
+- One operation for both: `api::outage::declare(state, token, service)` (moved out of the REST handler of REQ-065, ADR-201). The REST route and the MCP tool `declare_outage` call it; the token rule is the one of REQ-058 and REQ-031 (`Authorization` header); the answer is the REQ-065 JSON; one outage history entry per call.
+- Test: MCP and REST give the same answer for the same service; another team's token is refused; the tool is listed.
+- The map shows the API version of each call as derived from its path ([versions](architecture-versions.md)).

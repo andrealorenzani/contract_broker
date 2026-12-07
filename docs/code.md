@@ -9,7 +9,7 @@ How the code is organised, built, tested and run.
 - [Broker](code-broker.md): Rust modules, configuration, HTTPS, accounts, administration, patterns.
 - [Start, settings, map and MCP](code-start.md): the launcher, the settings file, running without a database, aliases, faults, MCP, the example and Maven Central.
 - [Database engines, outages and history](code-storage.md): store modules per engine, settings, key-value rules, routes.
-- [Maven plugin](code-plugin.md): Java modules, plugin settings, how the analysis works.
+- [Maven and Gradle plugins](code-plugin.md): Java modules, plugin settings, Gradle, Kotlin, how the analysis works.
 - [Camel, HttpClient 5, Retrofit and local HTTPS](code-libraries.md): where the library models are registered, Camel rules and limits, the project gate, the Camel XML reader and its provider link, the skip switches of the goals, the HTTPS checks on localhost, the tests of REQ-017, REQ-116 to REQ-123 and REQ-127 to REQ-130.
 - [Splash screen, project page and community files](code-pages.md): the build script and the splash, the page and its pictures, the community documents, the tests of REQ-124 to REQ-126 and REQ-131 to REQ-144.
 - [Limits, audit history, certificates and clean-up](code-security.md): sign-in limits, audit, certificate reload, host names, database TLS, supply chain.
@@ -23,7 +23,7 @@ How the code is organised, built, tested and run.
 | `tests/store_conformance/` | the same behaviour checked on every database engine, and TLS to MySQL, Redis and Cassandra |
 | `tests/measure.rs`, `tests/concurrency.rs` | measurements, ignored by `cargo test` and run by their scripts |
 | `tests/browser/` | the pages in headless Firefox (Node and Playwright, not shipped) |
-| `java/` | the Maven build of the plugin (five modules) |
+| `java/` | the Maven build of the Maven and Gradle plugins and their libraries (eight modules) |
 | `example/` | a producer and a consumer Spring Boot project, and a Camel producer and consumer (`camel-producer`, `camel-consumer`), that use the plugin |
 | `scripts/` | version, coverage and consistency scripts |
 | `Dockerfile`, `.dockerignore` | the container image of the broker |
@@ -35,7 +35,7 @@ How the code is organised, built, tested and run.
 ## Requirements to build and test
 
 - Latest stable Rust (`rust-version` 1.100).
-- JDK 17 or later and Maven 3.9 or later (CI uses JDK 17 and the Maven of the GitHub runner). The Java code is compiled for Java 17.
+- JDK 17 or later and Maven 3.9 or later (CI uses JDK 17 and the Maven of the GitHub runner). The Java code is compiled for Java 17. The tests of the Gradle plugin run builds in process and download their Gradle versions on first use; run them with a JDK those versions support (17 or 21, not an early-access JDK: `export JAVA_HOME=...`).
 - Docker, for the broker tests: they start containers (`postgres:17-alpine`, `mysql:9.7`, `redis:8-alpine`, `cassandra:5.0`, `amazon/dynamodb-local`) and remove them when they end. A C compiler, for the bundled SQLite and the TLS libraries.
 - The development profile optimises `argon2` and `blake2`: password hashing without optimisation would make the tests slow.
 
@@ -45,7 +45,7 @@ How the code is organised, built, tested and run.
 |---|---|
 | Build the broker | `cargo build --release` |
 | Build the container image | `docker build -t contract_broker .` |
-| Build the plugin | `mvn -f java/pom.xml package` |
+| Build the plugins | `mvn -f java/pom.xml package` |
 | Install the plugin locally | `mvn -f java/pom.xml install` |
 | Build an example without a broker | `mvn -f example/producer/pom.xml package -Dcontractbroker.skip=true` |
 | Format and lint | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` |
@@ -63,6 +63,8 @@ How the code is organised, built, tested and run.
 
 ## Maven downloads in CI
 
+The Java job also caches the Gradle distributions. The job `windows-keys` runs the key file tests on Windows.
+
 Maven Central limits the shared addresses of GitHub runners (HTTP 429). Only the Java job of the workflow runs Maven, and it protects itself in three ways; none of them changes a local build or how users of the plugin resolve artefacts:
 
 - `java/ci-settings.xml`, copied to `~/.m2/settings.xml` by the job, asks Google's mirror of Maven Central first. Maven Central stays behind it and serves what the mirror cannot. A wrong checksum from the mirror is refused.
@@ -72,7 +74,7 @@ Maven Central limits the shared addresses of GitHub runners (HTTP 429). Only the
 ## Conventions
 
 - Every Rust and Java source file starts with the licence header (`SPDX-License-Identifier: GPL-3.0-only`, copyright).
-- No `unsafe` Rust. No panic on user input: names and documents are validated and errors are returned.
+- No `unsafe` Rust, except the Windows access list calls in `transport/windows_acl.rs`, each with its justification. No panic on user input: names and documents are validated and errors are returned.
 - A test names the requirements it covers in a comment: `// covers: REQ-NNN`.
 - The project version is changed only with `scripts/version.sh`, which also updates the POMs.
 - Coverage is never raised by excluding code; only `src/main.rs`, which wires the library, is left out.

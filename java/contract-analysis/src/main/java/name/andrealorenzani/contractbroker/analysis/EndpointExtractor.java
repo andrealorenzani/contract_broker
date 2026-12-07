@@ -302,7 +302,7 @@ public final class EndpointExtractor {
       parameters.put("path:" + name, parameter("path", name, TypeRef.STRING, true));
     }
     MethodNode generic = first.method();
-    TypeRef.Method types = TypeRef.Method.of(generic.desc, generic.signature);
+    TypeRef.Method types = Kotlin.method(TypeRef.Method.of(generic.desc, generic.signature));
     for (int i = 0; i < types.parameters().size(); i++) {
       List<AnnotationNode> annotations = new ArrayList<>();
       for (Declared declared : declarations) {
@@ -333,8 +333,10 @@ public final class EndpointExtractor {
       TypeRef declared,
       String javaName,
       List<AnnotationNode> annotations) {
-    boolean optional = declared.name().equals("java/util/Optional");
-    TypeRef type = optional ? declared.arg(0) : declared;
+    boolean wrapped = declared.name().equals("java/util/Optional");
+    TypeRef type = wrapped ? declared.arg(0) : declared;
+    // A nullable Kotlin parameter is optional to Spring, as an Optional one is.
+    boolean optional = wrapped || Annotations.has(annotations, Kotlin.NULLABLE);
     for (AnnotationNode annotation : annotations) {
       if (!annotation.desc.startsWith("L" + Mappings.WEB)) {
         continue;
@@ -395,7 +397,9 @@ public final class EndpointExtractor {
   }
 
   private static boolean onlyValidation(List<AnnotationNode> annotations) {
-    return annotations.stream().allMatch(a -> a.desc.contains("/validation/"));
+    return annotations.stream()
+        .allMatch(
+            a -> a.desc.contains("/validation/") || a.desc.startsWith("L" + Kotlin.JETBRAINS));
   }
 
   private static boolean isMap(TypeRef type) {
@@ -470,7 +474,8 @@ public final class EndpointExtractor {
       type = type.arg(0);
     }
     ApiResponse response = new ApiResponse().description("success");
-    if (body && !type.name().equals("void") && !type.name().equals("java/lang/Void")) {
+    if (body && !type.name().equals("void") && !type.name().equals("java/lang/Void")
+        && !type.name().equals(Kotlin.UNIT)) {
       response.setContent(json(schemas.schema(type)));
     }
     return new ApiResponses().addApiResponse(status, response);

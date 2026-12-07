@@ -276,6 +276,69 @@ fn futures_stream_error() -> impl futures_core::Stream<Item = Result<Vec<u8>, st
     Failing(false)
 }
 
+// covers: REQ-157, REQ-158, REQ-159, REQ-160
+#[tokio::test]
+async fn api_versions_are_labelled_and_a_republication_replaces_the_definition() {
+    let app = App::new().await;
+    let (token, _) = app.db.team("red", &["billing", "orders"]).await;
+    let document = |paths: &[&str]| {
+        let paths: serde_json::Map<String, Value> = paths
+            .iter()
+            .map(|path| ((*path).to_owned(), json!({"get": {}})))
+            .collect();
+        json!({"openapi": "3.0.3", "info": {"title": "o", "version": "1"}, "paths": paths})
+    };
+    let endpoints = "/api/v1/services/orders/versions/1/endpoints";
+    let first = document(&["/v1/orders", "/api/v2/orders", "/health"]);
+    let reply = app.put(endpoints, &token, &first).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text);
+    app.deploy(&token, "orders", "prod", "1").await;
+
+    let listed = async |query: &str| {
+        let reply = app.get(&format!("/api/v1/endpoints{query}")).await.json();
+        let rows = reply["endpoints"].as_array().unwrap().clone();
+        rows.iter()
+            .map(|row| (row["path"].clone(), row["apiVersion"].clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        listed("").await,
+        [
+            (json!("/api/v2/orders"), json!("v2")),
+            (json!("/health"), Value::Null),
+            (json!("/v1/orders"), json!("v1")),
+        ]
+    );
+    assert_eq!(
+        listed("?apiVersion=v2&method=GET").await,
+        [(json!("/api/v2/orders"), json!("v2"))]
+    );
+    assert_eq!(
+        listed("?apiVersion=unversioned").await,
+        [(json!("/health"), Value::Null)]
+    );
+    let refused = app.get("/api/v1/endpoints?apiVersion=two").await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let mut calls = clients("billing", "1", &["orders"]);
+    calls["calls"][0]["path"] = json!("/v1/orders");
+    let path = "/api/v1/services/billing/versions/1/clients";
+    let reply = app.put(path, &token, &calls).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text);
+    assert_eq!(app.get(path).await.json()["calls"][0]["apiVersion"], "v1");
+
+    // The same version again, without /v1: replaced as a whole, still deployed.
+    let second = document(&["/api/v2/orders"]);
+    let reply = app.put(endpoints, &token, &second).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let resolve = "/api/v1/services/orders/endpoints/resolve?environment=prod";
+    let resolved = app.get(resolve).await.json();
+    assert_eq!(
+        (&resolved["source"], &resolved["definition"]),
+        (&json!("deployed"), &second)
+    );
+}
+
 // covers: REQ-021, REQ-022
 #[tokio::test]
 async fn resolution_prefers_the_deployed_version_then_the_latest() {

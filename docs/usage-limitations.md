@@ -22,7 +22,8 @@ Transport and accounts:
 - TLS 1.3 only; no client certificates; no OCSP stapling.
 - HSTS keeps browsers on HTTPS for a year after the last HTTPS response.
 - Plain HTTP exists only on `127.0.0.1` and carries passwords, session cookies and tokens without encryption on that machine, so other programs of the machine can read them; Safari may refuse the session cookie on loopback plain HTTP.
-- The key file check may refuse a valid key on Docker Desktop bind mounts.
+- The key file check does not refuse a key only because its permission bits look wrong on a Docker Desktop bind mount; it refuses a key that other accounts can read on the system where the broker runs (REQ-149). It is not yet checked on Docker Desktop.
+- On Windows a new key file gets a protected access list for the current user, and the broker refuses a key file that other accounts can read (REQ-150, 1.0.1); the Windows tests run only in CI and have not been run yet.
 - The initial password `password` is public until it is changed; whoever reaches the broker first can take the `admin` account.
 - Passwords, session cookies and tokens are accepted only over HTTPS or on plain HTTP from this machine; a plain connection from another machine is closed.
 - Registration answers 409 for a taken name, so it reveals which names exist.
@@ -52,7 +53,7 @@ Analysis:
 - Strict defaults can block a build on an external provider until the provider is declared or a Swagger file is attached.
 - An external provider with no file declared in the POM is validated only if the broker holds a file for that service and exact version.
 - `verify` reads only the declared files of the providers the build calls; `publish` catches the other broken files.
-- Only Spring Boot 3.x and 4.x projects are analysed, with Jackson 2 or Jackson 3 annotations; Spring Boot 2.x is not supported. Spring Boot 4 is checked on a fixture project only. Kotlin is not tested.
+- Only Spring Boot 3.x and 4.x projects are analysed, with Jackson 2 or Jackson 3 annotations; Spring Boot 2.x is not supported. Spring Boot 4 is checked on a fixture project only. Kotlin is read from compiled classes; Kotlin metadata by version is still a known limit (see [roadmap](roadmap.md)).
 - Annotations used as meta-annotations and calls through interface dispatch are not read; client interfaces and controllers are read only from the project's own classes.
 - The breaking-change comparison does not cover enum values, nullability, cookies or non-JSON content.
 - A leaked team token can write for that team's services until an administrator revokes it.
@@ -80,7 +81,7 @@ Distribution:
 
 Camel, Apache HttpClient 5 and Retrofit (0.5.0):
 
-- The Camel routes of the YAML DSL are not read, and only `camel-http` calls are read (other components are not checked).
+- Camel routes in YAML are read; only `camel-http` and `camel-ahc` calls are read (other components are not checked).
 - When a Camel route has no `httpMethod` and no method header, the analysis takes `POST` for a route with a body and `GET` otherwise; this is an assumption, not checked on real calls.
 - The response of a Camel or Apache HttpClient 5 call carries no fields, so a change in a response field used by a consumer is not detected for these calls.
 - The `java.net.http` (JDK) and Jersey clients are not analysed.

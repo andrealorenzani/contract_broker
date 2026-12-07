@@ -12,6 +12,7 @@ use std::{
 };
 
 use axum::{
+    Router,
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode},
 };
@@ -25,7 +26,7 @@ use contract_broker::{
     transport::{self, HostNames, Limits, Mode, Peer},
 };
 use rustls::{ClientConfig, RootCertStore, pki_types::ServerName, version::TLS13};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -55,6 +56,113 @@ async fn five_failed_sign_ins_lock_the_account_with_the_answer_of_a_wrong_passwo
     assert_eq!(locked.status, StatusCode::UNAUTHORIZED);
     assert_eq!(locked.text, wrong[0].text);
     assert_eq!(app.sign_in("bob", PASSWORD).await.status, StatusCode::OK);
+}
+
+/// A sign-in or a registration from `peer`, with the address a proxy would forward.
+async fn from_address(
+    router: &Router,
+    path: &str,
+    name: &str,
+    password: &str,
+    peer: &str,
+    forwarded: Option<&str>,
+) -> StatusCode {
+    let mut request = Request::builder()
+        .method(Method::POST)
+        .uri(path)
+        .header("content-type", "application/json");
+    if let Some(forwarded) = forwarded {
+        request = request.header("x-forwarded-for", forwarded);
+    }
+    let body = json!({"username": name, "password": password}).to_string();
+    let mut request = request.body(Body::from(body)).unwrap();
+    let peer: IpAddr = peer.parse().unwrap();
+    request.extensions_mut().insert(Peer(peer));
+    router.clone().oneshot(request).await.unwrap().status()
+}
+
+// covers: REQ-155
+#[tokio::test]
+async fn an_administrator_is_never_locked_and_an_address_is_limited_for_everybody() {
+    let app = App::new().await;
+    app.account("chief", Role::Admin).await;
+    app.account("ada", Role::Reader).await;
+    // By name only (no address): the administrator is not locked, however many failures.
+    for _ in 0..12 {
+        app.sign_in("chief", "wrong password here").await;
+    }
+    assert_eq!(app.sign_in("chief", PASSWORD).await.status, StatusCode::OK);
+
+    let sign_in = async |name: &str, password: &str, peer: &str| {
+        from_address(&app.router, "/api/v1/session", name, password, peer, None).await
+    };
+    // Successful sign-ins never count against an address.
+    for _ in 0..7 {
+        assert_eq!(sign_in("ada", PASSWORD, "192.0.2.1").await, StatusCode::OK);
+    }
+    // Five failures from one address, over several names, refuse it for every account...
+    for name in ["ada", "chief", "nobody", "chief"] {
+        sign_in(name, "wrong password here", "192.0.2.1").await;
+    }
+    // ...and a success in between does not clear them.
+    assert_eq!(sign_in("ada", PASSWORD, "192.0.2.1").await, StatusCode::OK);
+    sign_in("chief", "wrong password here", "192.0.2.1").await;
+    for name in ["chief", "ada"] {
+        let status = sign_in(name, PASSWORD, "192.0.2.1").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{name}");
+        // Another address is not affected.
+        assert_eq!(sign_in(name, PASSWORD, "192.0.2.2").await, StatusCode::OK);
+    }
+}
+
+// covers: REQ-156
+#[tokio::test]
+async fn behind_a_trusted_proxy_the_forwarded_address_is_the_client() {
+    let app = App::new().await;
+    let proxy = "10.0.0.1";
+    let state = AppState {
+        proxies: Arc::from([proxy.parse::<IpAddr>().unwrap()]),
+        ..AppState::new(app.db.store.clone(), DEFAULT_BODY_LIMIT)
+    };
+    let router = api::router(state, Duration::from_secs(30));
+    let register = async |name: &str, peer: &str, forwarded: &str| {
+        let path = "/api/v1/accounts";
+        from_address(&router, path, name, PASSWORD, peer, Some(forwarded)).await
+    };
+    // Eleven clients behind the proxy all register.
+    for n in 0..11 {
+        let status = register(&format!("client{n}"), proxy, &format!("198.51.100.{n}")).await;
+        assert_eq!(status, StatusCode::CREATED, "{n}");
+    }
+    // The header of a sender that is not a proxy is ignored: one address, ten registrations.
+    for n in 0..10 {
+        let status = register(
+            &format!("direct{n}"),
+            "192.0.2.9",
+            &format!("203.0.113.{n}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{n}");
+    }
+    let status = register("direct10", "192.0.2.9", "203.0.113.200").await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    // The sign-in limit follows the same address.
+    let sign_in = async |password: &str, forwarded: &str| {
+        let path = "/api/v1/session";
+        from_address(&router, path, "client0", password, proxy, Some(forwarded)).await
+    };
+    for _ in 0..5 {
+        sign_in("wrong password here", "198.51.100.77").await;
+    }
+    // (the account itself is locked too now)
+    app.account("client-fresh", Role::Reader).await;
+    let path = "/api/v1/session";
+    let fresh = async |forwarded: &str| {
+        let name = "client-fresh";
+        from_address(&router, path, name, PASSWORD, proxy, Some(forwarded)).await
+    };
+    assert_eq!(fresh("198.51.100.77").await, StatusCode::UNAUTHORIZED);
+    assert_eq!(fresh("198.51.100.78").await, StatusCode::OK);
 }
 
 // covers: REQ-094
@@ -220,8 +328,13 @@ async fn an_administrator_reloads_the_certificate_without_a_restart() {
     ));
     let app = App { router, ..app };
     let reload = async || {
-        app.browse(&admin, Method::POST, "/api/v1/admin/tls/reload", None)
-            .await
+        app.browse(
+            &admin,
+            Method::POST,
+            "/api/v1/admin/certificates/reload",
+            None,
+        )
+        .await
     };
     let shown = app
         .browse(&admin, Method::GET, "/api/v1/admin/settings", None)
@@ -243,6 +356,119 @@ async fn an_administrator_reloads_the_certificate_without_a_restart() {
     assert!(handshakes(&second, address).await);
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
+}
+
+// covers: REQ-090, REQ-152, REQ-153
+#[tokio::test]
+async fn an_administrator_makes_renews_and_downloads_the_certificates_on_the_page() {
+    let app = App::new().await;
+    let admin = app.signed_in("chief", Role::Admin).await;
+    let folder = TempDir::new("cert-page");
+    let backend = Backend::connected(app.db.store.clone());
+    let context = Context {
+        path: Some(folder.path().join("settings.toml")),
+        ..Context::default()
+    };
+    let control = Control::new(context, backend.clone(), pool_settings(), None);
+    let state = AppState {
+        control: Some(Arc::new(control)),
+        ..AppState::new(backend, DEFAULT_BODY_LIMIT)
+    };
+    let app = App {
+        router: api::router(state, Duration::from_secs(30)),
+        ..app
+    };
+    let call = async |method: Method, path: &str, body: Option<Value>| {
+        let path = format!("/api/v1/admin/certificates{path}");
+        app.browse(&admin, method, &path, body).await
+    };
+    let tls = folder.path().join("tls");
+
+    let none = call(Method::GET, "", None).await.json();
+    assert_eq!(none["set"]["authority"], Value::Null, "{none}");
+    assert_eq!(none["set"]["authorityFile"], false, "{none}");
+    assert_eq!(
+        call(Method::GET, "/authority", None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    // Without an authority nothing is renewed; bad names and days make nothing.
+    let refused = call(Method::POST, "/renew", Some(json!({}))).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+    for bad in [json!({"names": ["a b"]}), json!({"days": 0})] {
+        let reply = call(Method::POST, "", Some(bad)).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(!tls.join("ca.crt").exists());
+    }
+
+    let request = json!({"names": ["broker.example", "10.1.2.3"], "days": 100});
+    let made = call(Method::POST, "", Some(request)).await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
+    assert_eq!(made.json()["authority"], "new");
+    let read = |name: &str| std::fs::read_to_string(tls.join(name)).unwrap();
+    let (authority, server) = (read("ca.crt"), read("broker.crt"));
+    let shown = call(Method::GET, "", None).await;
+    let set = &shown.json()["set"];
+    assert_eq!(set["server"]["daysLeft"], 99, "{set}");
+    assert_eq!(set["authority"]["daysLeft"], 3649, "{set}");
+    assert_eq!(
+        set["server"]["names"],
+        json!(["broker.example", "10.1.2.3"])
+    );
+    assert_eq!(set["authorityKey"], true);
+    let download = call(Method::GET, "/authority", None).await;
+    assert_eq!(download.status, StatusCode::OK);
+    assert!(
+        download.headers["content-disposition"]
+            .to_str()
+            .unwrap()
+            .contains("ca.crt")
+    );
+    assert_eq!(download.text.trim(), authority.trim());
+    for reply in [&made, &shown, &download] {
+        assert!(!reply.text.contains("PRIVATE"), "{}", reply.text);
+    }
+
+    // A second set is refused and changes nothing; a renewal keeps the names and the
+    // authority that is still good.
+    let again = call(Method::POST, "", Some(json!({}))).await;
+    assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.text);
+    assert_eq!(
+        (read("ca.crt"), read("broker.crt")),
+        (authority.clone(), server.clone())
+    );
+    let renewed = call(Method::POST, "/renew", Some(json!({}))).await;
+    assert_eq!(renewed.status, StatusCode::OK, "{}", renewed.text);
+    assert_eq!(renewed.json()["authority"], "kept");
+    assert_eq!(
+        renewed.json()["names"],
+        json!(["broker.example", "10.1.2.3"])
+    );
+    assert_eq!(read("ca.crt"), authority);
+    assert_ne!(read("broker.crt"), server);
+    std::fs::remove_file(tls.join("ca.key")).unwrap();
+    let refused = call(Method::POST, "/renew", Some(json!({}))).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+    // This broker has no HTTPS listener to reload.
+    let reload = call(Method::POST, "/reload", Some(json!({}))).await;
+    assert_eq!(reload.status, StatusCode::CONFLICT, "{}", reload.text);
+
+    let events = app
+        .db
+        .store
+        .audit_events(None, None, 20)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|event| event.subject == "certificate")
+        .map(|event| event.new.unwrap_or_default())
+        .collect::<Vec<_>>();
+    for said in ["creation:", "creation failed", "renewal:", "renewal failed"] {
+        assert!(
+            events.iter().any(|event| event.starts_with(said)),
+            "{said}: {events:?}"
+        );
+    }
+    assert!(!events.concat().contains("PRIVATE"));
 }
 
 // covers: REQ-090, REQ-093

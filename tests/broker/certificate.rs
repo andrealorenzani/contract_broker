@@ -280,26 +280,14 @@ async fn nothing_is_overwritten_without_force_and_force_keeps_a_valid_authority(
         // The signature itself is checked by the TLS client of the last test.
         assert_eq!(server.issuer(), authority.subject());
     });
-    // A server certificate that would outlive the authority makes a new authority, and the report
-    // says so: here the authority is replaced by one that ends soon.
-    let soon = time::OffsetDateTime::now_utc() + time::Duration::days(10);
-    let (short_pem, short_key) = contract_broker::transport::local_cert::generate_authority(
-        soon - time::Duration::days(1),
-        soon,
-    )
-    .unwrap();
-    std::fs::write(ca, &short_pem).unwrap();
-    std::fs::write(ca_key, &short_key).unwrap();
+    // A key that is not the one of the authority cannot renew it: a new authority is made.
+    let (_, other_key) = authority_ending_in(10);
+    std::fs::write(ca_key, &other_key).unwrap();
     let report = run(folder.path(), &["--force"]).await.unwrap();
     assert!(
         report.contains("authority: new") && report.contains("must take"),
         "{report}"
     );
-    assert_ne!(std::fs::read_to_string(ca).unwrap(), short_pem);
-    // So does an authority whose key is not the one of its certificate.
-    std::fs::write(ca_key, &short_key).unwrap();
-    let report = run(folder.path(), &["--force"]).await.unwrap();
-    assert!(report.contains("authority: new"), "{report}");
 
     // A certificate that cannot be written takes the files of the run away with it.
     use std::os::unix::fs::PermissionsExt;
@@ -327,6 +315,89 @@ async fn nothing_is_overwritten_without_force_and_force_keeps_a_valid_authority(
     if outcome.is_err() {
         assert!(!run_ca_key.exists() && !run_key.exists() && !run_ca.exists() && !run_crt.exists());
     }
+}
+
+/// An authority and its key that end in `days` days (in the past when negative).
+fn authority_ending_in(days: i64) -> (String, String) {
+    let end = time::OffsetDateTime::now_utc() + time::Duration::days(days);
+    contract_broker::transport::local_cert::generate_authority(end - time::Duration::days(30), end)
+        .unwrap()
+}
+
+/// Subject and public key of a certificate, and the seconds it has left.
+fn identity(path: &Path) -> (String, Vec<u8>, i64) {
+    read_certificate(path, |certificate| {
+        (
+            certificate.subject().to_string(),
+            certificate.subject_pki.raw.to_vec(),
+            left(certificate),
+        )
+    })
+}
+
+/// A real verifier accepts the server certificate with this authority as the only anchor.
+fn chains(server: &Path, ca: &Path) {
+    use rustls::client::{WebPkiServerVerifier, danger::ServerCertVerifier};
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(parsed(ca).into()).unwrap();
+    let provider = Arc::new(transport::crypto_provider());
+    WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
+        .build()
+        .unwrap()
+        .verify_server_cert(
+            &parsed(server).into(),
+            &[],
+            &ServerName::try_from("localhost").unwrap(),
+            &[],
+            rustls::pki_types::UnixTime::now(),
+        )
+        .unwrap();
+}
+
+// covers: REQ-153
+#[tokio::test]
+async fn an_expired_or_ending_authority_is_issued_again_with_its_key_and_name() {
+    let folder = TempDir::new("cert-renew");
+    let tls = folder.path().join("tls");
+    run(folder.path(), &[]).await.unwrap();
+    let [ca, ca_key, crt, key] =
+        ["ca.crt", "ca.key", "broker.crt", "broker.key"].map(|name| tls.join(name));
+    for days in [-1, 10] {
+        let (old_pem, old_key) = authority_ending_in(days);
+        std::fs::write(&ca, &old_pem).unwrap();
+        std::fs::write(&ca_key, &old_key).unwrap();
+        let (subject, public_key, _) = identity(&ca);
+        let report = run(folder.path(), &["--force"]).await.unwrap();
+        assert!(
+            report.contains("authority: renewed with the same key and name")
+                && report.contains("caCertificate")
+                && report.contains("must take"),
+            "{report}"
+        );
+        let (new_subject, new_public_key, life) = identity(&ca);
+        assert_eq!((new_subject, new_public_key), (subject, public_key));
+        assert!((3649 * 86_400..=3650 * 86_400).contains(&life), "{life}");
+        assert_eq!(std::fs::read_to_string(&ca_key).unwrap(), old_key);
+        // The server pair is new, signed by the authority issued again, and loads.
+        let authority_der = parsed(&ca);
+        let (_, authority) = x509_parser::parse_x509_certificate(&authority_der).unwrap();
+        read_certificate(&crt, |server| {
+            assert_eq!(server.issuer(), authority.subject());
+        });
+        chains(&crt, &ca);
+        transport::prepare(Some(&crt), Some(&key)).unwrap();
+    }
+    // Without the key of the authority the page cannot renew it; the command makes another.
+    std::fs::remove_file(&ca_key).unwrap();
+    let files = transport::issue::SetFiles::in_folder(&tls);
+    let now = time::OffsetDateTime::now_utc();
+    let before = std::fs::read(&crt).unwrap();
+    let error = transport::issue::renew(&files, &[], 30, now).unwrap_err();
+    assert!(error.to_string().contains("ca.key"), "{error}");
+    assert_eq!(std::fs::read(&crt).unwrap(), before);
+    let report = run(folder.path(), &["--force"]).await.unwrap();
+    assert!(report.contains("authority: new"), "{report}");
 }
 
 /// A TLS 1.3 client whose only trust anchor is the certificate in `ca`.

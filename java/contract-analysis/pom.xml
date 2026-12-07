@@ -7,7 +7,7 @@
   <parent>
     <groupId>name.andrealorenzani.contractbroker</groupId>
     <artifactId>contract-broker-parent</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
   </parent>
 
   <artifactId>contract-analysis</artifactId>
@@ -120,6 +120,19 @@
       <version>3.1.1</version>
       <scope>test</scope>
     </dependency>
+    <!-- Of the Kotlin fixture. -->
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>${kotlin.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlinx</groupId>
+      <artifactId>kotlinx-coroutines-core-jvm</artifactId>
+      <version>${kotlinx-coroutines.version}</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -193,6 +206,97 @@
                   <version>1.0.0</version>
                 </artifactItem>
               </artifactItems>
+            </configuration>
+          </execution>
+          <execution>
+            <!-- The libraries of a Camel 3 project, kept off the test classpath too. -->
+            <id>camel-3-libraries</id>
+            <phase>generate-test-resources</phase>
+            <goals>
+              <goal>copy</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/camel3</outputDirectory>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-api</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-util</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-management-api</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-base</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-base-engine</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-support</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-core-model</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-core-processor</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-core-reifier</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-core-engine</artifactId>
+                  <version>${camel3.version}</version>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.apache.camel</groupId>
+                  <artifactId>camel-ahc</artifactId>
+                  <version>${camel-ahc.version}</version>
+                </artifactItem>
+              </artifactItems>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <!-- A Kotlin project, compiled for the tests that analyse it. -->
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-maven-plugin</artifactId>
+        <version>${kotlin.version}</version>
+        <executions>
+          <execution>
+            <id>kotlin-fixture</id>
+            <phase>process-test-resources</phase>
+            <goals>
+              <goal>test-compile</goal>
+            </goals>
+            <configuration>
+              <sourceDirs>
+                <sourceDir>${project.basedir}/src/fixtures/kotlin</sourceDir>
+              </sourceDirs>
+              <testOutput>${project.build.directory}/kotlin-fixtures</testOutput>
+              <jvmTarget>17</jvmTarget>
+              <javaParameters>true</javaParameters>
             </configuration>
           </execution>
         </executions>

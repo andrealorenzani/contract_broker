@@ -14,12 +14,14 @@ import java.util.Set;
 import org.objectweb.asm.Type;
 
 /**
- * Apache Camel 4 (Java DSL): the HTTP endpoints that {@code to}, {@code toD} and the producer
+ * Apache Camel 4 and 3 (Java DSL): the HTTP endpoints that {@code to}, {@code toD} and the producer
  * templates call, and the REST DSL that the project exposes. A route is never run: {@code
  * configure()} is evaluated like any method, and the DSL calls are given a meaning here.
  */
 final class CamelModel {
   private static final String LIBRARY = "camel";
+  /** The library of a call made with the {@code camel-ahc} component. */
+  private static final String AHC = "camel-ahc";
   private static final String CAMEL = "org/apache/camel/";
   private static final String MODEL = CAMEL + "model/";
   private static final String REST = MODEL + "rest/RestDefinition";
@@ -47,7 +49,22 @@ final class CamelModel {
           "mapHttpMessageHeaders", "mapHttpMessageFormUrlEncodedBody", "useSystemProperties",
           "clearExpiredCookies", "cookieStore", "cookieHandler", "lazyStartProducer");
 
+  /** Options of an {@code ahc} endpoint, besides those above. */
+  private static final Set<String> AHC_OPTIONS =
+      Set.of("binding", "client", "clientConfig", "sslContextParameters", "bufferSize");
+
   private CamelModel() {}
+
+  /** The library a call to the URI is recorded with. */
+  static String library(String uri) {
+    return startsWithScheme(uri.trim(), "ahc") ? AHC : LIBRARY;
+  }
+
+  private static Obj ofLibrary(Obj request, String uri) {
+    return library(uri).equals(AHC)
+        ? request.with("library", new Value.Constant(AHC))
+        : request;
+  }
 
   static boolean handles(Engine engine, Invocation call) {
     if (call.owner().startsWith(CAMEL)) {
@@ -193,9 +210,10 @@ final class CamelModel {
       String prefix = prefix(uri);
       boolean other =
           !prefix.isEmpty() && !startsWithScheme(prefix, "http") && !startsWithScheme(prefix, "https")
+              && !startsWithScheme(prefix, "ahc")
               && !prefix.startsWith("{{") && !prefix.startsWith("$");
       if (!other) {
-        engine.unresolved(call, request, "the Camel URI is built at run time");
+        engine.unresolved(call, ofLibrary(request, prefix), "the Camel URI is built at run time");
       }
       return null;
     }
@@ -204,6 +222,7 @@ final class CamelModel {
       engine.unresolved(call, request, "a configuration key of the Camel URI is missing");
       return null;
     }
+    request = ofLibrary(request, resolved.get());
     Reading reading = read(resolved.get().trim(), request.field("dynamic") != null);
     if (reading.problem() != null) {
       engine.unresolved(call, request, reading.problem());
@@ -242,6 +261,15 @@ final class CamelModel {
    */
   static Reading read(String uriText, boolean dynamic) {
     String text = uriText;
+    boolean ahc = startsWithScheme(text, "ahc");
+    if (ahc) {
+      // ahc:http://host/path, or ahc:host/path for plain HTTP.
+      String rest = text.substring("ahc:".length());
+      text =
+          startsWithScheme(rest, "http") || startsWithScheme(rest, "https")
+              ? rest
+              : "http://" + rest.replaceFirst("^//", "");
+    }
     boolean http = startsWithScheme(text, "http") || startsWithScheme(text, "https");
     boolean simple = text.contains("${") || text.contains("$simple{");
     if (!http) {
@@ -272,7 +300,11 @@ final class CamelModel {
         if (name.equals("httpMethod") && pair.contains("=")) {
           verb = pair.substring(pair.indexOf('=') + 1).toUpperCase(Locale.ROOT);
         }
-        if (!pair.isEmpty() && !OPTIONS.contains(name) && !name.startsWith("httpClient.")) {
+        boolean ofAhc =
+            ahc && (AHC_OPTIONS.contains(name)
+                || name.startsWith("client.") || name.startsWith("clientConfig."));
+        if (!pair.isEmpty() && !ofAhc && !OPTIONS.contains(name)
+            && !name.startsWith("httpClient.")) {
           kept.add(pair);
         }
       }

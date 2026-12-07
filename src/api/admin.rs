@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// Largest body of an administration request.
-const BODY_LIMIT: usize = 16 * 1024;
+pub(super) const BODY_LIMIT: usize = 16 * 1024;
 
 pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
@@ -49,11 +49,10 @@ pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
         .route("/admin/settings/running", put(put_running::<S>))
         .route("/admin/settings/startup", put(put_startup::<S>))
         .route("/admin/settings/database", put(put_database::<S>))
-        .route("/admin/tls/reload", post(reload_certificate::<S>))
 }
 
 /// The session of a read that needs `right`.
-async fn reader<S: Broker>(
+pub(super) async fn reader<S: Broker>(
     state: &AppState<S>,
     headers: &HeaderMap,
     right: Right,
@@ -64,7 +63,7 @@ async fn reader<S: Broker>(
 }
 
 /// The session of a write that needs `right`.
-async fn writer<S: Broker>(
+pub(super) async fn writer<S: Broker>(
     state: &AppState<S>,
     headers: &HeaderMap,
     uri: &Uri,
@@ -77,7 +76,7 @@ async fn writer<S: Broker>(
 }
 
 /// The account of the session, as the histories name it.
-fn actor(session: &Session) -> Actor {
+pub(super) fn actor(session: &Session) -> Actor {
     Actor::Account(session.username().to_owned())
 }
 
@@ -394,7 +393,7 @@ async fn settings<S: Broker>(
     })))
 }
 
-fn control<S>(state: &AppState<S>) -> ApiResult<&Control> {
+pub(super) fn control<S>(state: &AppState<S>) -> ApiResult<&Control> {
     state
         .control
         .as_deref()
@@ -447,19 +446,5 @@ async fn put_database<S: Broker>(
         .save_database(fields, &actor(&session))
         .await?;
     tracing::info!(actor = session.username(), "database changed");
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Reads the certificate and key from their files again, without a restart.
-async fn reload_certificate<S: Broker>(
-    State(state): State<AppState<S>>,
-    headers: HeaderMap,
-    uri: Uri,
-) -> ApiResult<StatusCode> {
-    let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
-    control(&state)?
-        .reload_certificate(&actor(&session))
-        .await?;
-    tracing::info!(actor = session.username(), "certificate reloaded");
     Ok(StatusCode::NO_CONTENT)
 }

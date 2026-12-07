@@ -21,6 +21,7 @@ use super::{
     AuditEvent, AuditKind, SecurityStore,
 };
 use crate::{
+    definitions,
     map::{self, AffectedComponent, Fault, MapData, Node, RawCall},
     model::{
         Environment, NAME_MAX, ProviderName, Role, ServiceName, Severity, TeamName, Username,
@@ -137,6 +138,68 @@ async fn lock_service(tx: &mut Tx, service: &str) -> Result<Option<i64>> {
     .fetch_optional(&mut **tx)
     .await?;
     owner.ok_or(StoreError::Unknown("service"))
+}
+
+/// The stored definition a publication would replace, with its digest when it has one.
+async fn previous(
+    tx: &mut Tx,
+    service: &str,
+    version: &str,
+    publication: &Publication,
+) -> Result<Option<(Option<String>, Option<String>)>> {
+    let statement = match publication {
+        Publication::Endpoints => {
+            "SELECT endpoints AS document, endpoints_sha256 AS sha256 FROM service_versions
+              WHERE service = ? AND version = ?"
+        }
+        Publication::Clients => {
+            "SELECT clients AS document, clients_sha256 AS sha256 FROM service_versions
+              WHERE service = ? AND version = ?"
+        }
+        Publication::External(_) => {
+            "SELECT document, sha256 FROM external_swaggers
+              WHERE service = ? AND version = ? AND provider = ?"
+        }
+    };
+    let mut query = sqlx::query(statement).bind(service).bind(version);
+    if let Publication::External(provider) = publication {
+        query = query.bind(provider.as_str());
+    }
+    query
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|row| Ok((row.try_get("document")?, row.try_get("sha256")?)))
+        .transpose()
+}
+
+async fn set_digest(
+    tx: &mut Tx,
+    service: &str,
+    version: &str,
+    publication: &Publication,
+    digest: &str,
+) -> Result<()> {
+    let statement = match publication {
+        Publication::Endpoints => {
+            "UPDATE service_versions SET endpoints_sha256 = ? WHERE service = ? AND version = ?"
+        }
+        Publication::Clients => {
+            "UPDATE service_versions SET clients_sha256 = ? WHERE service = ? AND version = ?"
+        }
+        Publication::External(_) => {
+            "UPDATE external_swaggers SET sha256 = ?
+              WHERE service = ? AND version = ? AND provider = ?"
+        }
+    };
+    let mut query = sqlx::query(statement)
+        .bind(digest)
+        .bind(service)
+        .bind(version);
+    if let Publication::External(provider) = publication {
+        query = query.bind(provider.as_str());
+    }
+    query.execute(&mut **tx).await?;
+    Ok(())
 }
 
 /// Locks a service that the team must own.
@@ -655,6 +718,7 @@ impl Store for SqlStore {
         token_id: i64,
     ) -> Result<()> {
         let text = encode(document)?;
+        let digest = definitions::digest(document);
         let mut tx = self.begin().await?;
         let team = writing(&mut tx, token_id).await?;
         owned(&mut tx, service.as_str(), team).await?;
@@ -667,6 +731,21 @@ impl Store for SqlStore {
         .bind(now())
         .execute(&mut *tx)
         .await?;
+        let previous = previous(&mut tx, service.as_str(), version.as_str(), publication).await?;
+        if let Some((Some(old), None)) = &previous
+            && definitions::digest(&decode(old)?) == digest
+        {
+            // Published before the digests were kept: it gets one now, and nothing else.
+            set_digest(&mut tx, service.as_str(), version.as_str(), publication, &digest).await?;
+            tx.commit().await?;
+            return Ok(());
+        }
+        let replaced = match previous {
+            Some((_, Some(old))) if old == digest => return Ok(()),
+            Some((Some(old), None)) => Some(definitions::digest(&decode(&old)?)),
+            Some((_, old)) => old,
+            None => None,
+        };
         let (kind, provider) = match publication {
             Publication::Endpoints => ("endpoints", None),
             Publication::Clients => ("clients", None),
@@ -700,6 +779,23 @@ impl Store for SqlStore {
                 .bind(now())
                 .execute(&mut *tx)
                 .await?;
+        }
+        set_digest(&mut tx, service.as_str(), version.as_str(), publication, &digest).await?;
+        if let Some(old) = replaced {
+            let name: String = sqlx::query_scalar("SELECT name FROM teams WHERE id = ?")
+                .bind(team)
+                .fetch_one(&mut *tx)
+                .await?;
+            let event = AuditEvent::version_changed(
+                &name,
+                token_id,
+                service.as_str(),
+                version.as_str(),
+                publication,
+                &old,
+                &digest,
+            );
+            insert_audit(&mut *tx, &event).await?;
         }
         if *publication == Publication::Clients {
             record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
@@ -1684,6 +1780,27 @@ impl SecurityStore for SqlStore {
         }
         tx.commit().await?;
         Ok(allowed)
+    }
+
+    async fn forgive_attempt(&self, key: &str, rule: &Throttle) -> Result<()> {
+        let mut tx = self.begin().await?;
+        // Takes the lock of the row, as an attempt does.
+        sqlx::query(LOCK_LIMIT).bind(key).execute(&mut *tx).await?;
+        let state: String =
+            sqlx::query_scalar(sql(&["SELECT state FROM limits WHERE name = ?", FOR_UPDATE]))
+                .bind(key)
+                .fetch_one(&mut *tx)
+                .await?;
+        let mut tally: Tally = serde_json::from_str(&state).unwrap_or_default();
+        tally.forgive(rule);
+        sqlx::query("UPDATE limits SET state = ?, expires_at = ? WHERE name = ?")
+            .bind(encode(&tally)?)
+            .bind(tally.expires(rule))
+            .bind(key)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn forget_attempts(&self, key: &str) -> Result<()> {

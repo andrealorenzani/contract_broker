@@ -169,6 +169,7 @@ fn the_security_section_states_the_measures_and_links_the_remaining_limits() {
         "every connection that leaves the machine is encrypted with HTTPS",
         "TLS 1.3",
         "<code>127.0.0.1</code>",
+        "plain HTTP is off by default and switched on by the operator",
         "a token per team for writes",
         "reads are open without a token",
         "passwords, session cookies and tokens are sent over HTTPS",

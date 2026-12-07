@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-package name.andrealorenzani.contractbroker.maven;
+package name.andrealorenzani.contractbroker.runner;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,31 +24,34 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugin.MojoFailureException;
-import org.apache.maven.plugin.logging.Log;
 
 /**
  * Checks a build in both directions, against the definitions of the broker: its calls against the
  * providers, and the calls of its consumers against the endpoints of this build.
  */
-final class VerifyRunner {
+public final class VerifyRunner {
   private final Settings settings;
   private final Build build;
-  private final Log log;
+  private final BuildLog log;
   private final Report report;
 
-  VerifyRunner(Settings settings, Build build, Log log) {
+  public VerifyRunner(Settings settings, Build build, BuildLog log) {
     this.settings = settings;
     this.build = build;
     this.log = log;
     this.report = new Report(settings.modes());
   }
 
-  void run() throws MojoExecutionException, MojoFailureException {
+  /**
+   * Verifies the build and sends the results.
+   *
+   * @throws ContractFailure when a check in the failing mode found a problem
+   * @throws ContractError when the build cannot be analysed or the broker refuses
+   */
+  public void run() throws ContractError, ContractFailure {
     if (settings.environment() == null || settings.environment().isBlank()) {
-      throw new MojoFailureException(
-          "No environment: set <environment> or -Dcontractbroker.environment.");
+      throw new ContractFailure(
+          "No environment: set the environment option or the property contractbroker.environment.");
     }
     ProjectAnalyzer.Result analysis = build.analyse(settings, log);
     checkReadable(analysis.clients());
@@ -73,7 +76,7 @@ final class VerifyRunner {
         send(broker);
       }
     } catch (BrokerException e) {
-      throw new MojoExecutionException(e.getMessage(), e);
+      throw new ContractError(e.getMessage(), e);
     }
     conclude();
   }
@@ -241,7 +244,7 @@ final class VerifyRunner {
     }
   }
 
-  private void conclude() throws MojoFailureException {
+  private void conclude() throws ContractFailure {
     for (Finding finding : report.findings()) {
       switch (finding.status()) {
         case FAIL -> log.error(finding.toString());
@@ -256,7 +259,7 @@ final class VerifyRunner {
         "Contract verification: " + passed + " passed, " + warned + " warning(s), " + failed
             + " failure(s).");
     if (failed > 0) {
-      throw new MojoFailureException(
+      throw new ContractFailure(
           "Contract verification failed with " + failed + " problem(s), listed above.");
     }
   }

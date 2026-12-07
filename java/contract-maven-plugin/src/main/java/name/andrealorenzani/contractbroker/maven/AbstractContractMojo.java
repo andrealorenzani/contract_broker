@@ -3,23 +3,20 @@
 
 package name.andrealorenzani.contractbroker.maven;
 
-import name.andrealorenzani.contractbroker.client.BrokerAddress;
-import name.andrealorenzani.contractbroker.client.TrustedCertificates;
-import name.andrealorenzani.contractbroker.core.check.Check;
-import name.andrealorenzani.contractbroker.core.check.CheckMode;
+import name.andrealorenzani.contractbroker.runner.Build;
+import name.andrealorenzani.contractbroker.runner.BuildLog;
+import name.andrealorenzani.contractbroker.runner.ContractError;
+import name.andrealorenzani.contractbroker.runner.ContractFailure;
+import name.andrealorenzani.contractbroker.runner.Settings;
+import name.andrealorenzani.contractbroker.runner.SupportedProject;
 import java.io.File;
-import java.net.URI;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.function.UnaryOperator;
-import javax.net.ssl.SSLContext;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.execution.MavenSession;
@@ -33,9 +30,8 @@ import org.codehaus.plexus.util.xml.Xpp3Dom;
 
 /** The configuration shared by the goals, and the checks made before any work. */
 abstract class AbstractContractMojo extends AbstractMojo {
-  static final String TOKEN_PROPERTY = "contractbroker.token";
-  static final String TOKEN_VARIABLE = "CONTRACTBROKER_TOKEN";
-  static final String CA_VARIABLE = "CONTRACTBROKER_CA_CERTIFICATE";
+  private static final String TOKEN_PROPERTY = Settings.TOKEN_PROPERTY;
+  private static final String TOKEN_VARIABLE = Settings.TOKEN_VARIABLE;
 
   @Parameter(defaultValue = "${project}", readonly = true, required = true)
   MavenProject project;
@@ -108,8 +104,8 @@ abstract class AbstractContractMojo extends AbstractMojo {
   int timeoutSeconds;
 
   /**
-   * A PEM or DER file with the certificate authority of the broker, trusted besides those of the
-   * JDK. Default: the environment variable CONTRACTBROKER_CA_CERTIFICATE.
+   * PEM or DER files with certificate authorities of the broker, separated by commas, trusted
+   * besides those of the JDK. Default: the environment variable CONTRACTBROKER_CA_CERTIFICATE.
    */
   @Parameter(property = "contractbroker.caCertificate")
   String caCertificate;
@@ -122,8 +118,8 @@ abstract class AbstractContractMojo extends AbstractMojo {
   UnaryOperator<String> environmentVariables = System::getenv;
 
   /** The work of the goal. */
-  abstract void run(Settings settings, Build build)
-      throws MojoExecutionException, MojoFailureException;
+  abstract void run(Settings settings, Build build, BuildLog log)
+      throws ContractError, ContractFailure;
 
   @Override
   public void execute() throws MojoExecutionException, MojoFailureException {
@@ -135,33 +131,16 @@ abstract class AbstractContractMojo extends AbstractMojo {
       getLog().info("Skipped: a project of packaging pom has no code.");
       return;
     }
-    requireSupportedProject();
-    run(settings(), build());
-  }
-
-  /**
-   * The project must use Spring Boot 3.x or later, or Apache Camel 4 (the {@code camel-api}
-   * artefact decides). Camel 3 is refused even beside Spring Boot 3, because its routes would be
-   * read as nothing.
-   */
-  private void requireSupportedProject() throws MojoFailureException {
-    Optional<String> camel = version("org.apache.camel", "camel-api");
-    if (camel.isPresent()) {
-      if (majorOf(camel.get()) >= 4) {
-        return;
-      }
-      throw new MojoFailureException(
-          "Apache Camel " + camel.get() + " is not supported: only Camel 4 is.");
-    }
-    Optional<String> spring = version("org.springframework.boot", "spring-boot");
-    if (spring.isEmpty()) {
-      throw new MojoFailureException(
-          "This project uses neither Spring Boot 3.x nor Apache Camel 4: only those are "
-              + "supported.");
-    }
-    if (majorOf(spring.get()) < 3) {
-      throw new MojoFailureException(
-          "Spring Boot " + spring.get() + " is not supported: only Spring Boot 3.x or later is.");
+    BuildLog log = new MavenLog(getLog());
+    try {
+      SupportedProject.require(
+          version("org.apache.camel", "camel-api"),
+          version("org.springframework.boot", "spring-boot"));
+      run(settings(log), build(), log);
+    } catch (ContractFailure e) {
+      throw new MojoFailureException(e.getMessage());
+    } catch (ContractError e) {
+      throw new MojoExecutionException(e.getMessage(), e);
     }
   }
 
@@ -172,53 +151,32 @@ abstract class AbstractContractMojo extends AbstractMojo {
         .findFirst();
   }
 
-  private static int majorOf(String version) {
-    try {
-      return Integer.parseInt(version.split("[.-]", 2)[0]);
-    } catch (NumberFormatException e) {
-      return 0;
+  private Settings settings(BuildLog log) throws MojoFailureException, ContractFailure {
+    if (allowInsecureHttp != null) {
+      log.warn(
+          "contractbroker.allowInsecureHttp has no effect and can be removed: plain http://"
+              + " is accepted only to 127.0.0.1");
     }
-  }
-
-  private Settings settings() throws MojoFailureException {
-    Map<Check, CheckMode> modes = new EnumMap<>(Check.class);
-    try {
-      modes.put(Check.BROKEN_CONTRACT, CheckMode.parse(brokenContract));
-      modes.put(Check.UNANNOTATED_CALL, CheckMode.parse(unannotatedCall));
-      modes.put(Check.UNRESOLVED_CALL, CheckMode.parse(unresolvedCall));
-      modes.put(Check.UNDECLARED_PROVIDER, CheckMode.parse(undeclaredProvider));
-      modes.put(Check.UNREACHABLE_BROKER, CheckMode.parse(unreachableBroker));
-      URI broker = BrokerAddress.parse(brokerUrl);
-      if (allowInsecureHttp != null) {
-        getLog()
-            .warn(
-                "contractbroker.allowInsecureHttp has no effect and can be removed: plain http://"
-                    + " is accepted only to "
-                    + BrokerAddress.PLAIN_HOST);
-      }
-      if (BrokerAddress.isPlainLoopback(broker) && firstNoteOfTheBuild()) {
-        getLog()
-            .info(
-                "The team token travels without encryption on this machine (plain http:// to "
-                    + BrokerAddress.PLAIN_HOST
-                    + "). Use https:// with caCertificate when you can.");
-      }
-      return new Settings(
-          broker,
-          serviceName,
-          environment,
-          modes,
-          publishBranch,
-          publish,
-          currentBranch,
-          token(),
-          externalProviders == null ? new HashSet<>() : new HashSet<>(externalProviders),
-          externalSwaggers == null ? Map.of() : externalSwaggers,
-          Duration.ofSeconds(Math.max(1, timeoutSeconds)),
-          trust());
-    } catch (IllegalArgumentException e) {
-      throw new MojoFailureException(e.getMessage());
-    }
+    Settings.Options options = new Settings.Options();
+    options.brokerUrl = brokerUrl;
+    options.service = serviceName;
+    options.environment = environment;
+    options.brokenContract = brokenContract;
+    options.unannotatedCall = unannotatedCall;
+    options.unresolvedCall = unresolvedCall;
+    options.undeclaredProvider = undeclaredProvider;
+    options.unreachableBroker = unreachableBroker;
+    options.publishBranch = publishBranch;
+    options.publish = publish;
+    options.currentBranch = currentBranch;
+    options.token = token();
+    options.externalProviders = externalProviders;
+    options.externalSwaggers = externalSwaggers;
+    options.timeoutSeconds = timeoutSeconds;
+    options.caCertificate = caCertificate;
+    options.basedir = project.getBasedir().toPath();
+    options.environmentVariables = environmentVariables;
+    return Settings.of(options, log, this::firstNoteOfTheBuild);
   }
 
   /** True once per Maven build: the note about plain HTTP on this machine is not repeated. */
@@ -227,19 +185,6 @@ abstract class AbstractContractMojo extends AbstractMojo {
       return true;
     }
     return session.getUserProperties().putIfAbsent("contractbroker.plainNoted", "true") == null;
-  }
-
-  /** The trust of the CA certificate file, or null when none is given. */
-  private SSLContext trust() {
-    String file =
-        caCertificate == null || caCertificate.isBlank()
-            ? environmentVariables.apply(CA_VARIABLE)
-            : caCertificate;
-    if (file == null || file.isBlank()) {
-      return null;
-    }
-    // A relative path is one of the project.
-    return TrustedCertificates.with(project.getBasedir().toPath().resolve(file.trim()));
   }
 
   /**
@@ -301,6 +246,7 @@ abstract class AbstractContractMojo extends AbstractMojo {
     } catch (DependencyResolutionRequiredException e) {
       throw new MojoExecutionException("the compile classpath is not resolved", e);
     }
-    return new Build(project.getVersion(), project.getBasedir().toPath(), output, classpath);
+    return new Build(
+        project.getVersion(), project.getBasedir().toPath(), List.of(output), classpath);
   }
 }

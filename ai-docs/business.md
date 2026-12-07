@@ -2,27 +2,28 @@
 
 ## Index of human docs (managed)
 
-- docs/business.md § Business — L1-23 (23 lines)
-- docs/business.md § Purpose and problems solved — L24-29 (6 lines)
-- docs/business.md § Parts — L30-34 (5 lines)
-- docs/business.md § Users — L35-49 (15 lines)
-- docs/business.md § Scope of 0.0.1 — L50-58 (9 lines)
-- docs/business.md § Scope of 0.1.0 — L59-66 (8 lines)
-- docs/business.md § Scope of 0.2.0 — L67-75 (9 lines)
-- docs/business.md § Scope of 0.3.0 — L76-82 (7 lines)
-- docs/business.md § Scope of 0.4.0 — L83-89 (7 lines)
-- docs/business.md § Scope of 0.5.0 — L90-95 (6 lines)
-- docs/business.md § Scope of 0.6.0 — L96-102 (7 lines)
-- docs/business.md § Scope of 0.6.1 — L103-108 (6 lines)
-- docs/business.md § Out of scope (0.6.0) — L109-115 (7 lines)
-- docs/business.md § Out of scope (0.5.0) — L116-120 (5 lines)
-- docs/business.md § Out of scope (0.4.0) — L121-125 (5 lines)
-- docs/business.md § Out of scope (0.3.0) — L126-132 (7 lines)
-- docs/business.md § Key decisions — L133-147 (15 lines)
-- docs/business.md § Out of scope (0.0.1) — L148-155 (8 lines)
-- docs/business.md § Out of scope (0.2.0) — L156-163 (8 lines)
-- docs/business.md § Known limitations (expected) — L164-173 (10 lines)
-- docs/business.md § Quality requirements — L174-176 (3 lines)
+- docs/business.md § Business — L1-26 (26 lines)
+- docs/business.md § Purpose and problems solved — L27-32 (6 lines)
+- docs/business.md § Parts — L33-37 (5 lines)
+- docs/business.md § Users — L38-52 (15 lines)
+- docs/business.md § Scope of 0.0.1 — L53-61 (9 lines)
+- docs/business.md § Scope of 0.1.0 — L62-69 (8 lines)
+- docs/business.md § Scope of 0.2.0 — L70-78 (9 lines)
+- docs/business.md § Scope of 0.3.0 — L79-85 (7 lines)
+- docs/business.md § Scope of 0.4.0 — L86-92 (7 lines)
+- docs/business.md § Scope of 0.5.0 — L93-98 (6 lines)
+- docs/business.md § Scope of 0.6.0 — L99-105 (7 lines)
+- docs/business.md § Scope of 0.6.1 — L106-111 (6 lines)
+- docs/business.md § Scope of 1.0.1 — L112-120 (9 lines)
+- docs/business.md § Out of scope (0.6.0) — L121-127 (7 lines)
+- docs/business.md § Out of scope (0.5.0) — L128-132 (5 lines)
+- docs/business.md § Out of scope (0.4.0) — L133-137 (5 lines)
+- docs/business.md § Out of scope (0.3.0) — L138-144 (7 lines)
+- docs/business.md § Key decisions — L145-159 (15 lines)
+- docs/business.md § Out of scope (0.0.1) — L160-167 (8 lines)
+- docs/business.md § Out of scope (0.2.0) — L168-175 (8 lines)
+- docs/business.md § Known limitations (expected) — L176-191 (16 lines)
+- docs/business.md § Quality requirements — L192-194 (3 lines)
 - docs/business-broker.md § Business: broker — L1-4 (4 lines)
 - docs/business-broker.md § What it keeps — L5-13 (9 lines)
 - docs/business-broker.md § Who uses it — L14-19 (6 lines)
@@ -58,11 +59,11 @@
 - docs/business-map.md § Service aliases — L5-11 (7 lines)
 - docs/business-map.md § Interaction map — L12-15 (4 lines)
 - docs/business-map.md § Faulty services — L16-22 (7 lines)
-- docs/business-map.md § Outages and severity (0.3.0) — L23-28 (6 lines)
-- docs/business-map.md § Map layout and filters (0.4.0) — L29-33 (5 lines)
-- docs/business-map.md § API page (0.4.0) — L34-38 (5 lines)
-- docs/business-map.md § Decisions — L39-48 (10 lines)
-- docs/business-map.md § Known limitations — L49-54 (6 lines)
+- docs/business-map.md § Outages and severity (0.3.0) — L23-29 (7 lines)
+- docs/business-map.md § Map layout and filters (0.4.0) — L30-34 (5 lines)
+- docs/business-map.md § API page (0.4.0) — L35-39 (5 lines)
+- docs/business-map.md § Decisions — L40-49 (10 lines)
+- docs/business-map.md § Known limitations — L50-55 (6 lines)
 - docs/business-distribution.md § Business: example and Maven Central — L1-4 (4 lines)
 - docs/business-distribution.md § Example — L5-9 (5 lines)
 - docs/business-distribution.md § Maven Central — L10-13 (4 lines)
@@ -84,11 +85,11 @@
 - docs/business-hardening.md § Decisions (defaults taken, MINOR) — L54-64 (11 lines)
 - docs/business-hardening.md § Known limitations (after 0.4.1 is built) — L65-70 (6 lines)
 - docs/business-later.md § Business: left for later — L1-4 (4 lines)
-- docs/business-later.md § Needs an owner decision — L5-26 (22 lines)
-- docs/business-later.md § Needs an external account or service — L27-37 (11 lines)
-- docs/business-later.md § Needs another operating system or hardware — L38-47 (10 lines)
-- docs/business-later.md § New scope, not asked for yet — L48-59 (12 lines)
-- docs/business-later.md § Release steps, not versions — L60-63 (4 lines)
+- docs/business-later.md § Needs an owner decision — L5-25 (21 lines)
+- docs/business-later.md § Needs an external account or service — L26-36 (11 lines)
+- docs/business-later.md § Needs another operating system or hardware — L37-46 (10 lines)
+- docs/business-later.md § New scope, not asked for yet — L47-58 (12 lines)
+- docs/business-later.md § Release steps, not versions — L59-62 (4 lines)
 - docs/business-camel.md § Business: Apache Camel and more HTTP libraries (0.5.0) — L1-4 (4 lines)
 - docs/business-camel.md § Users — L5-9 (5 lines)
 - docs/business-camel.md § Requirements — L10-19 (10 lines)
@@ -96,11 +97,17 @@
 - docs/business-camel.md § Out of scope (0.5.0) — L27-34 (8 lines)
 - docs/business-camel.md § Known limitations (expected) — L35-40 (6 lines)
 - docs/business-camel.md § Standalone Camel and XML routes (0.6.0) — L41-44 (4 lines)
-- docs/business-camel.md § Users — L45-49 (5 lines)
-- docs/business-camel.md § Requirements — L50-56 (7 lines)
-- docs/business-camel.md § Decisions — L57-63 (7 lines)
+- docs/business-camel.md § Users (0.6.0) — L45-49 (5 lines)
+- docs/business-camel.md § Requirements (0.6.0) — L50-56 (7 lines)
+- docs/business-camel.md § Decisions (0.6.0) — L57-63 (7 lines)
 - docs/business-camel.md § Out of scope (0.6.0) — L64-68 (5 lines)
-- docs/business-camel.md § Known limitations (expected) — L69-72 (4 lines)
+- docs/business-camel.md § Known limitations (0.6.0) — L69-73 (5 lines)
+- docs/business-camel.md § Camel YAML DSL, Camel 3 and other components (1.0.1) — L74-77 (4 lines)
+- docs/business-camel.md § Users (1.0.1) — L78-82 (5 lines)
+- docs/business-camel.md § Requirements (1.0.1) — L83-88 (6 lines)
+- docs/business-camel.md § Decisions (1.0.1) — L89-93 (5 lines)
+- docs/business-camel.md § Out of scope (1.0.1) — L94-97 (4 lines)
+- docs/business-camel.md § Known limitations (1.0.1) — L98-100 (3 lines)
 - docs/business-usage.md § Business: usage documents and local use (0.5.0) — L1-4 (4 lines)
 - docs/business-usage.md § Requirements — L5-9 (5 lines)
 - docs/business-usage.md § Documentation items (no requirement) — L10-26 (17 lines)
@@ -122,122 +129,115 @@
 - docs/business-page.md § Page outline — L24-27 (4 lines)
 - docs/business-page.md § Decisions — L28-37 (10 lines)
 - docs/business-page.md § Known limitations — L38-41 (4 lines)
+- docs/business-certificates.md § Business: certificates and sign-in (1.0.1) — L1-4 (4 lines)
+- docs/business-certificates.md § Users — L5-9 (5 lines)
+- docs/business-certificates.md § Requirements — L10-21 (12 lines)
+- docs/business-certificates.md § Decisions — L22-28 (7 lines)
+- docs/business-certificates.md § Out of scope (1.0.1) — L29-33 (5 lines)
+- docs/business-certificates.md § Known limitations (expected) — L34-38 (5 lines)
+- docs/business-versions.md § Business: API versions and re-submission (1.0.1) — L1-4 (4 lines)
+- docs/business-versions.md § Users — L5-9 (5 lines)
+- docs/business-versions.md § Requirements — L10-16 (7 lines)
+- docs/business-versions.md § Decisions — L17-24 (8 lines)
+- docs/business-versions.md § Out of scope (1.0.1) — L25-29 (5 lines)
+- docs/business-versions.md § Known limitations (expected) — L30-32 (3 lines)
+- docs/business-build-tools.md § Business: Gradle and Kotlin (1.0.1) — L1-4 (4 lines)
+- docs/business-build-tools.md § Users — L5-9 (5 lines)
+- docs/business-build-tools.md § Requirements — L10-14 (5 lines)
+- docs/business-build-tools.md § Decisions — L15-19 (5 lines)
+- docs/business-build-tools.md § Out of scope (1.0.1) — L20-23 (4 lines)
+- docs/business-build-tools.md § Known limitations (expected) — L24-26 (3 lines)
 
-Index refreshed at RELEASE 0.6.1 by hand (no shell in that run, rule 13b tools not run): only docs/business.md changed lines (one blank line removed in Known limitations, so Known limitations and Quality moved). The other ranges were checked against `grep -n '^#'` of every docs/business*.md file. Run `scripts/doc-index.sh` at the next run that has a shell.
+Index refreshed at STATUS 1.0.1 by hand (no shell in this run: `scripts/doc-index.sh` and `scripts/doc-replace.sh` could not run; the Edit tool was used). Ranges from `grep -n '^#'` and line counts. Run `scripts/doc-index.sh` at the next run with a shell.
 
 ## Requirement map
 
 - REQ-001..006, REQ-008..009, REQ-031 broker, 0.0.1. REQ-031 rewritten at 0.4.0. File: docs/business-broker.md.
 - REQ-007, REQ-030 broker, rewritten at 0.1.0; REQ-030 rewritten at 0.4.0 (no grants).
 - REQ-010..014, REQ-016..017, REQ-032 plugin, 0.0.1 (implemented). File: docs/business-plugin.md. REQ-017 rewritten at 0.6.0 (Camel part, see REQ-127..130).
-- REQ-015 plugin configuration: `https://` only, plain `http://` only to `127.0.0.1` (0.6.1, implemented). File: docs/business-plugin.md.
+- REQ-015 plugin configuration (0.6.1, implemented). STATUS text: `caCertificate` takes a list of authority files (REQ-154); the loopback exception needs the broker's loopback listener, off by default (REQ-044). File: docs/business-plugin.md.
 - REQ-018..028 verification, 0.0.1 (implemented). File: docs/business-verification.md.
 - REQ-029 Java quality gates, 0.0.1 (implemented). File: docs/business.md.
 - REQ-033..035, REQ-037..038 accounts and roles (0.1.0). REQ-036 rewritten at 0.4.0 (implemented). File: docs/business-access.md.
 - REQ-039 configuration page (0.4.0). REQ-040 (implemented). File: docs/business-ui.md. REQ-133 (splash dialog) is in docs/business-splash.md.
-- REQ-041 container image: HTTPS only, stops without the mounted files (0.6.1, implemented). File: docs/business-broker.md.
+- REQ-041 container image (0.6.1, implemented). File: docs/business-broker.md.
 - REQ-042 container image publishing (0.4.0). File: docs/business-broker.md.
-- REQ-043..045 HTTPS and credentials: HTTPS for remote machines, plain HTTP on `127.0.0.1` only (0.6.1, implemented). File: docs/business-broker.md.
-- REQ-046..049, REQ-052 start and administration (0.2.0). REQ-050, REQ-051 rewritten at 0.4.0. File: docs/business-start.md.
+- REQ-043 HTTPS on every non-loopback address (0.6.1, implemented). File: docs/business-broker.md.
+- REQ-044, REQ-045 loopback plain HTTP off by default, switched on by the operator (1.0.1, implemented). File: docs/business-broker.md.
+- REQ-046..049, REQ-052 start and administration (0.2.0). REQ-050 (implemented; exception: the certificate reload of REQ-091). REQ-051 rewritten at 0.4.0. File: docs/business-start.md.
 - REQ-053..059 aliases, interaction map, faulty services, API, MCP (0.2.0). File: docs/business-map.md.
 - REQ-060..061 Maven Central, example (0.2.0). REQ-080 (0.4.0). File: docs/business-distribution.md.
 - REQ-062..064 database engines (0.3.0). File: docs/business-storage.md.
-- REQ-065..067 outage endpoint, severity (0.3.0). File: docs/business-map.md.
+- REQ-065 outage endpoint (implemented; STATUS text: REST endpoint or MCP endpoint, REQ-166), REQ-066..067 severity (0.3.0). File: docs/business-map.md.
 - REQ-068 plugin publishes severity (0.3.0). File: docs/business-plugin.md.
 - REQ-069..070 audit history (0.3.0). File: docs/business-history.md.
 - REQ-071 TLS for remote database (0.3.0). File: docs/business-storage.md.
-- REQ-072..082 teams, registration by token, Teams menu, map per team, API page, Configuration sections, account page, removal and reassignment (0.4.0). Files: docs/business-broker.md, business-ui.md, business-map.md.
-- REQ-083..115 hardening and quality (0.4.1). STATUS 0.4.1: 29 implemented; planned: REQ-088, 089, 091, 108. File: docs/business-hardening.md. REQ-088 wording aligned with CI at RELEASE 0.6.1 (any advisory fails, cargo-deny and OSV; any licence outside the list fails); still planned because the CI job has never run. REQ-105 is used by REQ-123.
-- REQ-116..122 Camel analysis, Camel outgoing calls, REST DSL endpoints, decoration, HttpClient 5, Retrofit, Camel example (0.5.0). File: docs/business-camel.md.
-- REQ-123 HTTP on localhost (0.5.0; 0.6.1 implemented). File: docs/business-usage.md.
+- REQ-072..082 teams, registration, menus, map, API page, Configuration sections, removal and reassignment (0.4.0). Files: docs/business-broker.md, business-ui.md, business-map.md.
+- REQ-083..115 hardening and quality (0.4.1). REQ-089, REQ-091 implemented (1.0.1). Planned: REQ-088, REQ-108 (roadmap 0.6.2, not in 1.0.1). File: docs/business-hardening.md.
+- REQ-116..122 Camel analysis, Camel outgoing calls, REST DSL, decoration, HttpClient 5, Retrofit, Camel example (0.5.0). File: docs/business-camel.md.
+- REQ-123 plain HTTP to `127.0.0.1` only when switched on (1.0.1, implemented). File: docs/business-usage.md.
 - REQ-124..126 community documents (0.6.0). File: docs/business-community.md.
-- REQ-127..130 standalone Camel 4, Camel XML routes, XML provider, refusal of Camel 3 and of other projects (0.6.0). File: docs/business-camel.md.
+- REQ-127..130 standalone Camel 4, Camel XML routes, XML provider, refusal of Camel 3 with Spring Boot and of other projects (0.6.0, implemented). REQ-130 text rewritten at STATUS: standalone Camel 3 analysed (REQ-162). File: docs/business-camel.md.
 - REQ-131..133 splash (0.6.0). File: docs/business-splash.md.
-- REQ-134..144 project page (0.6.0). REQ-138 rewritten at 0.6.1 (names the CA and the server certificate; no accepted-risks paragraph on the page, owner request at RELEASE 0.6.1). REQ-141 lists the most important libraries only (owner request at RELEASE 0.6.1). File: docs/business-page.md.
-- REQ-145..147 encrypted transport only, local certificate set by command, start only with a certificate (0.6.1, implemented). File: docs/business-broker.md.
-- REQ-148 README and usage start steps over HTTPS (0.6.1, implemented). File: docs/business-usage.md.
-- Next free ID: REQ-149.
+- REQ-134..144 project page (0.6.0). REQ-138 (1.0.1, implemented). File: docs/business-page.md.
+- REQ-145 encrypted transport, loopback exception off by default (1.0.1, implemented). REQ-146, REQ-147 (0.6.1, implemented). File: docs/business-broker.md.
+- REQ-148 README and usage steps, HTTPS first (1.0.1, implemented; text: plain HTTP only to `127.0.0.1` and only when switched on). File: docs/business-usage.md.
+- REQ-149..156 certificates and sign-in (1.0.1, implemented). REQ-150 STATUS text: a new Windows key file gives the current user full control. REQ-151 is not used (browser acceptance is a release check). File: docs/business-certificates.md.
+- REQ-157..160 API versions and re-submission (1.0.1, implemented). REQ-158 STATUS text: own `apiVersion` filter; REQ-077 filter unchanged; `apiVersion` absent when unversioned. REQ-159 STATUS text: "version changed" recorded in the audit history only. File: docs/business-versions.md.
+- REQ-161..163 Camel YAML DSL, Camel 3 standalone, `camel-ahc` (1.0.1, implemented). File: docs/business-camel.md.
+- REQ-164..165 Gradle plugin in `java/`, Kotlin compiled classes only (1.0.1, implemented). File: docs/business-build-tools.md.
+- REQ-166 MCP outage declaration (1.0.1, implemented). File: docs/business-map.md.
+- Next free ID: REQ-167.
 
-## Decisions (0.6.1)
+## Decisions (PLAN and REFINE 1.0.1, kept)
 
-- Scope (user, 0.6.1): "do not accept risks": every connection HTTPS; start with a local certificate the application can generate; then pages, public docs and README steps.
-- Option B (user answer): remote machines get HTTPS only. Plain HTTP is kept only on `127.0.0.1` for local tools: the broker serves every route to same-machine peers on a loopback plain listener (operator-set port); a plain connection from another machine is refused. The remote plain HTTP address setting is removed.
-- Plugin: `http://` accepted only to `127.0.0.1`; any other `http://` stops the build. The build log notes once that the token travels in clear on this machine (MINOR). `contractbroker.allowInsecureHttp` removed; a set value only warns.
-- Reads stay open without a token (MINOR; the 0.4.0 user decision Q1 is about access, not transport).
-- Certificate made by a broker command, not on the configuration page (MINOR): the page is served over HTTPS, so the first certificate must exist before it. A page form is a roadmap item.
-- REQ-044 rule "the broker never generates a certificate" lifted for the explicit command only (REQ-146, user request); the launcher keeps its own (REQ-046).
-- Certificate set (user, REFINE): command `certificate` makes a CA certificate (self-signed, CA) and a server certificate signed by it (not a CA; SANs `localhost` and `127.0.0.1` by default). Clients, browsers and the plugin (`caCertificate`) trust the CA; the broker serves the server certificate and key. (rustls/webpki refuses a CA used as server certificate.)
-- Certificate defaults (MINOR): 365 days; key files readable by their owner only (Unix); no overwrite without an option.
-- Remote machines get the whole interface over HTTPS (MINOR).
-- Migration: an old plain HTTP address setting that is not loopback stops the start with a message (REQ-147); no silent fallback.
-- Rejected: plain HTTP for remote machines, even opt-in; `openssl` steps in the README; trusted authority or Let's Encrypt (external account, out of scope).
-- Page and README state the loopback exception in plain words (REQ-138, REQ-123, REQ-148).
+- Version 1.0.1 named by the user; a patch for a large scope, kept as named.
+- One development, ordered workstreams (user): certificates and sign-in, then analysis.
+- Not in 1.0.1 (MINOR): REQ-088 and REQ-108 (0.6.2), 0.7.1 packaging, other 0.8.0 and 0.9.0 roadmap items.
+- API version (MINOR): first segment `v<digits>` of the path; unversioned otherwise; REQ-025 path rule unchanged. REQ-157: a label inside one service version; a publication replaces all its API versions.
+- Camel YAML provider: the rule of REQ-129 (MINOR).
+- Trusted proxy list empty by default (MINOR); only the forwarded address of a listed proxy counts for REQ-094.
+- `caCertificate` list: JDK trust store when none set (extends REQ-105, MINOR).
+- Browser acceptance (Chrome, Firefox, Safari) and Safari Secure cookie over `127.0.0.1`: release checks by hand, not requirements.
+- Q1 sign-in lock: administrator accounts exempt (REQ-155); per-address limit (5 failures in 10 minutes, 15 minutes refused) for every account. Known limitation: shared addresses.
+- Q2 expired authority: re-issued with the same key and name and a new validity; server certificate re-issued by it (REQ-153).
+- Q3 loopback plain HTTP: kept, off by default, switched on by the operator (port set, REQ-051). Applied to REQ-044, 045, 123, 138, 145, 148 and business.md, business-access, business-broker, business-usage.
+- Q4 Gradle: plugin in `java/` with its own publish and verify tasks; Groovy and Kotlin scripts (REQ-164).
+- Q5 Kotlin: compiled classes only (REQ-165).
+- Q6 Camel 3: standalone only; no Spring Boot 2.x; Camel 3 with Spring Boot still refused (REQ-162).
+- Q7 Camel component: `camel-ahc` (REQ-163).
+- Q8 re-submission: last publish wins; changes to the audit history; identical publication not recorded (REQ-159).
+- Q9 API version: a label inside one service version (REQ-157).
+- Q10 set-up token: owner-only file, never on the command line or in an environment variable (REQ-089).
+- Q11 reload: configuration page only (REQ-091). REQ-050 has the exception "except the certificate reload of REQ-091" (MINOR).
 
-## Decisions (RELEASE 0.6.1, roadmap)
+## Decisions (STATUS 1.0.1, owner-accepted implementation choices)
 
-- Roadmap order (MINOR, default): security first, then data and robustness, verification, features, packaging, quality. Accepted limitations and owner "no" items are separate sections of docs/roadmap.md.
-- Hand-off limits: each limit of the Documenter's list is in the roadmap, in accepted limitations, or resolved. Resolved and removed from the roadmap (MINOR, stale text in the hand-off): moves, removals and assignments not in history (REQ-090 implemented at 0.4.1); set-up does not show why a database failed (REQ-097 implemented at 0.4.1); "TLS to MySQL, Redis and Cassandra not tested" (REQ-112 runs TLS containers; the roadmap keeps only real AWS and multi-node Cassandra, not planned).
-- Accepted (MINOR, defaults, no roadmap item): stored data not encrypted by the broker (operator's database servers); memory store has no persistence; database opt-out (warning REQ-086); TLS 1.3 only; HSTS one year; plain HTTP on loopback (user, 0.6.1); plain connections from another machine refused; initial admin public until changed (user, 0.1.0); registration 409 reveals names; config changes apply at once, recorded (REQ-090); most settings need a restart; one owner per service; leaked team token until revoked; splash once per origin (architecture, 0.6.0); removing a team removes its services (user, 0.4.0).
-- Owner "no" (not planned, owner decision 0.4.0/0.4.1): Safari and Chromium browser checks; real AWS DynamoDB and multi-node Cassandra; DynamoDB service limits.
-- Added to the roadmap (new, from the hand-off): fault start and end times; republished version changes without a new number; key file check on Docker Desktop bind mounts; registration reveals names is accepted (not added); the Windows key permission item stays.
-- Old roadmap items removed as stale: "split the first version into batches" (0.0.1 risk, done); "owner decision no" tag on REQ-088 (not an owner decision).
-- Versions suggested in docs/roadmap_tasks.md: 0.6.2 (supply chain and tests), 0.6.3 (set-up token and certificate checks), 0.7.0 (administration, certificates, sign-in), 0.7.1 (packaging and clean-machine checks), 0.8.0 (what teams analyse), 0.9.0 (services and map). Suggestion only.
-
-## Decisions (0.6.0, kept)
-
-- Four workstreams in one version (user): community documents, standalone Camel and Camel XML routes, the project page, the broker splash.
-- Camel XML provider (MINOR): `@ContractProvider` on the class that loads the XML file. Standalone Camel: Camel 4 core marks the project; RouteBuilders found in sources; Camel 3 refused (REQ-130).
-- Community (MINOR): Contributor Covenant 2.1; enforcement contact = private reporting; security fixes for the latest release; contributing guide without the drafting workflow.
-- Splash (MINOR): full version text, browser local storage, dialog on the configuration page, once per version; `splash_screen.png` not made transparent.
-- Page (MINOR): source pictures are the `.png` files in `assets/images/` (the request named `.jpeg`); white made transparent on the four pictures of the page; heading `Thought for Maven and Spring` kept as written; direct libraries only (now REQ-141: most important only); timeline horizontal; timeline source = changelog, then release notes.
-- Page wording (MINOR): the request asked for "the AI era"; rule 4e and docs-check forbid the word on the page and in human docs, so REQ-135 says "tools that write code for people". The owner may accept the word via /change-workflow.
-- Testing (assumption): REQ-124..126 and REQ-134..144 are page and file checks, covered by a Rust test reading the files.
-
-## Decisions (0.5.0, 0.4.x, kept where still true)
-
-- Triage rule (user, 0.4.1): IN = no owner decision, no external account or service, checkable on this machine; OUT = otherwise.
-- Priority order (user, 0.4.1): security and data correctness, robustness, quality and CI, usability (the roadmap follows it).
-- Token = team identity and the only security for publishing (user, 0.4.0). Reads stay open (user, Q1). Write tokens over plain HTTP: superseded at 0.6.1.
-- A token writes only its team's services; unknown service registered only by the registration call (REQ-031, REQ-072). A name held by another team is refused (REQ-072).
-- Removing a team removes its services; administrator reassigns (REQ-081, REQ-082). Histories kept (assumption).
-- Plugin: warning only for plain HTTP (0.4.0, superseded at 0.6.1). Memory store refused off loopback (REQ-064, MINOR).
-- Double-click launcher: HTTPS on loopback with a generated certificate (REQ-046). Settings saved to a local file; environment wins (REQ-041, REQ-051, REQ-052).
-- Aliases unique in the broker (REQ-053, REQ-054). Faulty is a signal only (REQ-057). Maven Central only from `v*` tags, signed (REQ-060).
-- Four fixed roles; initial admin forced change (REQ-038); passwords at least 12 characters (REQ-034). Container: environment-only settings, GHCR (REQ-041, REQ-042).
-- DynamoDB uses the AWS default credential chain only. TLS for a remote database unless opted out (REQ-071).
-- 0.4.1 defaults (MINOR): login 5 failures in 10 min, refused 15 min per account; registration 10 per address per hour; expiry warning 30 days; health open and detail-free; retries 3; monthly cache key; reload admin-only; limits held in the store; browser checks headless Firefox only.
-- 0.5.0 (user, MINOR): Camel 4 on Spring Boot 3.x, Java DSL, `camel-http`, Camel REST DSL; Apache HttpClient 5 and Retrofit; JDK client and Jersey postponed. README: short steps (MINOR).
-
-## Rejected ideas (kept)
-
-- Plain HTTP for remote machines, even opt-in (0.6.1).
-- Certificate form on the configuration page in 0.6.1 (the page needs HTTPS first; roadmap).
-- Broker-generated certificate for the README TLS path (superseded at 0.6.1 by REQ-146).
-- Plain Camel projects without Spring Boot in 0.5.0 (moved to 0.6.0, REQ-127).
-- JDK HttpClient and Jersey in 0.5.0 (postponed; roadmap).
-- Keeping service grants; refusing plain HTTP in the plugin (superseded at 0.6.1); requiring a token for reads; refusing team removal while it owns services; keeping orphaned services.
+- REQ-158: own `apiVersion` filter; REQ-077 filter unchanged; `apiVersion` absent when a path is unversioned.
+- New Windows key files give the current user full control (REQ-150 aligned).
+- Certificate reload route: `/api/v1/admin/certificates/reload` (implementation fact; not in requirement text, REQ-091 wording unchanged).
+- "Version changed" is recorded in the audit history only (REQ-159 aligned).
+- REQ-130 rewritten: standalone Camel 3 analysed (REQ-162); Camel 3 with Spring Boot still refused.
+- REQ-015 rewritten: `caCertificate` list (REQ-154); REQ-065 rewritten: outage declared by REST or MCP (REQ-166).
+- Known limitations in docs/business.md extended with the 1.0.1 items (sign-in per address, renewal keeps key, Windows and Docker key checks, Camel 3 with Spring Boot, Kotlin source, browser acceptance); the loopback line now says 1.0.1.
+- "Scope of 1.0.1 (planned)" heading is now "Scope of 1.0.1".
 
 ## Status
 
-- 0.0.1 to 0.5.0: as before.
-- 0.6.0 STATUS: REQ-124..144 implemented (21 of 21).
-- 0.6.1 STATUS: REQ-015, 041, 043, 044, 045, 123, 138, 145, 146, 147, 148 implemented; no 0.6.1 requirement stays planned.
-- RELEASE 0.6.1 (this run): roadmap rewritten (prioritised), roadmap tasks written, REQ-088 aligned with CI, REQ-138 and REQ-141 kept as the owner changed them. No requirement status changed. Open planned: REQ-088, 089, 091, 108.
+- 0.0.1 to 1.0.0: as before.
+- 1.0.1 (STATUS): implemented REQ-044, 045, 089, 091, 123, 138, 145, 148, 149, 150, 152..166. REQ-151 unused. Planned: REQ-088, REQ-108 (0.6.2, not in 1.0.1).
+- Test coverage of the new implemented lines is the Principal Engineer's job (`// covers: REQ-NNN`).
 
-## Open questions
+## Future work and open items
 
-- none. Owner decisions that the roadmap lists (set-up token passing, command-line reload channel, lock design, retention rules, fault times, republish rule) are open items for a later version, not questions now.
+- Documenter: README sentence on plain HTTP must read "only to `127.0.0.1`, and only when the operator has switched it on"; the README and the usage steps must follow REQ-148.
+- Documenter and Principal Engineer: the page (REQ-138) and usage steps must state the loopback exception as off by default.
+- Carried to roadmap: REQ-088, REQ-108 (0.6.2); browser acceptance of the authority (roadmap 0.6.3); Windows key permissions and Docker Desktop bind mounts (REQ-149, REQ-150); Gradle plugin and Camel 3 standalone add build-tool and runtime scope.
 
-## Risks (kept)
+## Risks
 
-- Breaking change in a patch (0.6.1): existing setups on plain HTTP from another machine stop until a certificate is made and the URL is `https://`. Release notes say so.
-- Local CA: browsers warn until the CA is trusted; expiry after 365 days stops the broker at the next start (REQ-147) unless regenerated.
-- Verify at build (roadmap, quality): Safari Secure cookie on plain loopback HTTP (if it fails, REQ-045 and REQ-123 need a rewrite); browser acceptance of the CA flagged as CA; Windows key permissions; the plugin's loopback-only rule and build-log note.
-- Accepted risk (user, 0.6.1): plain HTTP on `127.0.0.1` sends passwords, session cookies and tokens unencrypted; stated on the page (REQ-138) and in the README (REQ-123).
-- Reads open to any machine that reaches the broker over HTTPS (REQ-138).
-- Earlier risks: Camel URI and Retrofit path resolution limits, login lock-out, grant migration, audit history unbounded, faulty marks stay set, database password on disk, Maven Central prerequisites, CI requirements REQ-106, 107, 109 unverified on GitHub, owner-only GitHub settings.
-- Container: the image is linux/amd64 only (roadmap).
-
-## Requirement and rule notes
-
-- Rule 13b tools (`scripts/doc-replace.sh`, `doc-index.sh`) could not run in the 0.6.1 PLAN, STATUS or RELEASE runs (no shell). Edits used the Edit tool with the same line counts, except docs/business.md (one line removed). Refresh this index with `scripts/doc-index.sh` at the next run with a shell.
+- Per-address sign-in limit can refuse administrators on a shared address (REQ-155, known limitation).
+- Renewal re-issues the authority with the same key: clients still replace the file (REQ-153).
+- Trusted proxies: a wrong list lets a client change its address (REQ-156; list empty by default).
+- Loopback plain HTTP: until the Documenter changes the README, it describes the old default.
+- Gradle plugin and Camel 3 standalone add build-tool and runtime scope.

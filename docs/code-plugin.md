@@ -1,4 +1,4 @@
-# Code: Maven plugin
+# Code: Maven and Gradle plugins
 
 Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.andrealorenzani.contractbroker`.
 
@@ -10,7 +10,10 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `contract-core` | client definition records, findings, check modes, breaking-change rules (`ContractValidator`), external file reading and Swagger 2.0 conversion (`OpenApiReader`) |
 | `contract-broker-client` | `BrokerClient` (JDK HTTP client) and the check of the broker URL (`BrokerAddress`) |
 | `contract-analysis` | `ProjectAnalyzer`: endpoint definition (`EndpointExtractor`) and outgoing calls (package `clients`) |
+| `contract-runner` | what both plugins do: `Settings`, `PublishRunner`, `VerifyRunner`, `BranchDetector`, `ExternalFile`, `SupportedProject`; no build tool types (`BuildLog`, `ContractFailure`) |
 | `contract-maven-plugin` | goals `publish` (phase `package`) and `verify` (phase `test`) |
+| `contract-gradle-plugin` | tasks `contractBrokerPublish` and `contractBrokerVerify`, extension `contractBroker` (shaded jar, tested on Gradle 8.11.1 and 9) |
+| `contract-gradle-marker` | the POM that lets `plugins { id 'name.andrealorenzani.contractbroker' }` resolve the plugin |
 
 ## Using the plugin
 
@@ -57,9 +60,28 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `externalSwaggers` (provider to file) | none | empty |
 | `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
 | `skip` | `contractbroker.skip` | `false` |
-| `caCertificate` | `contractbroker.caCertificate` or `CONTRACTBROKER_CA_CERTIFICATE` | none; PEM or DER file trusted besides the JDK's authorities, relative to the project |
+| `caCertificate` | `contractbroker.caCertificate` or `CONTRACTBROKER_CA_CERTIFICATE` | none; PEM or DER files, comma separated, trusted besides the JDK's authorities, relative to the project (two while an authority is replaced) |
 
 The team token comes from `-Dcontractbroker.token`, from a property of the Maven settings, or from the environment variable `CONTRACTBROKER_TOKEN`; a token written in a POM stops the build. Writes need it: `publish` fails without it, `verify` runs and warns that the results are not sent.
+
+## Gradle
+
+```groovy
+plugins {
+    id 'java'
+    id 'name.andrealorenzani.contractbroker' version '<version>'
+}
+contractbroker {
+    brokerUrl = 'https://broker.example.com'
+    environment = 'test'
+}
+```
+
+The marker and the plugin are in the Maven repository of the release zip and on Maven Central, so `pluginManagement.repositories` names `mavenCentral()` or that folder. The extension settings have the names of the Maven settings; their Gradle properties are in [usage](usage-plugin.md#gradle). The tasks need the compiled classes but are not part of `check` or `build`. The token comes from `contractbroker.token` (`-P` or the user's `gradle.properties`) or `CONTRACTBROKER_TOKEN`, is refused in a project's `gradle.properties`, and is never a task input. `GradleBuildIT` runs real builds with TestKit on the Gradle versions of the POM (`gradle.version`, `gradle.next.version`), downloading them on first use; most of them in process so that JaCoCo counts them.
+
+## Kotlin
+
+Kotlin classes are read from bytecode like Java ones (`analysis/Kotlin.java`): a `suspend` function returns the type argument of its `Continuation`, `Unit` is no body, `Flow<T>` is an array, `?` types (compiler `Nullable` annotations) are optional. No Kotlin library is needed by the analysis. The test fixture is `src/fixtures/kotlin/Books.kt`.
 
 ## Packaged libraries and Spring Boot 4
 

@@ -9,7 +9,7 @@ use std::{future::Future, time::Duration};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{Actor, Result};
+use super::{Actor, Publication, Result};
 use crate::throttle::Throttle;
 
 /// Documents of an unfinished publication are removed once they are this old: a younger one
@@ -22,6 +22,8 @@ pub const ORPHAN_AGE: Duration = Duration::from_secs(60 * 60);
 pub enum AuditKind {
     /// A setting, an account, a team or a token.
     Setting,
+    /// A service version was published again with another definition.
+    VersionChanged,
     /// A team was removed, with its services.
     TeamRemoved,
     /// A service was given to another team.
@@ -33,6 +35,7 @@ impl AuditKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Setting => "setting",
+            Self::VersionChanged => "version_changed",
             Self::TeamRemoved => "team_removed",
             Self::ServiceReassigned => "service_reassigned",
         }
@@ -41,6 +44,7 @@ impl AuditKind {
     pub(crate) fn from_db(value: &str) -> Self {
         match value {
             "team_removed" => Self::TeamRemoved,
+            "version_changed" => Self::VersionChanged,
             "service_reassigned" => Self::ServiceReassigned,
             _ => Self::Setting,
         }
@@ -70,6 +74,32 @@ pub struct AuditEvent {
 }
 
 impl AuditEvent {
+    /// The entry of a publication that replaced the definition of a version (REQ-159). The
+    /// old and new values are the beginnings of the two digests.
+    pub(crate) fn version_changed(
+        team: &str,
+        token_id: i64,
+        service: &str,
+        version: &str,
+        publication: &Publication,
+        old: &str,
+        new: &str,
+    ) -> Self {
+        let what = match publication {
+            Publication::Endpoints => "endpoints".to_owned(),
+            Publication::Clients => "clients".to_owned(),
+            Publication::External(provider) => format!("file for {provider}"),
+        };
+        let short = |digest: &str| digest.chars().take(12).collect::<String>();
+        Self::new(
+            &Actor::Team(team.to_owned(), token_id),
+            AuditKind::VersionChanged,
+            format!("{service} {version} {what}"),
+            Some(short(old)),
+            Some(short(new)),
+        )
+    }
+
     /// A new entry, stamped now.
     pub fn new(
         actor: &Actor,
@@ -111,6 +141,13 @@ pub trait SecurityStore: Send + Sync {
         rule: &Throttle,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Takes back the last attempt counted for `key`: see [`crate::throttle::Tally::forgive`].
+    fn forgive_attempt(
+        &self,
+        key: &str,
+        rule: &Throttle,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// Forgets the attempts of `key`, as after a successful sign-in.
     fn forget_attempts(&self, key: &str) -> impl Future<Output = Result<()>> + Send;

@@ -73,6 +73,10 @@ pub struct CassandraOptions {
 #[derive(Debug, Clone)]
 pub struct CassandraBackend {
     session: Arc<Session>,
+    /// One lightweight transaction of this broker at a time. Nearly all of them are on the
+    /// partition `core`, where Paxos rounds that compete end in write timeouts, with an outcome
+    /// nobody knows, as soon as the node is loaded. Other instances still compete.
+    turn: Arc<tokio::sync::Mutex<()>>,
     get: PreparedStatement,
     put: PreparedStatement,
     create: PreparedStatement,
@@ -203,6 +207,7 @@ impl CassandraBackend {
         .await?;
         Ok(Self {
             session: Arc::new(session),
+            turn: Arc::default(),
             get,
             put,
             create,
@@ -339,6 +344,7 @@ impl CassandraBackend {
         statement: &PreparedStatement,
         values: impl scylla::serialize::row::SerializeRow,
     ) -> Result<bool> {
+        let _turn = self.turn.lock().await;
         let rows = self
             .session
             .execute_unpaged(statement, values)
@@ -406,10 +412,10 @@ impl KvBackend for CassandraBackend {
     async fn delete(&self, collection: &str, key: &str) -> Result<()> {
         // A plain delete of a record written by lightweight transactions may be ordered
         // before them: inside `core` it is one too.
-        let statement = if is_core(collection) {
-            &self.delete_existing
+        let (statement, _turn) = if is_core(collection) {
+            (&self.delete_existing, Some(self.turn.lock().await))
         } else {
-            &self.delete
+            (&self.delete, None)
         };
         self.session
             .execute_unpaged(statement, place(collection, key))
@@ -512,6 +518,7 @@ impl KvBackend for CassandraBackend {
             batch.append_statement(statement.clone());
             values.push(row);
         }
+        let _turn = self.turn.lock().await;
         let rows = self
             .session
             .batch(&batch, values)

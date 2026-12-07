@@ -121,6 +121,15 @@ impl<B: KvBackend> SecurityStore for KvStore<B> {
         .await
     }
 
+    async fn forgive_attempt(&self, key: &str, rule: &Throttle) -> Result<()> {
+        self.update::<Tally, ()>(LIMITS, key, |tally| {
+            let before = tally.clone();
+            tally.forgive(rule);
+            Ok((*tally != before, ()))
+        })
+        .await
+    }
+
     async fn forget_attempts(&self, key: &str) -> Result<()> {
         // Emptied, not deleted: on Cassandra a plain delete may be ordered before the
         // conditional writes of the record.

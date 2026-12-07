@@ -369,6 +369,7 @@ impl From<AuditEvent> for ChangeRow {
                 AuditKind::Setting => "setting",
                 AuditKind::TeamRemoved => "team removed",
                 AuditKind::ServiceReassigned => "service reassigned",
+                AuditKind::VersionChanged => "version changed",
             },
             subject: event.subject,
             old: event.old.unwrap_or_else(|| "-".into()),

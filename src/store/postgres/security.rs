@@ -62,6 +62,27 @@ impl SecurityStore for PgStore {
         Ok(allowed)
     }
 
+    async fn forgive_attempt(&self, key: &str, rule: &Throttle) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        let state: Option<String> =
+            sqlx::query_scalar("SELECT state FROM limits WHERE name = $1 FOR UPDATE")
+                .bind(key)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if let Some(state) = state {
+            let mut tally: Tally = serde_json::from_str(&state).unwrap_or_default();
+            tally.forgive(rule);
+            sqlx::query("UPDATE limits SET state = $2, expires_at = $3 WHERE name = $1")
+                .bind(key)
+                .bind(serde_json::to_string(&tally).unwrap_or_default())
+                .bind(tally.expires(rule))
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     async fn forget_attempts(&self, key: &str) -> Result<()> {
         sqlx::query("DELETE FROM limits WHERE name = $1")
             .bind(key)

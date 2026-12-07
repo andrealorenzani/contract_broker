@@ -112,7 +112,8 @@ pub struct CertificateArgs {
     /// the `tls` folder of the settings).
     #[arg(long)]
     pub key: Option<PathBuf>,
-    /// Replace the server pair that exists (the authority is kept while it stays valid).
+    /// Replace the server pair that exists. The authority is kept while it stays valid; one that
+    /// has expired or is about to is issued again with the same key and name.
     #[arg(long)]
     pub force: bool,
 }

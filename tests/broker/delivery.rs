@@ -193,6 +193,9 @@ fn the_maven_mirror_and_retries_belong_to_the_ci_build_only() {
         "contract-broker-client/",
         "contract-analysis/",
         "contract-maven-plugin/",
+        "contract-runner/",
+        "contract-gradle-plugin/",
+        "contract-gradle-marker/",
     ] {
         let pom = read(&format!("java/{module}pom.xml"));
         for ci_only in ["ci-settings", "storage-download.googleapis.com"] {
@@ -232,6 +235,38 @@ fn only_a_version_tag_publishes_the_signed_libraries_to_maven_central() {
     ] {
         assert!(pom.contains(expected), "{expected}");
     }
+}
+
+// covers: REQ-164, REQ-150
+#[test]
+fn the_gradle_plugin_is_published_with_its_marker_and_windows_runs_its_tests() {
+    // Both the release zip and Maven Central take every module of the build.
+    let modules = read("java/pom.xml");
+    for module in [
+        "contract-runner",
+        "contract-gradle-plugin",
+        "contract-gradle-marker",
+    ] {
+        assert!(modules.contains(&format!("<module>{module}</module>")));
+    }
+    let marker = read("java/contract-gradle-marker/pom.xml");
+    assert!(
+        marker
+            .contains("<artifactId>name.andrealorenzani.contractbroker.gradle.plugin</artifactId>")
+    );
+    assert!(marker.contains("<artifactId>contract-gradle-plugin</artifactId>"));
+    let applied = read(
+        "java/contract-gradle-plugin/src/main/resources/META-INF/gradle-plugins/\
+         name.andrealorenzani.contractbroker.properties",
+    );
+    assert!(applied.contains("ContractBrokerPlugin"));
+    let workflow = read(".github/workflows/build.yml");
+    assert!(workflow.contains("~/.gradle/wrapper/dists"));
+    let (_, job) = workflow
+        .split_once("\n  windows-keys:\n")
+        .expect("a Windows job");
+    assert!(job.contains("runs-on: windows-2025"));
+    assert!(job.contains("cargo test --locked --lib -- windows_acl key_check"));
 }
 
 // covers: REQ-061

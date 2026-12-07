@@ -342,6 +342,7 @@ async fn run_service(
     let state = AppState {
         settings: Arc::new(settings),
         control: Some(Arc::new(control)),
+        proxies: effective.trusted_proxies.clone().into(),
         ..AppState::new(backend, effective.body_limit.value)
     };
     let router = api::router(state, effective.timeout());

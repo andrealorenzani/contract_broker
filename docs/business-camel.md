@@ -52,7 +52,7 @@ Some Camel teams run Camel without Spring Boot, and many keep their routes in XM
 - REQ-127 (implemented): The plugin analyses Apache Camel 4 projects that do not use Spring Boot, with routes in the Java DSL (`RouteBuilder` classes of the project), with the same publish and verify goals and the same rules as REQ-116 to REQ-119.
 - REQ-128 (implemented): The plugin analyses Camel routes written in XML (the Camel XML DSL) in Spring Boot and in standalone projects: `to` and `toD` with a readable URI, and `rest` verbs with their paths, parameters and types, recorded as REQ-117 and REQ-118 record them, with the same limit on response fields. Route files are the XML files of the project's main sources and resources whose root element is a Camel route element.
 - REQ-129 (implemented): The provider of an XML route is named with `@ContractProvider` on the class that loads its file (through `@ImportResource`, or the class that starts the Camel context), nearest one wins as in REQ-014 and REQ-119; `@ContractServiceName` works unchanged. An XML route loaded by no decorated class falls under the strict default for an undeclared provider.
-- REQ-130 (implemented): A project that uses neither Spring Boot 3.x nor Apache Camel 4 still stops the build with a clear message (REQ-017). A Camel 3 project also stops with a clear message.
+- REQ-130 (implemented): A project that uses neither Spring Boot 3.x nor Apache Camel 4 still stops the build with a clear message (REQ-017). Standalone Apache Camel 3 projects are analysed (REQ-162); a Camel 3 project that uses Spring Boot also stops the build with a clear message.
 
 ### Decisions
 
@@ -70,3 +70,31 @@ Some Camel teams run Camel without Spring Boot, and many keep their routes in XM
 
 - An XML route whose URI is built at runtime, or whose loading class is not found, is reported as unresolved or undeclared (REQ-028), not guessed.
 - Standalone projects with routes loaded from other modules are read only inside the project (assumption).
+
+## Camel YAML DSL, Camel 3 and other components (1.0.1)
+
+The next analysis batch after certificates and sign-in (see [roadmap tasks](roadmap_tasks.md)). The Camel YAML DSL, Camel 3 and one more HTTP component move from "out of scope" to planned.
+
+### Users
+
+- **Camel teams with YAML routes**: routes written in the Camel YAML DSL, on Spring Boot or standalone.
+- **Camel 3 teams**: projects that still run Apache Camel 3 and need the same build-time checks.
+
+### Requirements
+
+- REQ-161 (implemented): The plugin analyses Apache Camel routes written in YAML (the Camel YAML DSL) in Spring Boot and in standalone projects, with `to`, `toD` and `rest` verbs recorded as REQ-128 records them, and the provider rule of REQ-129 applies to the class that loads the file.
+- REQ-162 (implemented): The plugin analyses standalone Apache Camel 3 projects (without Spring Boot), with routes in the Java DSL, in XML and in YAML, with the same publish and verify goals, the same checks and the same rules as Camel 4 (REQ-116 to REQ-119, REQ-127 to REQ-129, REQ-161). A Camel 3 project that uses Spring Boot, of any version, still stops the build with a clear message. For standalone projects this replaces the refusal of REQ-130.
+- REQ-163 (implemented): The plugin analyses calls made with the Camel `camel-ahc` component (the asynchronous HTTP client producer), recorded as REQ-117 records `camel-http`.
+
+### Decisions
+
+- Camel 3 runs standalone only, without Spring Boot 2.x (user, Q6); the component of REQ-163 is `camel-ahc` (user, Q7).
+- The refusal of Camel 3 (REQ-130) stays in force until REQ-162 is built; then REQ-130 is rewritten.
+
+### Out of scope (1.0.1)
+
+- Camel 3 with Spring Boot 2.x (Spring Boot 2.x support, user Q6); Camel components other than `camel-ahc`; `camel-rest-openapi`; JDK `java.net.http` and Jersey clients.
+
+### Known limitations (expected)
+
+- YAML and Camel 3 routes built at runtime are reported as unresolved (REQ-028), not guessed.

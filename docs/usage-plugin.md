@@ -83,3 +83,93 @@ From the project directory, with the token exported (see [first steps](usage-con
 mvn install
 ```
 
+
+## Gradle
+
+The Gradle plugin checks Spring Boot 3.x projects built with Gradle (REQ-164), in a Groovy or a Kotlin build script. Its checks and rules are those of the Maven plugin; its settings are below. It needs the Java plugin, which the Kotlin and Spring Boot plugins apply.
+
+The plugin is published to Maven Central only. Resolve it from there in `settings.gradle` (or `settings.gradle.kts`), or from the Maven repository folder of the release zip:
+
+```groovy
+pluginManagement {
+  repositories {
+    mavenCentral()
+  }
+}
+```
+
+Apply the plugin and set the settings in `build.gradle`:
+
+```groovy
+plugins {
+  id 'java'
+  id 'name.andrealorenzani.contractbroker' version '<version>'
+}
+
+contractBroker {
+  brokerUrl = 'https://127.0.0.1:8080'
+  environment = 'test'
+  caCertificate = '/path/to/contract_broker/local-tls/ca.crt'
+}
+```
+
+The same in `build.gradle.kts`, with the Kotlin DSL:
+
+```kotlin
+plugins {
+  java
+  id("name.andrealorenzani.contractbroker") version "<version>"
+}
+
+contractBroker {
+  brokerUrl.set("https://127.0.0.1:8080")
+  environment.set("test")
+  caCertificate.set("/path/to/contract_broker/local-tls/ca.crt")
+}
+```
+
+`<version>` is the version of the release you use. Kotlin classes are read from `build/classes/kotlin/main`, as in the Maven plugin.
+
+### Tasks
+
+| Task | What it does |
+|---|---|
+| `contractBrokerPublish` | publishes the project's contracts to the broker |
+| `contractBrokerVerify` | checks the project's contracts against the broker |
+
+Both are in the group `verification`. They are registered only when the Java plugin is applied. They are not part of `check` or `build`, so run them by name:
+
+```sh
+./gradlew contractBrokerVerify
+./gradlew contractBrokerPublish
+```
+
+The tasks read the classes of the main source set, its compile classpath and the project version. The Gradle plugin has no `skip` setting: a task runs only when it is called.
+
+### Settings
+
+The `contractBroker` block sets the extension. Each setting can also come from a Gradle property (`-P`, or the user's `gradle.properties`) with the prefix `contractbroker.`:
+
+| Setting | Gradle property | Default |
+|---|---|---|
+| `brokerUrl` | `contractbroker.url` | none; the URL rules of the Maven plugin apply (the shared runner) |
+| `serviceName` | `contractbroker.serviceName` | the project name |
+| `environment` | `contractbroker.environment` | none |
+| `brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker` | `contractbroker.` and the same name | `fail` (`fail`, `warn` or `ignore`) |
+| `publishBranch` | `contractbroker.publishBranch` | `main` |
+| `publish` | `contractbroker.publish` | `true`; `false` switches publication off |
+| `branch` | `contractbroker.branch` | the branch read from `.git/HEAD` |
+| `externalProviders` | none (block only) | empty |
+| `externalSwaggers` | none (block only): provider name to file path | empty |
+| `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
+| `caCertificate` | `contractbroker.caCertificate` | none; PEM or DER files separated by commas, trusted besides the JDK's authorities |
+
+Publication happens only on `publishBranch`, as with Maven.
+
+### Token
+
+The token comes from the Gradle property `contractbroker.token` (`-Pcontractbroker.token=...` or the user's `gradle.properties`) or from the environment variable `CONTRACTBROKER_TOKEN`. The build refuses a token written in the `gradle.properties` of the project or of the root project. The token is read when the task runs and is never a task input, so the configuration cache does not store it. The tasks are compatible with the configuration cache.
+
+### Gradle versions and limits
+
+The plugin is tested on Gradle 8.11.1 and on Gradle 9. Older versions are not tested; the minimum version is an assumption.

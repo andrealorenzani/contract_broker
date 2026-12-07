@@ -6,13 +6,14 @@
 
 mod account;
 mod admin;
+mod certificates;
 mod endpoints;
 mod history;
 mod map;
 mod setup;
 mod teams;
 
-use std::{sync::Arc, time::Duration, time::Instant};
+use std::{net::IpAddr, sync::Arc, time::Duration, time::Instant};
 
 use axum::{
     Json, Router,
@@ -42,7 +43,7 @@ use crate::{
     web,
 };
 
-pub(crate) use map::{change_fault, faults_value, map_value};
+pub(crate) use map::{change_fault, declare_outage, faults_value, map_value};
 pub use setup::SETUP_HEADER;
 
 /// Runs returned by the verification listing.
@@ -61,6 +62,8 @@ pub struct AppState<S> {
     pub settings: Arc<RuntimeSettings>,
     /// Set-up and settings changes; absent when the broker has no settings to change.
     pub control: Option<Arc<Control>>,
+    /// Proxies whose forwarded client address is believed.
+    pub proxies: Arc<[IpAddr]>,
 }
 
 impl<S> AppState<S> {
@@ -72,6 +75,7 @@ impl<S> AppState<S> {
             passwords: Passwords::default(),
             settings: Arc::default(),
             control: None,
+            proxies: Arc::from([]),
         }
     }
 }
@@ -84,6 +88,7 @@ impl<S> Clone for AppState<S> {
             passwords: self.passwords.clone(),
             settings: Arc::clone(&self.settings),
             control: self.control.clone(),
+            proxies: Arc::clone(&self.proxies),
         }
     }
 }
@@ -131,6 +136,7 @@ pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Route
             account::routes::<S>()
                 .merge(admin::routes::<S>())
                 .merge(map::admin_routes::<S>())
+                .merge(certificates::routes::<S>())
                 // These answers carry accounts, session or write tokens.
                 .layer(middleware::map_response(no_store)),
         )
@@ -388,7 +394,24 @@ async fn get_clients<S: Store>(
     State(state): State<AppState<S>>,
     Path(path): Path<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    definition(state, path, DocumentKind::Clients).await
+    let Json(mut document) = definition(state, path, DocumentKind::Clients).await?;
+    label_calls(&mut document);
+    Ok(Json(document))
+}
+
+/// Adds to each call of a client definition the API version of its path, when it has one.
+fn label_calls(document: &mut Value) {
+    let calls = document.get_mut("calls").and_then(Value::as_array_mut);
+    for call in calls.into_iter().flatten() {
+        let found = call
+            .get("path")
+            .and_then(Value::as_str)
+            .and_then(definitions::api_version)
+            .map(str::to_owned);
+        if let (Some(found), Some(call)) = (found, call.as_object_mut()) {
+            call.insert("apiVersion".into(), found.into());
+        }
+    }
 }
 
 async fn get_external<S: Store>(

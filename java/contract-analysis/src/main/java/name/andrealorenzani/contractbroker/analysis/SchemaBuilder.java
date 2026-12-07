@@ -41,7 +41,8 @@ public final class SchemaBuilder {
           "java/util/List", "java/util/Set", "java/util/Collection", "java/lang/Iterable",
           "java/util/ArrayList", "java/util/LinkedList", "java/util/HashSet",
           "java/util/LinkedHashSet", "java/util/TreeSet", "java/util/SortedSet", "java/util/Queue",
-          "java/util/Deque", "java/util/stream/Stream", "reactor/core/publisher/Flux");
+          "java/util/Deque", "java/util/stream/Stream", "reactor/core/publisher/Flux",
+          Kotlin.FLOW);
   private static final Set<String> MAPS =
       Set.of(
           "java/util/Map", "java/util/HashMap", "java/util/LinkedHashMap", "java/util/TreeMap",
@@ -379,7 +380,29 @@ public final class SchemaBuilder {
         property.annotations.addAll(Annotations.of(method));
       }
     }
+    if (Kotlin.isKotlin(node)) {
+      constructorAnnotations(node, properties);
+    }
     return properties;
+  }
+
+  /**
+   * Kotlin puts the annotations of a property declared in the constructor on the parameter, where
+   * Jackson reads them.
+   */
+  private static void constructorAnnotations(ClassNode node, Map<String, Property> properties) {
+    for (MethodNode method : node.methods) {
+      if (!method.name.equals("<init>") || (method.access & Opcodes.ACC_SYNTHETIC) != 0) {
+        continue;
+      }
+      int parameters = Type.getArgumentTypes(method.desc).length;
+      for (int i = 0; i < parameters; i++) {
+        Property property = properties.get(Mappings.parameterName(method, i));
+        if (property != null) {
+          property.annotations.addAll(Annotations.ofParameter(method, i));
+        }
+      }
+    }
   }
 
   private static Optional<String> getterProperty(MethodNode method) {

@@ -84,11 +84,13 @@ fn server_params(spec: &Spec) -> CertificateParams {
 
 /// The parameters of the authority: a CA (basic constraints, critical) that signs certificates
 /// and revocation lists, with no names.
-fn authority_params(not_before: OffsetDateTime, not_after: OffsetDateTime) -> CertificateParams {
+fn authority_params(
+    name: &str,
+    not_before: OffsetDateTime,
+    not_after: OffsetDateTime,
+) -> CertificateParams {
     let mut params = CertificateParams::default();
-    params
-        .distinguished_name
-        .push(DnType::CommonName, AUTHORITY_NAME);
+    params.distinguished_name.push(DnType::CommonName, name);
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
     params.serial_number = serial();
@@ -111,16 +113,35 @@ pub fn generate_authority(
     not_after: OffsetDateTime,
 ) -> Result<(String, String), rcgen::Error> {
     let pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
-    let signed = authority_params(not_before, not_after).self_signed(&pair)?;
-    Ok((signed.pem(), pair.serialize_pem()))
+    let key = pair.serialize_pem();
+    let signed = authority_params(AUTHORITY_NAME, not_before, not_after).self_signed(&pair)?;
+    Ok((signed.pem(), key))
 }
 
-/// Makes a server certificate (not a CA) and its key, signed with the key of the authority made
-/// by [`generate_authority`] (`authority_key` is its PEM).
-pub fn generate_signed(spec: &Spec, authority_key: &str) -> Result<(String, String), rcgen::Error> {
+/// Issues the authority again with the same key and name and a new validity (REQ-153).
+pub fn reissue_authority(
+    name: &str,
+    authority_key: &str,
+    not_before: OffsetDateTime,
+    not_after: OffsetDateTime,
+) -> Result<String, rcgen::Error> {
+    let pair = KeyPair::from_pem(authority_key)?;
+    Ok(authority_params(name, not_before, not_after)
+        .self_signed(&pair)?
+        .pem())
+}
+
+/// Makes a server certificate (not a CA) and its key, signed by the authority of the common name
+/// `authority` whose key (PEM) is `authority_key`.
+pub fn generate_signed(
+    spec: &Spec,
+    authority: &str,
+    authority_key: &str,
+) -> Result<(String, String), rcgen::Error> {
     let ca_key = KeyPair::from_pem(authority_key)?;
     // The issuer is described by what the authority certificate holds: its name and key usages.
-    let issuer = Issuer::new(authority_params(spec.not_before, spec.not_after), ca_key);
+    let params = authority_params(authority, spec.not_before, spec.not_after);
+    let issuer = Issuer::new(params, ca_key);
     let pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let signed = server_params(spec).signed_by(&pair, &issuer)?;
     Ok((signed.pem(), pair.serialize_pem()))

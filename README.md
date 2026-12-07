@@ -1,8 +1,8 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-1.0.0-blue)
-![coverage](https://img.shields.io/badge/coverage-96.4%25-brightgreen)
-![java_coverage](https://img.shields.io/badge/java_coverage-93.0%25-green)
+![version](https://img.shields.io/badge/version-1.0.1-blue)
+![coverage](https://img.shields.io/badge/coverage-96.1%25-brightgreen)
+![java_coverage](https://img.shields.io/badge/java_coverage-88.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
 ![axum](https://img.shields.io/badge/axum-0.8.9-blue)
@@ -28,7 +28,8 @@ contract_broker keeps the API contracts of Spring Boot services in one place. It
 It has three parts:
 
 - **Broker** (Rust): keeps the contracts of each service, per version, and the version deployed in each environment; it offers a REST API and a web page that shows who calls whom and which services are down.
-- **Maven plugin** (Java): added to a Spring Boot 3.x or 4.x project or to an Apache Camel 4 project, it publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
+- **Maven plugin** (Java): added to a Spring Boot 3.x or 4.x project or to an Apache Camel 3 or 4 project, it reads the Java and Kotlin compiled classes, publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
+- **Gradle plugin** (Java): the same contract checks for Gradle builds, published to Maven Central.
 - **Annotations library** (Java, `contract-annotations`): two annotations that name a service and the provider of its HTTP calls, so that the plugin knows where each call goes.
 
 Teams get a single view of their callers and providers, and the build fails before a breaking change is merged.
@@ -39,13 +40,13 @@ Prebuilt executables for Linux, macOS and Windows, and the Java artefacts zip, a
 
 - **Container image** (broker): `docker build -t contract_broker .` in the repository root. Once a version is released, the image is published to `ghcr.io/andrealorenzani/contract_broker`.
 - **Broker** (Rust): install the latest stable Rust, clone the repository and run `cargo build --release`. The executable is `target/release/contract_broker`.
-- **Maven plugin** (Java, Maven): clone the repository and run `mvn -f java/pom.xml install`. This installs `contract-annotations` and `contract-maven-plugin` in the local Maven repository, where the projects that use them find them.
+- **Maven plugin** (Java, Maven): clone the repository and run `mvn -f java/pom.xml install`. This installs every Java module, among them `contract-annotations`, `contract-maven-plugin` and the Gradle plugin, in the local Maven repository, where the projects that use them find them.
 
 Prebuilt executables and the Maven artefacts will be attached to the GitHub Releases.
 
 ## Usage
 
-The steps below run a broker on your machine over HTTPS and publish one service to it. Prerequisites: Docker, Java 17 or later, Maven and Rust. Each step links to the document that holds every detail; the whole list is in the [usage documents](docs/usage.md). Every connection that leaves the machine is encrypted: the broker serves HTTPS only. Plain HTTP is accepted only to `127.0.0.1`, for tools on the same machine.
+The steps below run a broker on your machine over HTTPS and publish one service to it. Prerequisites: Docker, Java 17 or later, Maven and Rust. Each step links to the document that holds every detail; the whole list is in the [usage documents](docs/usage.md). Every connection that leaves the machine is encrypted: the broker serves HTTPS only. Plain HTTP is off by default; when the operator switches it on, it is accepted only to `127.0.0.1`, for tools on the same machine.
 
 1. **Start a database**: MySQL 8 in Docker, on the loopback address only ([database](docs/usage-database.md)).
 
@@ -54,7 +55,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
      -e MYSQL_ROOT_PASSWORD=change-me mysql:8
    ```
 
-2. **Make the local certificates** with the broker command, from the repository root ([certificates](docs/usage-broker.md#the-certificate-command)). It writes a certificate authority (`ca.crt`, the file that clients trust, and its private key) and a server certificate for `localhost` and `127.0.0.1` signed by it, with its private key. The keys are readable by you only. After 365 days, run the same command with `--force` and restart the broker.
+2. **Make the local certificates** with the broker command, from the repository root ([certificates](docs/usage-broker.md#the-certificate-command)). It writes a certificate authority (`ca.crt`, the file that clients trust, and its private key) and a server certificate for `localhost` and `127.0.0.1` signed by it, with its private key. The keys are readable by you only. The server certificate lasts 365 days: before it ends, renew it from the certificate form on the configuration page, which reloads it without a restart, or run the same command with `--force` and restart the broker.
 
    ```sh
    cargo build --release
@@ -81,19 +82,19 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
    The token is printed once.
 
-5. **Add the plugin to the POM** ([plugin](docs/usage-plugin.md)). Install the libraries first, as in [Installation](#installation). The `brokerUrl` must start with `https://`; a plain `http://` URL is accepted only for `127.0.0.1`. The `caCertificate` is the authority file `ca.crt` of step 2, not the server certificate.
+5. **Add the plugin to the POM** ([plugin](docs/usage-plugin.md)). Install the libraries first, as in [Installation](#installation). The `brokerUrl` must start with `https://`; a plain `http://` URL is accepted only for `127.0.0.1`, and only when the broker has plain HTTP switched on. The `caCertificate` is the authority file `ca.crt` of step 2, not the server certificate; it may hold a comma-separated list of files.
 
    ```xml
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>1.0.0</version>
+     <version>1.0.1</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>1.0.0</version>
+     <version>1.0.1</version>
      <configuration>
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
@@ -108,6 +109,22 @@ The steps below run a broker on your machine over HTTPS and publish one service 
        </execution>
      </executions>
    </plugin>
+   ```
+
+   In a Gradle build, use the Gradle plugin instead. Add `mavenCentral()` to `pluginManagement` in `settings.gradle`, then apply the plugin in `build.gradle`:
+
+   ```groovy
+   pluginManagement {
+     repositories {
+       mavenCentral()
+     }
+   }
+   ```
+
+   ```groovy
+   plugins {
+     id 'name.andrealorenzani.contractbroker' version '1.0.1'
+   }
    ```
 
 6. **Decorate the HTTP client and the provider application** ([decoration](docs/usage-decoration.md)). The provider takes an alias, and the client names its provider:
@@ -140,9 +157,9 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
 ## Latest changes
 
+- **1.0.1** — the configuration page has the certificate form: renew and reload the certificate without a restart; `contract_broker certificate --force` re-issues an expired or expiring authority; plain HTTP is off by default and only to `127.0.0.1`; a Gradle plugin on Maven Central; Apache Camel 3 standalone, Camel YAML routes, `camel-ahc` calls and Kotlin compiled classes are analysed; `caCertificate` takes a comma-separated list; trusted proxies and a per-address sign-in limit; an outage can be declared through MCP. Breaking: a key file readable by its group or by others stops the start.
 - **0.6.1** — every connection that leaves the machine is encrypted: the broker serves HTTPS only and does not start without a certificate; plain HTTP is kept only on `127.0.0.1`; the new `contract_broker certificate` command makes a certificate authority and a server certificate; the Maven plugin requires `https://` except for `127.0.0.1`; the project page has a Security section. Breaking: a plain `http://` broker URL other than `127.0.0.1` stops the build, and clients take the `ca.crt` file.
 - **0.6.0** — Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin; Spring Boot 3 projects with Camel 3 stop the build with a clear message; a splash screen per version is shown once per browser; community documents on GitHub and a project page with transparent pictures.
-- **0.5.0** — the Maven plugin analyses Apache Camel 4 routes and REST DSL endpoints, Apache HttpClient 5 and Retrofit calls; HTTP and HTTPS on `localhost` are documented and checked, with the plugin's `caCertificate` file; an example of Camel producer and consumer; the README is a short guide and the usage details are in these documents.
 
 Older changes: [changelog](docs/changelog.md) and the release notes in [releases](releases/).
 

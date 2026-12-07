@@ -227,4 +227,31 @@ class TrustedCertificatesTest {
           refused.getMessage());
     }
   }
+
+  // covers: REQ-154
+  @Test
+  void everyFileOfAListIsTrustedAndTheOneThatIsWrongIsNamed() throws Exception {
+    HttpsServer server = localhostServer();
+    try {
+      keytool("-genkeypair", "-keystore", "other.p12", "-keyalg", "EC", "-dname", "CN=other",
+          "-validity", "2");
+      keytool("-exportcert", "-keystore", "other.p12", "-rfc", "-file", "other.pem");
+      Path other = directory.resolve("other.pem");
+      Path local = directory.resolve("local.pem");
+      URI base = URI.create("https://127.0.0.1:" + server.getAddress().getPort());
+      // The authority of the server is the second of the list.
+      SSLContext trusting = TrustedCertificates.with(List.of(other, local));
+      try (BrokerClient client =
+          new BrokerClient(base, "cbt_x", Duration.ofSeconds(5), trusting)) {
+        client.register("billing", null);
+      }
+      IllegalArgumentException refused =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> TrustedCertificates.with(List.of(local, directory.resolve("absent.pem"))));
+      assertTrue(refused.getMessage().contains("absent.pem"), refused.getMessage());
+    } finally {
+      server.stop(0);
+    }
+  }
 }

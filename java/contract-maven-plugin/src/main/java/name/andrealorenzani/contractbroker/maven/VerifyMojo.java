@@ -3,8 +3,12 @@
 
 package name.andrealorenzani.contractbroker.maven;
 
-import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugin.MojoFailureException;
+import name.andrealorenzani.contractbroker.runner.Build;
+import name.andrealorenzani.contractbroker.runner.BuildLog;
+import name.andrealorenzani.contractbroker.runner.ContractError;
+import name.andrealorenzani.contractbroker.runner.ContractFailure;
+import name.andrealorenzani.contractbroker.runner.VerifyRunner;
+import name.andrealorenzani.contractbroker.runner.Settings;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.ResolutionScope;
@@ -17,8 +21,7 @@ import org.apache.maven.plugins.annotations.ResolutionScope;
     threadSafe = true)
 public class VerifyMojo extends AbstractContractMojo {
   @Override
-  void run(Settings settings, Build build)
-      throws MojoExecutionException, MojoFailureException {
-    new VerifyRunner(settings, build, getLog()).run();
+  void run(Settings settings, Build build, BuildLog log) throws ContractError, ContractFailure {
+    new VerifyRunner(settings, build, log).run();
   }
 }

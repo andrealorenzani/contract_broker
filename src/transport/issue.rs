@@ -16,9 +16,13 @@ use chrono::DateTime;
 use rcgen::SanType;
 use time::{Duration, OffsetDateTime};
 
+use serde::Serialize;
+use x509_parser::extensions::GeneralName;
+
 use super::{
-    DEFAULT_CA, DEFAULT_CA_KEY, DEFAULT_CERTIFICATE, DEFAULT_KEY,
-    local_cert::{Spec, generate_authority, generate_signed},
+    DEFAULT_CA, DEFAULT_CA_KEY, DEFAULT_CERTIFICATE, DEFAULT_KEY, EXPIRY_WARNING_DAYS,
+    local_cert::{AUTHORITY_NAME, Spec, generate_authority, generate_signed, reissue_authority},
+    windows_acl,
 };
 use crate::config::CertificateArgs;
 
@@ -64,6 +68,15 @@ pub enum IssueError {
         /// Why.
         source: std::io::Error,
     },
+    /// There is no authority to renew.
+    #[error("there is no authority certificate {0}: make the certificates first")]
+    NoAuthority(PathBuf),
+    /// The authority cannot be renewed without its own key.
+    #[error(
+        "the authority cannot be renewed: {0} is missing or is not the key of the authority. \
+         `contract_broker certificate --force` makes a new authority, which every client must take"
+    )]
+    NoAuthorityKey(PathBuf),
     /// The report could not be written.
     #[error("cannot write the report: {0}")]
     Report(#[from] std::io::Error),
@@ -121,52 +134,339 @@ fn create(path: &Path, content: &str, secret: bool) -> Result<(), IssueError> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(if secret { 0o600 } else { 0o644 });
     }
-    #[cfg(not(unix))]
-    let _ = secret;
     let mut file = options.open(path).map_err(io_error(path))?;
+    if secret {
+        // Before any key byte is written.
+        windows_acl::restrict(path).map_err(io_error(path))?;
+    }
     file.write_all(content.as_bytes())
         .and_then(|()| file.sync_all())
         .map_err(io_error(path))
 }
 
-/// Whether the authority files can sign a server certificate that ends at `ends`: the key loads,
-/// the certificate is a CA made for that key, and it is valid beyond `ends`.
-fn authority_usable(certificate: &Path, key: &Path, ends: OffsetDateTime) -> bool {
-    let (Ok(text), Ok(key_text)) = (std::fs::read(certificate), std::fs::read_to_string(key))
-    else {
-        return false;
-    };
-    let Ok(pair) = rcgen::KeyPair::from_pem(&key_text) else {
-        return false;
-    };
-    let Ok((_, pem)) = x509_parser::pem::parse_x509_pem(&text) else {
-        return false;
-    };
-    let Ok(parsed) = pem.parse_x509() else {
-        return false;
-    };
+/// The four files of a certificate set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetFiles {
+    /// Certificate of the authority, which clients trust.
+    pub ca: PathBuf,
+    /// Key of the authority.
+    pub ca_key: PathBuf,
+    /// Server certificate.
+    pub certificate: PathBuf,
+    /// Key of the server certificate.
+    pub key: PathBuf,
+}
+
+impl SetFiles {
+    /// The default files in the `tls` folder next to the settings file.
+    pub fn in_folder(folder: &Path) -> Self {
+        Self {
+            ca: folder.join(DEFAULT_CA),
+            ca_key: folder.join(DEFAULT_CA_KEY),
+            certificate: folder.join(DEFAULT_CERTIFICATE),
+            key: folder.join(DEFAULT_KEY),
+        }
+    }
+}
+
+/// What a run did with the authority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Authority {
+    /// A new authority: clients must take the new file.
+    New,
+    /// The same key and name with a new validity: clients must take the new file.
+    Renewed,
+    /// Unchanged: clients need no change.
+    Kept,
+}
+
+impl Authority {
+    /// What the run says about the clients.
+    pub fn advice(self) -> &'static str {
+        match self {
+            Self::Kept => "kept, clients need no change",
+            Self::New => "new, clients must take the new ca certificate",
+            Self::Renewed => {
+                "renewed with the same key and name; every client that holds ca.crt (the \
+                 plugin's caCertificate, browsers, tools) must take the new ca certificate"
+            }
+        }
+    }
+}
+
+/// What a run wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    /// The names of the server certificate.
+    pub names: Vec<String>,
+    /// The end of the server certificate.
+    pub ends: OffsetDateTime,
+    /// What happened to the authority.
+    pub authority: Authority,
+    /// The end of a new or renewed authority.
+    pub authority_ends: Option<OffsetDateTime>,
+}
+
+/// An authority that can sign: its key loads, the certificate is a CA made for that key.
+struct Signer {
+    name: String,
+    key: String,
+    ends: i64,
+}
+
+fn signer(certificate: &Path, key: &Path) -> Option<Signer> {
+    let text = std::fs::read(certificate).ok()?;
+    let key = std::fs::read_to_string(key).ok()?;
+    let pair = rcgen::KeyPair::from_pem(&key).ok()?;
+    let (_, pem) = x509_parser::pem::parse_x509_pem(&text).ok()?;
+    let parsed = pem.parse_x509().ok()?;
     let is_ca = parsed
         .basic_constraints()
         .ok()
         .flatten()
         .is_some_and(|constraints| constraints.value.ca);
-    is_ca
-        && parsed.subject_pki.subject_public_key.data.as_ref() == pair.public_key_raw()
-        && parsed.validity().not_after.timestamp() > ends.unix_timestamp()
+    if !is_ca || parsed.subject_pki.subject_public_key.data.as_ref() != pair.public_key_raw() {
+        return None;
+    }
+    let name = parsed
+        .subject()
+        .iter_common_name()
+        .next()
+        .and_then(|name| name.as_str().ok())
+        .unwrap_or(AUTHORITY_NAME)
+        .to_owned();
+    let ends = parsed.validity().not_after.timestamp();
+    Some(Signer { name, key, ends })
+}
+
+/// What is said of one certificate file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CertificateStatus {
+    /// The end of its validity.
+    pub not_after: DateTime<chrono::Utc>,
+    /// Whole days left, never negative.
+    pub days_left: i64,
+    /// The names of a server certificate.
+    pub names: Vec<String>,
+}
+
+fn status(path: &Path, now: OffsetDateTime) -> Option<CertificateStatus> {
+    let text = std::fs::read(path).ok()?;
+    let (_, pem) = x509_parser::pem::parse_x509_pem(&text).ok()?;
+    let parsed = pem.parse_x509().ok()?;
+    let ends = parsed.validity().not_after.timestamp();
+    let names = parsed
+        .subject_alternative_name()
+        .ok()
+        .flatten()
+        .map(|extension| {
+            extension
+                .value
+                .general_names
+                .iter()
+                .filter_map(|name| match name {
+                    GeneralName::DNSName(name) => Some((*name).to_owned()),
+                    GeneralName::IPAddress(bytes) => address(bytes),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(CertificateStatus {
+        not_after: DateTime::from_timestamp(ends, 0)?,
+        // From the exact time: a part of a second of `now` already counts against the last day.
+        days_left: (OffsetDateTime::from_unix_timestamp(ends).ok()? - now)
+            .whole_days()
+            .max(0),
+        names,
+    })
+}
+
+fn address(bytes: &[u8]) -> Option<String> {
+    if let Ok(v4) = <[u8; 4]>::try_from(bytes) {
+        return Some(IpAddr::from(v4).to_string());
+    }
+    <[u8; 16]>::try_from(bytes)
+        .ok()
+        .map(|v6| IpAddr::from(v6).to_string())
+}
+
+/// The state of a certificate set. It holds no key content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetStatus {
+    /// The authority certificate, when it is there and readable.
+    pub authority: Option<CertificateStatus>,
+    /// The server certificate, when it is there and readable.
+    pub server: Option<CertificateStatus>,
+    /// Whether the authority certificate file exists.
+    pub authority_file: bool,
+    /// Whether the key of the authority exists.
+    pub authority_key: bool,
+    /// Whether the key of the server certificate exists.
+    pub server_key: bool,
+}
+
+/// What is in the files now.
+pub fn inspect(files: &SetFiles, now: OffsetDateTime) -> SetStatus {
+    SetStatus {
+        authority: status(&files.ca, now),
+        server: status(&files.certificate, now),
+        authority_file: files.ca.symlink_metadata().is_ok(),
+        authority_key: files.ca_key.is_file(),
+        server_key: files.key.is_file(),
+    }
 }
 
 /// The date of a time, as the report writes it.
-fn day(time: OffsetDateTime) -> String {
+pub fn day(time: OffsetDateTime) -> String {
     DateTime::from_timestamp(time.unix_timestamp(), 0)
         .map(|end| end.format("%Y-%m-%d").to_string())
         .unwrap_or_default()
 }
 
-/// Removes the files a run wrote, when it fails half way: no key without its certificate.
-fn remove_all(paths: &[&Path]) {
-    for path in paths {
-        let _ = std::fs::remove_file(path);
+/// A file to write: where, what, and whether it is a key.
+type Output<'a> = (&'a Path, &'a str, bool);
+
+/// Writes every file beside its place, then renames them all, so that a failure to write leaves
+/// the old files as they were. Without `force` a failure also removes what was already renamed.
+fn store(files: &[Output<'_>], force: bool) -> Result<(), IssueError> {
+    let suffix = format!(".{:x}.tmp", rand::random::<u64>());
+    let temporary: Vec<PathBuf> = files
+        .iter()
+        .map(|(path, ..)| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(&suffix);
+            PathBuf::from(name)
+        })
+        .collect();
+    let remove = |paths: &mut dyn Iterator<Item = &Path>| {
+        for path in paths {
+            // The first error is the one that matters.
+            let _ = std::fs::remove_file(path);
+        }
+    };
+    for ((path, content, secret), beside) in files.iter().zip(&temporary) {
+        if let Err(error) = make_folder(path).and_then(|()| create(beside, content, *secret)) {
+            remove(&mut temporary.iter().map(PathBuf::as_path));
+            return Err(error);
+        }
     }
+    for (index, ((path, ..), from)) in files.iter().zip(&temporary).enumerate() {
+        if let Err(error) = std::fs::rename(from, path) {
+            remove(&mut temporary.iter().map(PathBuf::as_path));
+            if !force {
+                remove(&mut files[..index].iter().map(|(path, ..)| *path));
+            }
+            return Err(io_error(path)(error));
+        }
+    }
+    Ok(())
+}
+
+/// Checks the names and the days.
+fn checked(names: &[String], days: u32) -> Result<Vec<SanType>, IssueError> {
+    if names.len() > MAX_NAMES {
+        return Err(IssueError::TooManyNames);
+    }
+    if !(1..=MAX_DAYS).contains(&days) {
+        return Err(IssueError::BadDays);
+    }
+    names.iter().map(|name| san(name)).collect()
+}
+
+/// Makes the server pair and, as needed, the authority. Without `force` nothing may exist. With
+/// it, an authority that has its key is kept while it stays good for longer than the new server
+/// certificate and for more than 30 days, and is otherwise issued again with the same key and
+/// name; without a usable key a new authority is made.
+pub fn write_set(
+    files: &SetFiles,
+    names: &[String],
+    days: u32,
+    now: OffsetDateTime,
+    force: bool,
+) -> Result<Written, IssueError> {
+    let names: Vec<String> = if names.is_empty() {
+        DEFAULT_NAMES.map(str::to_owned).to_vec()
+    } else {
+        names.to_vec()
+    };
+    let sans = checked(&names, days)?;
+    if !force {
+        for path in [&files.ca, &files.ca_key, &files.certificate, &files.key] {
+            if path.symlink_metadata().is_ok() {
+                return Err(IssueError::Exists(path.clone()));
+            }
+        }
+    }
+    // An hour back, for a clock that runs a little behind.
+    let not_before = now - Duration::hours(1);
+    let ends = now + Duration::days(i64::from(days));
+    let authority_ends = now + Duration::days(AUTHORITY_DAYS);
+    let old = force.then(|| signer(&files.ca, &files.ca_key)).flatten();
+    let good_until = ends.max(now + Duration::days(EXPIRY_WARNING_DAYS));
+    let (authority, name, authority_key, certificate_of_authority, key_of_authority) = match old {
+        Some(old) if old.ends > good_until.unix_timestamp() => {
+            (Authority::Kept, old.name, old.key, None, None)
+        }
+        Some(old) => {
+            let pem = reissue_authority(&old.name, &old.key, not_before, authority_ends)?;
+            (Authority::Renewed, old.name, old.key, Some(pem), None)
+        }
+        None => {
+            let (pem, key) = generate_authority(not_before, authority_ends)?;
+            let name = AUTHORITY_NAME.to_owned();
+            (Authority::New, name, key.clone(), Some(pem), Some(key))
+        }
+    };
+    let spec = Spec {
+        common_name: names[0].clone(),
+        names: sans,
+        not_before,
+        not_after: ends,
+    };
+    let (certificate_pem, key_pem) = generate_signed(&spec, &name, &authority_key)?;
+    // Files in the order they appear: a key goes before its certificate.
+    let mut outputs: Vec<Output<'_>> = Vec::new();
+    if let Some(key) = &key_of_authority {
+        outputs.push((&files.ca_key, key, true));
+    }
+    if let Some(pem) = &certificate_of_authority {
+        outputs.push((&files.ca, pem, false));
+    }
+    outputs.push((&files.key, &key_pem, true));
+    outputs.push((&files.certificate, &certificate_pem, false));
+    store(&outputs, force)?;
+    Ok(Written {
+        names,
+        ends,
+        authority,
+        authority_ends: (authority != Authority::Kept).then_some(authority_ends),
+    })
+}
+
+/// Renews the set in place: the server pair is made again and an authority that has expired or is
+/// about to is issued again with the same key and name. Refused without the authority and its
+/// key. Without names, those of the current server certificate are kept.
+pub fn renew(
+    files: &SetFiles,
+    names: &[String],
+    days: u32,
+    now: OffsetDateTime,
+) -> Result<Written, IssueError> {
+    if !files.ca.is_file() {
+        return Err(IssueError::NoAuthority(files.ca.clone()));
+    }
+    if signer(&files.ca, &files.ca_key).is_none() {
+        return Err(IssueError::NoAuthorityKey(files.ca_key.clone()));
+    }
+    let current = match status(&files.certificate, now) {
+        Some(status) if names.is_empty() => status.names,
+        _ => names.to_vec(),
+    };
+    write_set(files, &current, days, now, true)
 }
 
 /// Makes the authority and the server pair as the arguments say. The default files are `ca.crt`,
@@ -177,22 +477,6 @@ pub fn run(
     now: OffsetDateTime,
     out: &mut dyn Write,
 ) -> Result<(), IssueError> {
-    let names: Vec<String> = if args.names.is_empty() {
-        DEFAULT_NAMES.map(str::to_owned).to_vec()
-    } else {
-        args.names.clone()
-    };
-    if names.len() > MAX_NAMES {
-        return Err(IssueError::TooManyNames);
-    }
-    let sans = names
-        .iter()
-        .map(|name| san(name))
-        .collect::<Result<Vec<_>, _>>()?;
-    let days = args.days.unwrap_or(DEFAULT_DAYS);
-    if !(1..=MAX_DAYS).contains(&days) {
-        return Err(IssueError::BadDays);
-    }
     let folder = || {
         settings_file
             .and_then(Path::parent)
@@ -203,79 +487,28 @@ pub fn run(
         Some(path) => Ok(path.clone()),
         None => folder().map(|folder| folder.join(default)),
     };
-    let ca = choose(&args.ca, DEFAULT_CA)?;
-    let ca_key = choose(&args.ca_key, DEFAULT_CA_KEY)?;
-    let certificate = choose(&args.certificate, DEFAULT_CERTIFICATE)?;
-    let key = choose(&args.key, DEFAULT_KEY)?;
-    if !args.force {
-        for path in [&ca, &ca_key, &certificate, &key] {
-            if path.symlink_metadata().is_ok() {
-                return Err(IssueError::Exists(path.clone()));
-            }
-        }
-    }
-    // An hour back, for a clock that runs a little behind.
-    let not_before = now - Duration::hours(1);
-    let ends = now + Duration::days(i64::from(days));
-    let authority_ends = now + Duration::days(AUTHORITY_DAYS);
-    // The authority stays while it is good for longer than the new server certificate.
-    let reuse = args.force && authority_usable(&ca, &ca_key, ends);
-    let authority = if reuse {
-        None
-    } else {
-        Some(generate_authority(not_before, authority_ends)?)
+    let files = SetFiles {
+        ca: choose(&args.ca, DEFAULT_CA)?,
+        ca_key: choose(&args.ca_key, DEFAULT_CA_KEY)?,
+        certificate: choose(&args.certificate, DEFAULT_CERTIFICATE)?,
+        key: choose(&args.key, DEFAULT_KEY)?,
     };
-    let authority_key = match &authority {
-        Some((_, key_pem)) => key_pem.clone(),
-        None => std::fs::read_to_string(&ca_key).map_err(io_error(&ca_key))?,
-    };
-    let spec = Spec {
-        common_name: names[0].clone(),
-        names: sans,
-        not_before,
-        not_after: ends,
-    };
-    let (certificate_pem, key_pem) = generate_signed(&spec, &authority_key)?;
-    // Files in the order they are written: a key goes before its certificate.
-    let mut files: Vec<(&Path, &str, bool)> = Vec::new();
-    if let Some((authority_pem, authority_key_pem)) = &authority {
-        files.push((&ca_key, authority_key_pem, true));
-        files.push((&ca, authority_pem, false));
-    }
-    files.push((&key, &key_pem, true));
-    files.push((&certificate, &certificate_pem, false));
-    for (path, _, _) in &files {
-        make_folder(path)?;
-        if args.force {
-            match std::fs::remove_file(path) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(io_error(path)(error));
-                }
-                _ => {}
-            }
-        }
-    }
-    for (index, (path, content, secret)) in files.iter().enumerate() {
-        if let Err(error) = create(path, content, *secret) {
-            let written: Vec<&Path> = files[..index].iter().map(|(path, ..)| *path).collect();
-            remove_all(&written);
-            return Err(error);
-        }
-    }
-    writeln!(out, "ca certificate (trust this file): {}", ca.display())?;
-    writeln!(out, "ca key (keep it private): {}", ca_key.display())?;
-    writeln!(out, "certificate: {}", certificate.display())?;
-    writeln!(out, "key: {}", key.display())?;
-    writeln!(out, "names: {}", names.join(", "))?;
-    writeln!(out, "valid until: {}", day(ends))?;
-    if reuse {
-        writeln!(out, "authority: kept, clients need no change")?;
-    } else {
-        writeln!(
-            out,
-            "authority: new, valid until {}; clients must take the new ca certificate",
-            day(authority_ends)
-        )?;
+    let days = args.days.unwrap_or(DEFAULT_DAYS);
+    let written = write_set(&files, &args.names, days, now, args.force)?;
+    writeln!(
+        out,
+        "ca certificate (trust this file): {}",
+        files.ca.display()
+    )?;
+    writeln!(out, "ca key (keep it private): {}", files.ca_key.display())?;
+    writeln!(out, "certificate: {}", files.certificate.display())?;
+    writeln!(out, "key: {}", files.key.display())?;
+    writeln!(out, "names: {}", written.names.join(", "))?;
+    writeln!(out, "valid until: {}", day(written.ends))?;
+    write!(out, "authority: {}", written.authority.advice())?;
+    match written.authority_ends {
+        Some(ends) => writeln!(out, " (valid until {})", day(ends))?,
+        None => writeln!(out)?,
     }
     Ok(())
 }

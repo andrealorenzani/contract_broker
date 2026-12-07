@@ -4,7 +4,12 @@
 //! The start without a command (a double click): the broker serves its interface over HTTPS on a
 //! loopback address and opens the browser, with or without a database.
 
-use std::{future::Future, io::Write, path::Path, sync::Arc};
+use std::{
+    future::Future,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{TryRng, rngs::SysRng};
@@ -16,14 +21,48 @@ use crate::{
     app::AppError,
     config::RuntimeSettings,
     control::{Control, LAUNCH_PREFIX, open_database},
-    settings::{Context, SettingsError, Source, Sourced},
+    settings::{Context, SettingsError, Source, Sourced, write_private},
     store::{DatabaseStatus, Store, backend::Backend},
     transport::{self, HostNames, Limits, Mode, local_cert},
 };
 
-/// Opens an address in the user's browser.
+/// File in the settings folder that sends the browser to the set-up with its token.
+pub const SETUP_PAGE: &str = "setup-open.html";
+
+/// The set-up page on disk, readable by the operator only; removed when the broker stops.
+struct SetupPage(PathBuf);
+
+impl SetupPage {
+    /// Writes the page next to the settings file. `url` holds the set-up token in its fragment
+    /// and is made of an address, a fixed text and base64url characters only.
+    fn write(settings: Option<&Path>, url: &str) -> Result<Self, AppError> {
+        let folder = settings
+            .and_then(Path::parent)
+            .ok_or(SettingsError::NoPath)?;
+        let path = std::path::absolute(folder.join(SETUP_PAGE))?;
+        let page = format!(
+            "<!doctype html>\n<meta charset=\"utf-8\">\n\
+             <meta name=\"referrer\" content=\"no-referrer\">\n\
+             <meta http-equiv=\"refresh\" content=\"0; url={url}\">\n\
+             <title>Contract broker set-up</title>\n\
+             <p><a href=\"{url}\">Set up the contract broker</a></p>\n"
+        );
+        write_private(&path, page.as_bytes())?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for SetupPage {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_file(&self.0) {
+            tracing::warn!(%error, file = %self.0.display(), "cannot remove the set-up page");
+        }
+    }
+}
+
+/// Opens an address or a file in the user's browser.
 pub trait Opener: Send + Sync {
-    /// Opens `url`.
+    /// Opens `url`, an address or the path of a page.
     fn open(&self, url: &str) -> std::io::Result<()>;
 }
 
@@ -102,6 +141,7 @@ pub async fn run(
         ..RuntimeSettings::new(&effective)
     };
     let hosts = HostNames::new(effective.allowed_hosts.clone());
+    let settings_file = context.path.clone();
     let control = Control::new(context, backend.clone(), effective.pool(), Some(&token))
         .listening_on(address)
         .with_hosts(hosts.clone())
@@ -109,15 +149,22 @@ pub async fn run(
     let state = AppState {
         settings: Arc::new(settings),
         control: Some(Arc::new(control)),
+        proxies: effective.trusted_proxies.clone().into(),
         ..AppState::new(backend, effective.body_limit.value)
     };
     let router = api::router(state, effective.timeout());
 
-    // The token travels in the fragment, which browsers never send to a server.
+    // The token travels in the fragment, which browsers never send to a server. The opener is
+    // a program whose arguments other users can see, so it is given a private file that holds
+    // the address, never the token.
     let url = if connected {
         format!("https://{address}/")
     } else {
         format!("https://{address}/#setup={token}")
+    };
+    let setup = match connected {
+        true => None,
+        false => Some(SetupPage::write(settings_file.as_deref(), &url)?),
     };
     writeln!(
         out,
@@ -125,7 +172,10 @@ pub async fn run(
          Close this window or press Ctrl-C to stop the broker."
     )?;
     out.flush()?;
-    if let Err(error) = opener.open(&url) {
+    let target = setup
+        .as_ref()
+        .map_or_else(|| url.clone(), |page| page.0.display().to_string());
+    if let Err(error) = opener.open(&target) {
         tracing::warn!(%error, "cannot open the browser: open the address above by hand");
     }
     transport::serve_with(

@@ -44,8 +44,8 @@ Transport and accounts:
 - HSTS keeps browsers on HTTPS for a year after the last HTTPS response (0.1.0).
 - Plain HTTP exists only on `127.0.0.1` and carries passwords, session cookies and tokens without encryption on that machine, so other programs of the machine can read them; Safari may refuse the session cookie on loopback plain HTTP (0.6.1).
 - Passwords, session cookies and tokens are accepted only over HTTPS or on plain HTTP from this machine; a plain connection from another machine is closed (0.6.1).
-- The key file check may refuse a valid key on Docker Desktop bind mounts (0.1.0).
-- Windows key permissions: owner-only access of the certificate key is not enforced on Windows; the default access list is assumed to protect it (0.6.1).
+- Docker Desktop bind mounts: the key file check (REQ-149, 1.0.1) is not yet checked on Docker Desktop.
+- Windows key permissions (REQ-150, 1.0.1): a new key file gets a protected access list for the current user; the Windows tests run only in CI (job `windows-keys`) and have not been executed yet.
 - The initial password `password` is public until it is changed; whoever reaches the broker first can take the `admin` account (0.1.0).
 - Registration answers 409 for a taken name, so it reveals which names exist (0.1.0).
 - Reads of the REST API need no account, so an untrusted account can read everything the REST API shows (0.1.0).
@@ -114,6 +114,7 @@ Distribution:
 ## Open items
 
 - RELEASE-CLEAN 0.6.1 compacted only the documents this pass touched (usage limitations source, architecture-security, architecture-accounts, README, this file). The other docs/*.md are not compacted yet: their owners re-clean them in their own pass.
+- ai-docs/business.md index (Product Manager's file) differs from scripts/doc-index.sh: the 1.0.1 Camel section is one merged entry (L74-100) instead of six headings; 1.0.1 Camel "Known limitations (expected)" is missing; "(0.2.0)" is missing from the titles of the Business sections of business-start, business-map, business-distribution; business-distribution is not checked here. Product Manager to refresh with scripts/doc-index.sh.
 - The project page (github_page/index.html, owned by the principal-engineer) must be regenerated from `github_page/after release.md` (Security and Libraries sections, see that file).
 
 ## Development log (short)
@@ -122,3 +123,10 @@ Distribution:
 - 0.6.1 RELEASE-CLEAN (2026-12-06): known-limitations hand-off written above; README Spring Boot wording fixed; architecture-security and architecture-accounts rate-limit and CI facts fixed; github_page/after release.md created with the Documenter section.
 - 0.6.1 release summary (RELEASE step 3.2, 2026-12-07): changelog release summary added under 0.6.1 (breaking notes included); README coverage badges 96.4 / 93.0; usage-limitations.md fixed (audit history REQ-090, TLS containers REQ-112; the set-up page reason item was not in that file, it is only in usage-upgrade.md as a 0.4.1 feature); notes limitations list updated. Open: Installation still says no GitHub Release is published yet, true only until the tag is pushed.
 - 1.0.0 POEM (2026-12-07): README poem replaced (10 verses) after opening 1.0.0; no other README change. docs-check ok, version consistent.
+- 1.0.1 business (2026-12-07): version set to 1.0.1; changelog entry 1.0.1 replaces the 1.0.0 entry; roadmap: REQ-091 item says configuration page only (REQ-050 exception), Camel 3 item rewritten for REQ-162. Business index in ai-docs/business.md checked against scripts/doc-index.sh: 9 entries missing or differing (see open items). docs-check ok, version consistent.
+- 1.0.1 architecture (2026-12-07 18:44 +0000): plan ai-docs/architecture-plan-1.0.1.md, ADR-182 to ADR-201; docs/architecture-versions.md, architecture-build-tools.md and other architecture pages updated; changelog 1.0.1 architecture bullet; roadmap: 1.0.1 marks, sign-in proxy risk, Gradle Plugin Portal, Docker Desktop rule, caCertificate commas, Kotlin versions, set-up page in browsers, Windows ACL job, Gradle 9 run; roadmap_tasks marked [1.0.1]; ai-docs/ links removed from architecture pages. docs-check ok.
+
+## Developments
+
+- 1.0.1 code part (2026-12-07): badges 96.1% / 88.0%; README latest changes (1.0.1, 0.6.1, 0.6.0), Gradle snippet and plain HTTP wording; roadmap delivered items removed and four new items; usage-broker, usage-upgrade, usage-decoration, usage-limitations and architecture-certificate updated; scripts/version.sh checks the README Gradle snippet.
+- 1.0.1 close (2026-12-07 22:31 +0000): usage-plugin.md has a Gradle section (task and extension names from the sources; the code-plugin page fixed to them); usage-limitations.md states REQ-150 (Windows) and REQ-149 (Docker Desktop) and that the Windows tests run only in CI; architecture-security, architecture-certificate, roadmap (Docker item removed as delivered by REQ-149) and notes limitations aligned. Open: docs/roadmap_tasks.md still says 'check the default access list on Windows' (Product Manager); docs/architecture-start.md says the settings file takes the profile folder's permissions on Windows (not checked). docs-check ok, version consistent.

@@ -7,7 +7,8 @@
 #   scripts/version.sh check          fail if any location disagrees
 # Locations: Cargo.toml [package] version, Cargo.lock, README.md version badge,
 # every pom.xml under java/ and example/ (project and own <parent> version; test fixtures are
-# left out) and README.md Maven snippets of our own groupId.
+# left out), README.md Maven snippets of our own groupId and the README Gradle plugin snippet
+# (id 'name.andrealorenzani.contractbroker' version 'X').
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,6 +16,7 @@ name=$(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.toml | head -1)
 get() { sed -n '/^\[package\]/,/^\[/ s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1; }
 lock_version() { awk -v n="$1" '$0=="name = \""n"\"" {getline; gsub(/version = |"/,""); print; exit}' Cargo.lock; }
 readme_version() { sed -n 's/.*badge\/version-\([0-9][0-9.]*\)-.*/\1/p' README.md | head -1; }
+gradle_readme_version() { sed -n "s/.*id 'name\.andrealorenzani\.contractbroker' version '\([0-9][0-9.]*\)'.*/\1/p" README.md | head -1; }
 
 poms() {
   local d; for d in java example; do
@@ -25,10 +27,10 @@ poms() {
 pom_versions() { local mode=$1 v=$2; local -a files=(); mapfile -t files < <(poms); python3 -I scripts/pom-version.py "$mode" "$v" README.md "${files[@]}"; }
 
 check() {
-  local c l r; c=$(get); l=$(lock_version "$name"); r=$(readme_version)
+  local c l r g; c=$(get); l=$(lock_version "$name"); r=$(readme_version); g=$(gradle_readme_version)
   pom_versions check "$c" || return 1
-  if [[ "$c" == "$l" && "$c" == "$r" ]]; then echo "version $c consistent"; return 0; fi
-  echo "version mismatch: Cargo.toml=$c Cargo.lock=$l README badge=$r" >&2; return 1
+  if [[ "$c" == "$l" && "$c" == "$r" && "$c" == "$g" ]]; then echo "version $c consistent"; return 0; fi
+  echo "version mismatch: Cargo.toml=$c Cargo.lock=$l README badge=$r README Gradle=$g" >&2; return 1
 }
 
 case "${1:-}" in
@@ -47,6 +49,7 @@ case "${1:-}" in
     trap 'restore; exit 1' ERR
     sed -i "/^\[package\]/,/^\[/ s/^version = \".*\"/version = \"$v\"/" Cargo.toml
     sed -i "s/badge\/version-[0-9][0-9.]*-/badge\/version-$v-/" README.md
+    sed -i "s/\(id 'name\.andrealorenzani\.contractbroker' version '\)[0-9][0-9.]*'/\1$v'/" README.md
     pom_versions set "$v"
     # Rewrite only the entries of our package in Cargo.lock: no build, no system libraries needed.
     cargo update --workspace --offline -q 2>/dev/null || cargo update --workspace -q

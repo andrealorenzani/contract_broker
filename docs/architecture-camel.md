@@ -51,4 +51,13 @@ The check runs in the Maven plugin before the analysis, on the project's artefac
 
 - Files loaded from other modules or jars are not read (assumption, as in the business text).
 - Routes built from a runtime path, and loading classes not found, are unresolved or undeclared, not guessed.
-- Camel YAML DSL is not analysed.
+- Camel 3 with Spring Boot is refused (1.0.1, REQ-162).
+
+## 1.0.1 (planned): YAML, Camel 3 and camel-ahc
+
+Business rules: [REQ-161 to REQ-163](business-camel.md). Decisions ADR-194 to ADR-196.
+
+- YAML routes (REQ-161, ADR-194): YAML files of the main sources and resources whose root is a sequence with a `route`, `rest` or `from` entry. Read as a Jackson YAML tree, never bound to classes; files over 1 MiB are skipped with a finding. `to`, `toD` and `rest` are recorded as REQ-128 records XML routes; the provider of REQ-129 is the class that loads the file.
+- Camel version (REQ-162, ADR-195): read from `META-INF/maven/org.apache.camel/camel-api/pom.properties` (or the jar name) on the compile classpath. Camel 3 standalone (Java DSL, XML, YAML) runs the same detectors and the same checks as Camel 4. Camel 3 with Spring Boot stops the build with a message.
+- camel-ahc (REQ-163, ADR-196): `ahc:` and `ahc:http(s)://` producers in `to`, `toD` and `ProducerTemplate` calls are outgoing calls with library `camel-ahc`, with the REQ-117 limit on responses.
+- Tests: fixtures with Camel 3.22.4 jars (test scope) and YAML routes; the Camel 4 fixtures give the same results.

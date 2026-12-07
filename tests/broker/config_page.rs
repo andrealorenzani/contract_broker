@@ -60,7 +60,11 @@ fn routes() -> Vec<(Method, &'static str, Option<Value>, Role)> {
             Admin,
         ),
         (M::PUT, "settings/running", Some(json!({})), Admin),
-        (M::POST, "tls/reload", None, Admin),
+        (M::GET, "certificates", None, Admin),
+        (M::POST, "certificates", Some(json!({})), Admin),
+        (M::POST, "certificates/renew", Some(json!({})), Admin),
+        (M::GET, "certificates/authority", None, Admin),
+        (M::POST, "certificates/reload", Some(json!({})), Admin),
         (M::PUT, "settings/startup", Some(json!({})), Admin),
         (
             M::PUT,
@@ -133,7 +137,7 @@ async fn every_role_is_held_to_its_rights() {
             if allowed {
                 assert!(
                     reply.status.is_success()
-                        || ((path.starts_with("settings") || path.starts_with("tls"))
+                        || ((path.starts_with("settings") || path.starts_with("certificates"))
                             && reply.status == StatusCode::CONFLICT),
                     "{role} {method} {path}: {}",
                     reply.text

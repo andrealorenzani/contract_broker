@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use super::{ApiResult, AppState};
 use crate::{
+    definitions::api_version,
     error::ApiError,
     model::{ServiceName, Version},
     store::{Broker, DocumentKind},
@@ -37,15 +38,21 @@ struct Filters {
     method: Option<String>,
     path: Option<String>,
     version: Option<String>,
+    #[serde(rename = "apiVersion")]
+    api_version: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Row {
     service: String,
     team: Option<String>,
     version: String,
     method: &'static str,
     path: String,
+    /// Absent for an unversioned path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_version: Option<String>,
     summary: Option<String>,
     document: String,
 }
@@ -58,6 +65,22 @@ struct Listing {
 
 fn given(value: Option<String>) -> Option<String> {
     value.filter(|v| !v.is_empty())
+}
+
+/// The word of the filter for the paths without an API version.
+const UNVERSIONED: &str = "unversioned";
+
+/// The API version asked for: `v` and digits, or [`UNVERSIONED`].
+fn wanted_api_version(name: String) -> Result<Option<String>, ApiError> {
+    if name == UNVERSIONED {
+        Ok(None)
+    } else if api_version(&name) == Some(name.as_str()) {
+        Ok(Some(name))
+    } else {
+        Err(ApiError::Invalid(
+            "an API version is \"v\" followed by digits, or \"unversioned\"".into(),
+        ))
+    }
 }
 
 /// The method in capitals, when it is one of an HTTP operation.
@@ -103,6 +126,9 @@ async fn endpoints<S: Broker>(
     };
     let version = given(filters.version).map(Version::new).transpose()?;
     let path = given(filters.path).map(|p| p.to_lowercase());
+    let wanted = given(filters.api_version)
+        .map(wanted_api_version)
+        .transpose()?;
     let (service, team) = (given(filters.service), given(filters.team));
 
     let mut rows = Vec::new();
@@ -126,12 +152,17 @@ async fn endpoints<S: Broker>(
             continue;
         };
         for (found_path, method, summary) in operations(&document, method, path.as_deref()) {
+            let found_version = api_version(&found_path).map(str::to_owned);
+            if wanted.as_ref().is_some_and(|w| *w != found_version) {
+                continue;
+            }
             rows.push(Row {
                 service: name.to_string(),
                 team: info.team.clone(),
                 version: chosen.clone(),
                 method,
                 path: found_path,
+                api_version: found_version,
                 summary,
                 document: format!("/api/v1/services/{name}/versions/{chosen}/endpoints"),
             });
@@ -153,6 +184,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    // covers: REQ-158
+    #[test]
+    fn the_api_version_filter_takes_a_version_or_the_unversioned_paths() {
+        assert_eq!(wanted_api_version("v2".into()).unwrap(), Some("v2".into()));
+        assert_eq!(wanted_api_version("unversioned".into()).unwrap(), None);
+        for wrong in ["2", "V2", "v2/a", "/v2", "latest"] {
+            assert!(wanted_api_version(wrong.into()).is_err(), "{wrong}");
+        }
+    }
 
     // covers: REQ-076, REQ-077
     #[test]

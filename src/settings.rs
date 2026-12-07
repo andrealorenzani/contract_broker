@@ -125,6 +125,10 @@ pub struct ServerSettings {
     /// Further `Host` names accepted for plain HTTP and the launcher, separated by commas.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_hosts: Option<String>,
+    /// IP addresses of the proxies whose forwarded client address is believed, separated by
+    /// commas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trusted_proxies: Option<String>,
 }
 
 /// Certificate and key paths in the file.
@@ -186,7 +190,7 @@ pub fn load(path: &Path) -> Result<Settings, SettingsError> {
 }
 
 /// Writes a file so that a crash leaves either the old content or the new one: a temporary file
-/// in the same folder, flushed, then renamed. On Unix only the owner can read it.
+/// in the same folder, flushed, then renamed. Only the owner can read it.
 pub fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
     if let Some(folder) = path.parent().filter(|f| !f.as_os_str().is_empty()) {
         std::fs::create_dir_all(folder)?;
@@ -204,6 +208,8 @@ pub fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
     let written = options
         .open(&temporary)
         .and_then(|mut file| {
+            // On Windows the access list is set before any byte of the content.
+            transport::windows_acl::restrict(&temporary)?;
             file.write_all(content)?;
             file.sync_all()
         })
@@ -292,6 +298,8 @@ pub struct Effective {
     pub database: Option<Sourced<DatabaseConfig>>,
     /// Further accepted `Host` names, from the file only.
     pub allowed_hosts: Vec<String>,
+    /// Trusted proxies, from the file only; empty by default.
+    pub trusted_proxies: Vec<IpAddr>,
 }
 
 fn entry<T: Serialize>(value: Option<(&T, Source)>) -> Value {
@@ -365,6 +373,13 @@ impl Effective {
                     .filter(|hosts| !hosts.is_empty())
                     .as_ref()
                     .map(|hosts| (hosts, Source::File))
+            ),
+            "trusted_proxies": entry(
+                Some(self.trusted_proxies.iter().map(IpAddr::to_string).collect::<Vec<_>>())
+                    .filter(|proxies| !proxies.is_empty())
+                    .map(|proxies| proxies.join(", "))
+                    .as_ref()
+                    .map(|proxies| (proxies, Source::File))
             ),
         })
     }
@@ -451,8 +466,12 @@ pub fn resolve(context: &Context, file: &Settings) -> Result<Effective, Settings
     let allowed_hosts =
         transport::parse_host_names(file.server.allowed_hosts.as_deref().unwrap_or_default())
             .map_err(|reason| invalid("accepted host names", reason))?;
+    let trusted_proxies =
+        transport::parse_proxies(file.server.trusted_proxies.as_deref().unwrap_or_default())
+            .map_err(|reason| invalid("trusted proxies", reason))?;
     let effective = Effective {
         allowed_hosts,
+        trusted_proxies,
         listen: or_default(
             pick(
                 flags.listen,
@@ -638,6 +657,9 @@ pub struct StartupChange {
     /// Key file.
     #[serde(default, deserialize_with = "present")]
     pub tls_key: Option<Option<PathBuf>>,
+    /// Trusted proxies.
+    #[serde(default, deserialize_with = "present")]
+    pub trusted_proxies: Option<Option<String>>,
 }
 
 impl From<RunningChange> for Change {
@@ -659,6 +681,7 @@ impl From<StartupChange> for Change {
             http_listen: change.http_listen,
             tls_certificate: change.tls_certificate,
             tls_key: change.tls_key,
+            trusted_proxies: change.trusted_proxies,
             ..Self::default()
         }
     }
@@ -692,6 +715,9 @@ pub struct Change {
     /// Further accepted `Host` names.
     #[serde(default, deserialize_with = "present")]
     pub allowed_hosts: Option<Option<String>>,
+    /// Trusted proxies.
+    #[serde(default, deserialize_with = "present")]
+    pub trusted_proxies: Option<Option<String>>,
 }
 
 /// One setting of the file that a change altered. None of them is secret.
@@ -706,7 +732,7 @@ pub struct SettingChange {
 }
 
 /// The saved values of the settings that a change may alter.
-fn saved(file: &Settings) -> [(&'static str, Option<String>); 8] {
+fn saved(file: &Settings) -> [(&'static str, Option<String>); 9] {
     let path = |p: &Option<PathBuf>| p.as_ref().map(|p| p.display().to_string());
     let server = &file.server;
     [
@@ -721,6 +747,7 @@ fn saved(file: &Settings) -> [(&'static str, Option<String>); 8] {
             server.request_timeout.map(|v| v.to_string()),
         ),
         ("allowed_hosts", server.allowed_hosts.clone()),
+        ("trusted_proxies", server.trusted_proxies.clone()),
     ]
 }
 
@@ -789,6 +816,12 @@ pub fn apply(context: &Context, change: Change) -> Result<Vec<SettingChange>, Se
         &mut file.server.allowed_hosts,
         change
             .allowed_hosts
+            .map(|list| list.filter(|list| !list.trim().is_empty())),
+    );
+    set(
+        &mut file.server.trusted_proxies,
+        change
+            .trusted_proxies
             .map(|list| list.filter(|list| !list.trim().is_empty())),
     );
     if file.server.body_limit == Some(0) {

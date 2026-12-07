@@ -109,19 +109,17 @@ pub(crate) async fn change_fault<S: Broker>(
 const OUTAGE_LIMIT: usize = 4 * 1024;
 
 /// A service declares that it is down: it is marked as faulty and its neighbours are named.
-async fn outage<S: Broker>(
-    State(state): State<AppState<S>>,
-    Path(service): Path<String>,
-    headers: HeaderMap,
-    body: Body,
-) -> ApiResult<Json<Value>> {
-    let store = state.store.as_ref();
-    let (writer, actor) = team_writer(store, &headers, &service).await?;
-    let body = read_body(body, OUTAGE_LIMIT).await?;
-    let text = body.trim_ascii();
-    if !text.is_empty() && text != b"{}" {
-        return Err(ApiError::Invalid("the body must be empty or {}".into()));
-    }
+/// The one operation of the REST route and of the MCP tool.
+pub(crate) async fn declare_outage<S: Broker>(
+    store: &S,
+    headers: &HeaderMap,
+    service: &str,
+) -> ApiResult<Value> {
+    let (writer, actor) = team_writer(store, headers, service).await?;
+    declare(store, writer, actor).await
+}
+
+async fn declare<S: Broker>(store: &S, writer: auth::Writer, actor: Actor) -> ApiResult<Value> {
     // Computed before the mark is written, then both are written.
     let data = store.map_data().await?;
     if !data
@@ -137,7 +135,23 @@ async fn outage<S: Broker>(
         .await
         .map_err(missing)?;
     tracing::info!(service = %writer.service, token_id = writer.token_id, "outage declared");
-    Ok(Json(json!({ "affectedComponents": affected })))
+    Ok(json!({ "affectedComponents": affected }))
+}
+
+async fn outage<S: Broker>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<Json<Value>> {
+    let store = state.store.as_ref();
+    let (writer, actor) = team_writer(store, &headers, &service).await?;
+    let body = read_body(body, OUTAGE_LIMIT).await?;
+    let text = body.trim_ascii();
+    if !text.is_empty() && text != b"{}" {
+        return Err(ApiError::Invalid("the body must be empty or {}".into()));
+    }
+    declare(store, writer, actor).await.map(Json)
 }
 
 async fn read_map<S: Broker>(State(state): State<AppState<S>>) -> ApiResult<Json<Value>> {

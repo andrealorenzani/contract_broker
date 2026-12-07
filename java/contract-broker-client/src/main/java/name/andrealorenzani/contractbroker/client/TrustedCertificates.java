@@ -13,14 +13,16 @@ import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * The trust of the JDK with the certificates of one further file, for a broker signed by an
+ * The trust of the JDK with the certificates of further files, for a broker signed by an
  * internal certificate authority. Certificate and host name checks stay as they are.
  */
 public final class TrustedCertificates {
@@ -34,16 +36,21 @@ public final class TrustedCertificates {
    * @throws IllegalArgumentException when the file cannot be read or holds no certificate
    */
   public static SSLContext with(Path file) {
-    Collection<? extends Certificate> added;
-    try (InputStream in = Files.newInputStream(file)) {
-      added = CertificateFactory.getInstance("X.509").generateCertificates(in);
-    } catch (IOException e) {
-      throw new IllegalArgumentException("cannot read the CA certificate file " + file, e);
-    } catch (CertificateException e) {
-      throw noCertificate(file, e);
-    }
-    if (added.isEmpty()) {
-      throw noCertificate(file, null);
+    return with(List.of(file));
+  }
+
+  /**
+   * A TLS context that trusts the JDK's authorities and those of every file.
+   *
+   * @param files PEM or DER files, each with one or more certificates
+   * @return the context
+   * @throws IllegalArgumentException when a file cannot be read or holds no certificate; the
+   *     message names it
+   */
+  public static SSLContext with(List<Path> files) {
+    List<Certificate> added = new ArrayList<>();
+    for (Path file : files) {
+      added.addAll(certificates(file));
     }
     try {
       KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
@@ -61,6 +68,21 @@ public final class TrustedCertificates {
     } catch (GeneralSecurityException | IOException e) {
       throw new IllegalStateException("cannot build the trust store", e);
     }
+  }
+
+  private static Collection<? extends Certificate> certificates(Path file) {
+    Collection<? extends Certificate> found;
+    try (InputStream in = Files.newInputStream(file)) {
+      found = CertificateFactory.getInstance("X.509").generateCertificates(in);
+    } catch (IOException e) {
+      throw new IllegalArgumentException("cannot read the CA certificate file " + file, e);
+    } catch (CertificateException e) {
+      throw noCertificate(file, e);
+    }
+    if (found.isEmpty()) {
+      throw noCertificate(file, null);
+    }
+    return found;
   }
 
   private static IllegalArgumentException noCertificate(Path file, Exception cause) {

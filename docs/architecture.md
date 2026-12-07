@@ -25,6 +25,7 @@ flowchart LR
   Desktop[Double click: launcher, loopback HTTPS with a local certificate] --> B
   Assistant[MCP client] -- "/mcp (team token in header)" --> B
   Down[Service that goes down] -- "POST outage (team token)" --> B
+  Gradle[Gradle project build, 1.0.1] -- "publish and verify (team token, no token for reads)" --> B
   B[Broker: HTTPS with every route, plus an optional plain HTTP listener on 127.0.0.1 only (0.6.1); axum API, pages, sessions, MCP] --> DB[(PostgreSQL, MySQL, SQLite, Cassandra, DynamoDB, Redis or memory; optional from 0.2.0)]
 ```
 
@@ -34,11 +35,13 @@ flowchart LR
 - [Accounts and sign-in](architecture-accounts.md) (0.1.0): users, roles, passwords, sessions, the first administrator.
 - [Configuration page and administration API](architecture-config-page.md) (0.1.0): pages, JSON API, rights, settings.
 - [Transport and TLS](architecture-transport.md) (0.1.0; 0.6.1 rule in [listeners](architecture-listeners.md)): HTTPS with a certificate and key, the plain listener on `127.0.0.1` only (0.6.1), cookie flags, start-up checks; the launcher's HTTPS with a local certificate (0.2.0).
-- [Certificate command](architecture-certificate.md) (0.6.1): `contract_broker certificate` makes the local certificate and key of the HTTPS listener.
+- [Certificate command](architecture-certificate.md) (0.6.1; 1.0.1 planned: configuration-page certificate form, renewal with the same key, reload, key-file rules on Windows and in containers).
 - [Container image](architecture-container.md) (0.1.0): Dockerfile, mounted certificate, publication to the GitHub Container Registry.
-- [Maven plugin](architecture-plugin.md): modules, bytecode analysis, publication and verification flow.
+- [Maven plugin](architecture-plugin.md): modules, bytecode analysis, publication and verification flow (1.0.1 planned: shared runner, several trust files).
+- [Gradle plugin and Kotlin](architecture-build-tools.md) (1.0.1, planned): the Gradle plugin with its publish and verify tasks, the runner module, the marker artefact, Kotlin from compiled classes.
+- [API versions and republication](architecture-versions.md) (1.0.1, planned): the API version inferred from the path, the digest rule for a publication that is sent again.
 - [Start, database set-up and settings](architecture-start.md) (0.2.0): double click starts the interface in the browser, the database set-up, the settings file, the no-database state.
-- [Aliases, interaction map and faulty services](architecture-map.md) (0.2.0): `@ContractServiceName`, the map, faults, notifications, the MCP endpoint.
+- [Aliases, interaction map and faulty services](architecture-map.md) (0.2.0; 1.0.1 planned: outage over MCP): `@ContractServiceName`, the map, faults, notifications, the MCP endpoint.
 - [Example and Maven Central](architecture-distribution.md) (0.2.0): the example folder, the Central Portal publication and the owner's set-up.
 - [Database engines](architecture-storage.md) (0.3.0): six database engines and the memory store, creation of a missing database, TLS and secrets, the key-value layout, the memory rule and the decided questions (AWS credentials, memory on a shared server).
 - [Outages and severity](architecture-outage.md) (0.3.0): the outage endpoint, the affected-components answer, the severity of calls, the client field.
@@ -49,13 +52,13 @@ flowchart LR
 - [Listeners](architecture-listeners.md) (0.4.0; 0.6.1 rule): HTTPS main listener on every address, optional plain listener on `127.0.0.1` only, the peer rule by connection (0.6.1 replaces the 0.4.0 allow-list).
 - [Libraries](architecture-libraries.md) (0.5.0, built): Apache Camel 4 routes and REST DSL, Apache HttpClient 5 and Retrofit calls, bytecode models and their limits.
 - [Local use](architecture-localhost.md) (0.6.1): HTTPS on `localhost`, plain HTTP on `127.0.0.1` only, the command's certificate, the plugin's CA file.
-- [Standalone Camel and XML routes](architecture-camel.md) (0.6.0): which projects the plugin accepts, Camel 4 without Spring Boot, Camel XML route files and their provider link.
+- [Standalone Camel and XML routes](architecture-camel.md) (0.6.0; 1.0.1 planned: YAML routes, Camel 3 standalone, camel-ahc): which projects the plugin accepts, Camel 4 without Spring Boot, Camel XML route files and their provider link.
 - [Splash screen](architecture-splash.md) (0.6.0): the splash on every page once per browser per version, the picture and the changes embedded at build time.
 - [Community documents and project page](architecture-page.md) (0.6.0): the GitHub community files, the static project page in `github_page/`, its pictures and the Pages workflow.
 
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
-- [Hardening](architecture-hardening.md) (0.4.1): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, browser and measurement checks; measured results in [measures](architecture-measures.md).
+- [Hardening](architecture-hardening.md) (0.4.1; 1.0.1 planned: sign-in limit per address, trusted proxies, set-up token): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, browser and measurement checks; measured results in [measures](architecture-measures.md).
 
 ## Main technical decisions
 
@@ -82,5 +85,7 @@ flowchart LR
 - 0.6.0: standalone Camel 4 and Camel XML routes read by the plugin with the same analysis and a hardened XML parser; a splash screen embedded in the broker, once per browser per version; community files and a static project page with a Pages workflow; no runtime dependency added.
 
 - 0.6.1: every connection that leaves the machine is HTTPS; plain HTTP only on `127.0.0.1` (opt-in); the broker starts only with a certificate and key, which `contract_broker certificate` makes; one broker-URL rule for the plugin and the decorations (ADR-169 to ADR-179; [listeners](architecture-listeners.md), [certificate](architecture-certificate.md)).
+
+- 1.0.1 (planned; ADR-182 to ADR-201): certificates from the configuration page (form, renewal with the same authority key, reload); key-file rules for Windows and containers; set-up token kept out of arguments and URLs; administrators never locked by the account rule, a per-address sign-in limit, trusted proxies; API versions read from the path; a repeated publication writes only a change; Camel YAML, Camel 3 standalone and camel-ahc in the plugin; a Gradle plugin (Groovy and Kotlin scripts) on a shared runner module; outage declared over MCP. No new runtime dependency in the broker except `windows-sys` on Windows; Java adds the Gradle API (compile-only) and `kotlinx-metadata-jvm`.
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

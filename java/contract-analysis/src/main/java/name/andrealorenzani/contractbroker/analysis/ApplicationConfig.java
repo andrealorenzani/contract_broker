@@ -45,9 +45,17 @@ public final class ApplicationConfig {
 
   /** Reads {@code application*} files of the directory; files that cannot be read are reported. */
   public static ApplicationConfig load(Path directory) {
+    return load(List.of(directory));
+  }
+
+  /** As {@link #load(Path)}, for builds with several output directories. */
+  public static ApplicationConfig load(List<Path> directories) {
     ApplicationConfig config = new ApplicationConfig();
     List<Source> sources = new ArrayList<>();
-    if (Files.isDirectory(directory)) {
+    for (Path directory : directories) {
+      if (!Files.isDirectory(directory)) {
+        continue;
+      }
       try (Stream<Path> files = Files.list(directory)) {
         // Properties files come last, because they win over YAML in Spring.
         files

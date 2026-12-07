@@ -20,6 +20,9 @@ Sub-documents:
 - [Splash screen](business-splash.md): the version splash of the broker's pages and of the configuration page (0.6.0).
 - [Project page](business-page.md): the GitHub project page with its sections, timeline, downloads and libraries (0.6.0).
 - [Left for later](business-later.md): roadmap items not in 0.4.1, with the reason (owner decision, external account, other systems, new scope).
+- [Certificates and sign-in](business-certificates.md): certificate form and renewal, several authority files for the plugin, sign-in lock, trusted proxies (1.0.1, planned).
+- [API versions and re-submission](business-versions.md): API version read from the path, repeated publication of a version (1.0.1, planned).
+- [Gradle and Kotlin](business-build-tools.md): Spring Boot projects built with Gradle and written in Kotlin (1.0.1, planned).
 
 ## Purpose and problems solved
 
@@ -60,7 +63,7 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 
 - Configuration page: every runtime setting of the broker is changed in a browser page of the broker (REQ-039, REQ-040).
 - Accounts and four roles (`untrusted`, `reader`, `writer`, `admin`); registration; the initial administrator `admin`, who must change its password at first sign-in (REQ-033 to REQ-038).
-- HTTPS served by the broker itself, and no credential sent in clear (REQ-043 to REQ-045). The REST API stays open to reads, over HTTPS from any machine and over loopback plain HTTP on `127.0.0.1` (REQ-044); only the web page needs a signed-in account, see [accounts and roles](business-access.md).
+- HTTPS served by the broker itself, and no credential sent in clear (REQ-043 to REQ-045). The REST API stays open to reads, over HTTPS from any machine and over loopback plain HTTP on `127.0.0.1` when the operator has switched it on (REQ-044); only the web page needs a signed-in account, see [accounts and roles](business-access.md).
 - Container image: a Dockerfile, published to the GitHub Container Registry at each version tag (REQ-041, REQ-042).
 - README reduced to What the project is, Installation, Usage (with a code example), Documentation and License. The rest moves to a document in `docs/`, linked from Documentation (documentation item, not a requirement).
 
@@ -105,6 +108,15 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Encrypted transport for every connection that leaves the machine (user, 0.6.1): remote machines get HTTPS only. Plain HTTP stays only on `127.0.0.1` for local tools, the one accepted risk. The broker makes a local certificate on request (REQ-145 to REQ-147).
 - The README and the usage documents give the complete HTTPS start steps (REQ-148); the project page's Security section is updated (REQ-138).
 - Rewritten for this rule (implemented): REQ-015, REQ-041, REQ-043 to REQ-045, REQ-123, REQ-138. Breaking for existing setups that reach the broker over plain HTTP from another machine.
+
+## Scope of 1.0.1
+
+Requested by the owner as one version, in this order: certificates and sign-in first, then analysis (the batches are in [roadmap tasks](roadmap_tasks.md)).
+
+- Certificates and sign-in: certificate form and renewal of an expired authority, several authority files for the plugin, a sign-in lock that never shuts out an administrator, trusted proxies for the registration limit, set-up token in an owner-only file (REQ-089), certificate reload on the configuration page only (REQ-091), Docker Desktop and Windows key file checks (REQ-149 to REQ-156).
+- Analysis: Camel YAML DSL, Camel 3, one more Camel HTTP component (REQ-161 to REQ-163); Gradle and Kotlin (REQ-164, REQ-165); API version read from the path and repeated publication of a version (REQ-157 to REQ-160); outage declaration over MCP (REQ-166).
+- Loopback plain HTTP is kept but off by default, switched on by the operator (user, Q3): REQ-044, REQ-045, REQ-123, REQ-138, REQ-145 and REQ-148 are rewritten and implemented.
+- Not in 1.0.1: the packaging and CI items of the roadmap (REQ-088, REQ-108) and the other 0.8.0 and 0.9.0 roadmap items that were not asked for; they stay in the [roadmap](roadmap.md).
 
 ## Out of scope (0.6.0)
 
@@ -168,8 +180,14 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 - Static analysis cannot see values computed only at runtime; such calls are reported as unresolved, not silently skipped.
 - Strict defaults can block a build on an external provider until it is declared or given a Swagger file.
 - The initial administrator `admin` / `password` is public until its password is changed: whoever reaches the broker first can take it (0.1.0, accepted by the user).
-- Write tokens and passwords travel in clear on loopback `127.0.0.1` only, readable by other programs of that machine (the accepted exception, REQ-045, 0.6.1). Reads are open to any machine that reaches the broker over HTTPS (0.4.0, user decision).
+- Write tokens and passwords travel in clear on loopback `127.0.0.1` only, and only when the operator switches that listener on, readable by other programs of that machine (the accepted exception, REQ-045, 1.0.1: off by default, switched on by the operator). Reads are open to any machine that reaches the broker over HTTPS (0.4.0, user decision).
 - Removing a team deletes its services; they return only when the team that takes them over registers them again (0.4.0, user decision, REQ-081). The outage and broken-contract histories are kept (assumption).
+- The sign-in limit is per client address: an administrator on an address shared by many users can be refused for a while, although administrator accounts are never locked (1.0.1, REQ-155).
+- Renewing an expired authority keeps its key and name: clients that trust the old file must still replace it (1.0.1, REQ-153).
+- Windows key-file permissions and Docker Desktop bind mounts are only partly checked (1.0.1, REQ-149, REQ-150).
+- Camel 3 projects that use Spring Boot are still refused; standalone Camel 3 is analysed (1.0.1, REQ-162).
+- Kotlin services are analysed from their compiled classes only; Kotlin source files are not read (1.0.1, REQ-165).
+- Browser acceptance of the authority (Chrome, Firefox, Safari) is a release check by hand, not a requirement (1.0.1).
 
 ## Quality requirements
 

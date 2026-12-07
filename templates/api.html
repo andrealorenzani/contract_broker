@@ -17,11 +17,12 @@
   </label>
   <label>Path contains <input name="path" type="search"></label>
   <label>Version (empty: latest) <input name="version"></label>
+  <label>API version <input name="apiVersion" placeholder="v2 or unversioned"></label>
   <button type="submit">Filter</button>
 </form>
 <p id="api-state" role="status"></p>
 <table class="wide">
-  <thead><tr><th>Service</th><th>Team</th><th>Version</th><th>Method</th><th>Path</th><th>Summary</th><th>Document</th></tr></thead>
+  <thead><tr><th>Service</th><th>Team</th><th>Version</th><th>Method</th><th>Path</th><th>API version</th><th>Summary</th><th>Document</th></tr></thead>
   <tbody id="api-rows"></tbody>
 </table>
 {% endblock %}

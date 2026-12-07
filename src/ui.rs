@@ -442,6 +442,9 @@ mod tests {
             "\"/admin/settings\"",
             "\"/admin/settings/running\"",
             "\"/admin/settings/startup\"",
+            "\"/admin/certificates\"",
+            "\"/admin/certificates/renew\"",
+            "\"/admin/certificates/reload\"",
             "\"/admin/services/\"",
             "\"/team\"",
         ] {

@@ -61,6 +61,7 @@ fn flag_wins_over_environment_over_file_over_default() {
             pool_size: Some(3),
             request_timeout: None,
             allowed_hosts: None,
+            trusted_proxies: None,
         },
         tls: TlsSettings::default(),
     };
@@ -457,4 +458,58 @@ fn each_engine_asks_for_its_own_fields_and_refuses_a_plain_remote_connection() {
             "{url}"
         );
     }
+}
+
+// covers: REQ-156
+#[test]
+fn the_trusted_proxies_are_checked_saved_and_used_at_the_next_start() {
+    let folder = std::env::temp_dir().join(format!("cb-proxies-{}", std::process::id()));
+    let context = Context {
+        path: Some(folder.join("settings.toml")),
+        ..Context::default()
+    };
+    assert!(
+        context.effective().unwrap().trusted_proxies.is_empty(),
+        "empty by default"
+    );
+    let change = |list: &str| {
+        let change: StartupChange =
+            serde_json::from_value(serde_json::json!({"trusted_proxies": list})).unwrap();
+        apply(&context, change.into())
+    };
+    assert!(change("10.0.0.0/8").is_err());
+    assert!(!folder.join("settings.toml").exists(), "nothing saved");
+    let changed = change("10.0.0.1, 10.0.0.2").unwrap();
+    assert_eq!(changed[0].name, "trusted_proxies");
+    let effective = context.effective().unwrap();
+    assert_eq!(effective.trusted_proxies.len(), 2);
+    let view = effective.masked_view();
+    assert_eq!(view["trusted_proxies"]["value"], "10.0.0.1, 10.0.0.2");
+    change(" ").unwrap();
+    assert!(context.effective().unwrap().trusted_proxies.is_empty());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+// covers: REQ-044, REQ-045, REQ-123, REQ-145
+#[test]
+fn the_plain_listener_is_off_until_the_operator_switches_it_on() {
+    let off = resolve(&Context::default(), &Settings::default()).unwrap();
+    assert!(off.http_listen.is_none(), "off by default");
+    let cli = Cli::try_parse_from(["contract_broker", "serve"]).unwrap();
+    assert!(
+        crate::app::context(&cli, Env::default())
+            .flags
+            .http_listen
+            .is_none()
+    );
+    let on = Context {
+        env: env(&[("CONTRACTBROKER_HTTP_LISTEN", "127.0.0.1:8081")]),
+        ..Context::default()
+    };
+    let http = resolve(&on, &Settings::default())
+        .unwrap()
+        .http_listen
+        .unwrap();
+    transport::check_plain_address(http.value).unwrap();
+    assert!(transport::check_plain_address("0.0.0.0:8081".parse().unwrap()).is_err());
 }

@@ -216,14 +216,50 @@ const SETTING_FORMS = ["running-settings", "startup-settings"];
 function showCertificate(certificate) {
   byId("reload-certificate").disabled = !certificate;
   byId("certificate-status").textContent = certificate
-    ? "Certificate " + certificate.state + ": ends " + certificate.notAfter + ", "
+    ? "In use: certificate " + certificate.state + ", ends " + certificate.notAfter + ", "
       + certificate.daysLeft + " days left."
     : "No certificate to reload: this broker does not serve HTTPS with a configured one.";
 }
 
+// One certificate of the set in words.
+function describeFile(label, file) {
+  return label + (file
+    ? " ends " + file.notAfter + ", " + file.daysLeft + " days left"
+      + (file.names.length ? " (" + file.names.join(", ") + ")" : "")
+    : " not made yet");
+}
+
+async function showCertificates() {
+  const { set, serving } = await call("GET", "/admin/certificates");
+  showCertificate(serving);
+  byId("set-status").textContent = describeFile("Authority", set.authority) + ". "
+    + describeFile("Server certificate", set.server) + ".";
+  byId("download-authority").hidden = !set.authority;
+  byId("make-certificates").disabled = set.authorityFile;
+  byId("renew-certificates").disabled = !(set.authorityFile && set.authorityKey);
+}
+
+// The form of the certificates as the API takes it.
+function certificateRequest() {
+  const form = byId("certificate-form");
+  const request = {
+    names: form.elements.namedItem("names").value.split(",")
+      .map((name) => name.trim()).filter((name) => name !== ""),
+  };
+  const days = form.elements.namedItem("days").value;
+  if (days !== "") request.days = Number(days);
+  return request;
+}
+
+async function writeCertificates(path) {
+  const written = await call("POST", path, certificateRequest());
+  await showCertificates();
+  say("Written, valid until " + written.validUntil + ". Authority " + written.advice
+    + ". Reload the certificate to use it.");
+}
+
 async function showSettings() {
-  const { settings, editable, certificate } = await call("GET", "/admin/settings");
-  showCertificate(certificate);
+  const { settings, editable } = await call("GET", "/admin/settings");
   const lines = Object.entries(settings).map(([name, value]) =>
     row(name.replaceAll("_", " "), value === null ? "not set" : String(value)));
   byId("setting-rows").replaceChildren(...lines);
@@ -399,6 +435,19 @@ function layoutMap(services, rowWidth) {
 
 // Team circles, then the lines, then the services. Each line is two halves: yellow near the
 // caller, green near the service called.
+// The API versions of a line, such as "v1, v2"; empty when no path carries one.
+function apiVersions(line) {
+  const found = (line.endpoints || []).map((entry) => entry.apiVersion).filter(Boolean);
+  return [...new Set(found)].sort().join(", ");
+}
+
+// Every endpoint of a line with its API version.
+function describeCall(line) {
+  const endpoints = (line.endpoints || []).map(
+    (entry) => entry.endpoint + " (" + (entry.apiVersion || "unversioned") + ")");
+  return [line.caller + " calls " + line.callee, ...endpoints].join("\n");
+}
+
 function drawMap(data, onSelect) {
   const { places, circles, width, height } = layoutMap(data.services, 1400);
   const drawing = shape("svg", {
@@ -426,10 +475,21 @@ function drawMap(data, onSelect) {
     const dy = ((to.x - from.x) / length) * shift;
     const x = (from.x + to.x) / 2 + dx;
     const y = (from.y + to.y) / 2 + dy;
-    drawing.append(
+    const group = shape("g", { class: "call" });
+    const detail = shape("title", {});
+    detail.textContent = describeCall(line);
+    group.append(
+      detail,
       shape("line", { x1: from.x + dx, y1: from.y + dy, x2: x, y2: y, class: "caller" }),
       shape("line", { x1: x, y1: y, x2: to.x + dx, y2: to.y + dy, class: "callee" }),
     );
+    const versions = apiVersions(line);
+    if (versions) {
+      const label = shape("text", { x: x + dx, y: y + dy - 4, "text-anchor": "middle" });
+      label.textContent = versions;
+      group.append(label);
+    }
+    drawing.append(group);
   }
   for (const service of data.services) {
     const place = places.get(service.name);
@@ -539,6 +599,7 @@ async function showEndpoints() {
     entry.version,
     entry.method,
     element("code", entry.path),
+    entry.apiVersion || "unversioned",
     entry.summary || "",
     link(entry.document, "OpenAPI"),
   )));
@@ -589,12 +650,15 @@ async function reload() {
   const teams = MANAGES_TEAMS.includes(account.role);
   const administrator = account.role === "admin";
   byId("teams").hidden = !teams;
-  for (const id of ["users", "running", "database", "startup"]) byId(id).hidden = !administrator;
+  for (const id of ["users", "running", "database", "startup", "certificates"]) {
+    byId(id).hidden = !administrator;
+  }
   byId("no-section").hidden = teams || administrator;
   if (teams) await showTeams();
   if (administrator) {
     await showUsers();
     await showSettings();
+    await showCertificates();
   }
 }
 
@@ -639,10 +703,13 @@ if (byId("team-rows")) {
     });
   }
   byId("reload-certificate").addEventListener("click", () => attempt(async () => {
-    await call("POST", "/admin/tls/reload");
-    await showSettings();
+    await call("POST", "/admin/certificates/reload");
+    await showCertificates();
     say("Certificate reloaded.");
   }));
+  onSubmit(byId("certificate-form"), () => writeCertificates("/admin/certificates"));
+  byId("renew-certificates").addEventListener("click", () => attempt(() =>
+    writeCertificates("/admin/certificates/renew")));
   onSubmit(byId("add-team"), async (values) => {
     await call("POST", "/admin/teams", values);
     await showTeams();

@@ -10,11 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import name.andrealorenzani.contractbroker.core.check.Check;
 import name.andrealorenzani.contractbroker.core.check.CheckMode;
+import name.andrealorenzani.contractbroker.runner.Build;
+import name.andrealorenzani.contractbroker.runner.BuildLog;
+import name.andrealorenzani.contractbroker.runner.Settings;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Plugin;
@@ -34,7 +36,7 @@ class ConfigurationTest {
     Build build;
 
     @Override
-    void run(Settings configured, Build built) {
+    void run(Settings configured, Build built, BuildLog log) {
       settings.add(configured);
       build = built;
     }
@@ -66,7 +68,7 @@ class ConfigurationTest {
     assertEquals("cbt_env", settings.token());
     assertFalse(settings.toString().contains("cbt_env"), settings.toString());
     assertEquals("1.0.0-SNAPSHOT", probe.build.version());
-    assertFalse(probe.build.classpath().contains(probe.build.classes()));
+    assertTrue(probe.build.classpath().stream().noneMatch(probe.build.classes()::contains));
     assertFalse(probe.build.classpath().isEmpty());
     probe.unreachableBroker = "warn";
     probe.externalProviders = List.of("x");
@@ -89,6 +91,25 @@ class ConfigurationTest {
     variable.environmentVariables =
         name -> name.equals("CONTRACTBROKER_CA_CERTIFICATE") ? "absent.pem" : null;
     assertTrue(refusal(variable).contains("cannot read"));
+  }
+
+  // covers: REQ-154
+  @Test
+  void theCaCertificateSettingTakesAListOfFiles() throws Exception {
+    MavenFixture maven = maven();
+    Probe blanks = maven.goal(new Probe(), "https://broker");
+    blanks.caCertificate = " , ,";
+    assertEquals(null, run(blanks).trust());
+    Files.writeString(directory.resolve("ca.pem"), "nothing");
+    // Each file is read, in order, and the first that is missing is named.
+    Probe list = maven.goal(new Probe(), "https://broker");
+    list.caCertificate = " first-absent.pem , ca.pem";
+    String message = refusal(list);
+    assertTrue(message.contains("cannot read") && message.contains("first-absent.pem"), message);
+    Probe variable = maven.goal(new Probe(), "https://broker");
+    variable.environmentVariables =
+        name -> name.equals("CONTRACTBROKER_CA_CERTIFICATE") ? ",ca.pem" : null;
+    assertTrue(refusal(variable).contains("holds no certificate"));
   }
 
   // covers: REQ-015, REQ-030
@@ -237,9 +258,9 @@ class ConfigurationTest {
     assertEquals(1, probe.settings.size());
   }
 
-  // covers: REQ-127, REQ-130
+  // covers: REQ-127, REQ-130, REQ-162
   @Test
-  void standaloneCamel4IsAcceptedAndCamel3IsRefused() throws Exception {
+  void standaloneCamel4And3AreAcceptedAndCamel3WithSpringBootIsRefused() throws Exception {
     MavenFixture maven = maven();
     Probe probe = maven.goal(new Probe(), "https://b");
     maven.artifacts("org.apache.camel:camel-api:4.18.6");
@@ -248,9 +269,17 @@ class ConfigurationTest {
     run(probe);
     assertEquals(2, probe.settings.size());
     maven.artifacts("org.apache.camel:camel-api:3.22.4");
-    assertTrue(refusal(probe).contains("Apache Camel 3.22.4 is not supported: only Camel 4"));
-    maven.artifacts("org.apache.camel:camel-api:3.22.4", "org.springframework.boot:spring-boot:3.5.0");
-    assertTrue(refusal(probe).contains("Apache Camel 3.22.4 is not supported"));
+    run(probe);
+    assertEquals(3, probe.settings.size());
+    maven.artifacts("org.apache.camel:camel-api:2.25.4");
+    assertTrue(refusal(probe).contains("only Camel 4 and standalone Camel 3"));
+    for (String spring : List.of("2.7.18", "3.5.0")) {
+      maven.artifacts(
+          "org.apache.camel:camel-api:3.22.4", "org.springframework.boot:spring-boot:" + spring);
+      assertTrue(
+          refusal(probe).contains("Apache Camel 3.22.4 is not supported with Spring Boot"),
+          spring);
+    }
   }
 
   @Test
@@ -263,24 +292,5 @@ class ConfigurationTest {
     maven.project.setPackaging("pom");
     probe.execute();
     assertEquals(0, probe.settings.size());
-  }
-
-  // covers: REQ-015, REQ-016
-  @Test
-  void theBranchComesFromThePropertyOrFromGit() throws Exception {
-    assertEquals(Optional.of("x"), BranchDetector.detect(" x ", directory));
-    Path repository = Files.createDirectories(directory.resolve("repo/.git"));
-    Files.writeString(repository.resolve("HEAD"), "ref: refs/heads/feature/one\n");
-    Path module = Files.createDirectories(directory.resolve("repo/module"));
-    assertEquals(Optional.of("feature/one"), BranchDetector.detect(null, module));
-    Path worktree = Files.createDirectories(directory.resolve("tree"));
-    Files.writeString(worktree.resolve(".git"), "gitdir: ../repo/.git\n");
-    assertEquals(Optional.of("feature/one"), BranchDetector.detect("", worktree));
-    Files.writeString(worktree.resolve(".git"), "nonsense\n");
-    assertEquals(Optional.empty(), BranchDetector.detect(null, worktree));
-    Files.writeString(repository.resolve("HEAD"), "a".repeat(5000));
-    assertEquals(Optional.empty(), BranchDetector.detect(null, module));
-    Files.delete(repository.resolve("HEAD"));
-    assertEquals(Optional.empty(), BranchDetector.detect(null, module));
   }
 }

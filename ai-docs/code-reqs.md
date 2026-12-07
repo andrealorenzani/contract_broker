@@ -10,24 +10,24 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-006: tests/broker/api.rs, tests/broker/teams.rs
 - REQ-007: src/web.rs, tests/broker/teams.rs, tests/broker/web.rs
 - REQ-008: tests/broker/api.rs, tests/broker/store.rs
-- REQ-009: BrokerClientTest, OpenApiReaderTest, PublishMojoTest, tests/broker/api.rs, tests/broker/store.rs, VerifyMojoTest
+- REQ-009: BrokerClientTest, OpenApiReaderTest, PublishMojoTest, VerifyMojoTest, tests/broker/api.rs, tests/broker/store.rs
 - REQ-010: BrokerClientTest, PublishMojoTest
 - REQ-011: EndpointExtractorTest, PublishMojoTest
 - REQ-012: FluentClientAnalysisTest, OtherLibrariesAnalysisTest, RestTemplateAnalysisTest
 - REQ-013: ClientDefinitionJsonTest, FluentClientAnalysisTest, OtherLibrariesAnalysisTest, PublishMojoTest, RestTemplateAnalysisTest
-- REQ-014: FluentClientAnalysisTest, OtherLibrariesAnalysisTest
-- REQ-015: BrokerAddressTest, ConfigurationTest, PublishMojoTest, VerifyMojoTest
-- REQ-016: ConfigurationTest, PublishMojoTest
+- REQ-014: FluentClientAnalysisTest, GradleBuildIT, OtherLibrariesAnalysisTest
+- REQ-015: BranchDetectorTest, BrokerAddressTest, ConfigurationTest, PublishMojoTest, VerifyMojoTest
+- REQ-016: BranchDetectorTest, PublishMojoTest
 - REQ-017: ConfigurationTest
 - REQ-018: VerifyMojoTest
 - REQ-019: BrokerClientTest, VerifyMojoTest
-- REQ-020: BrokerClientTest, ContractValidatorTest, tests/broker/api.rs, VerifyMojoTest
-- REQ-021: BrokerClientTest, ContractValidatorTest, tests/broker/api.rs, VerifyMojoTest
-- REQ-022: BrokerClientTest, tests/broker/api.rs, tests/broker/store.rs, VerifyMojoTest
+- REQ-020: BrokerClientTest, ContractValidatorTest, VerifyMojoTest, tests/broker/api.rs
+- REQ-021: BrokerClientTest, ContractValidatorTest, VerifyMojoTest, tests/broker/api.rs
+- REQ-022: BrokerClientTest, VerifyMojoTest, tests/broker/api.rs, tests/broker/store.rs
 - REQ-023: BrokerClientTest, PublishMojoTest, VerifyMojoTest
 - REQ-024: ConfigurationTest, PublishMojoTest, ReportTest, VerifyMojoTest
 - REQ-025: ContractValidatorTest
-- REQ-026: BrokerClientTest, ReportTest, tests/broker/api.rs, tests/broker/web.rs, VerifyMojoTest
+- REQ-026: BrokerClientTest, ReportTest, VerifyMojoTest, tests/broker/api.rs, tests/broker/web.rs
 - REQ-027: OtherLibrariesAnalysisTest, VerifyMojoTest
 - REQ-028: CamelXmlTest, FluentClientAnalysisTest, OtherLibrariesAnalysisTest, RestTemplateAnalysisTest, RetrofitAnalysisTest, VerifyMojoTest
 - REQ-029: QualityGateTest
@@ -45,9 +45,9 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-041: tests/broker/delivery.rs
 - REQ-042: tests/broker/delivery.rs
 - REQ-043: src/config.rs, src/transport.rs, tests/broker/delivery.rs, tests/broker/transport.rs
-- REQ-044: src/config.rs, src/transport/local_cert.rs, src/transport.rs, tests/broker/delivery.rs, tests/broker/setup.rs, tests/broker/teams.rs, tests/broker/transport.rs
-- REQ-045: BrokerAddressTest, ConfigurationTest, src/session.rs, src/transport.rs, tests/broker/accounts.rs, tests/broker/teams.rs, tests/broker/transport.rs
-- REQ-046: src/config.rs, src/transport/local_cert.rs, src/transport.rs, tests/broker/setup.rs, tests/broker/transport.rs
+- REQ-044: src/config.rs, src/settings/tests.rs, src/transport.rs, src/transport/local_cert.rs, tests/broker/delivery.rs, tests/broker/setup.rs, tests/broker/teams.rs, tests/broker/transport.rs
+- REQ-045: BrokerAddressTest, ConfigurationTest, src/session.rs, src/settings/tests.rs, src/transport.rs, tests/broker/accounts.rs, tests/broker/teams.rs, tests/broker/transport.rs
+- REQ-046: src/config.rs, src/transport.rs, src/transport/local_cert.rs, tests/broker/setup.rs, tests/broker/transport.rs
 - REQ-047: src/settings/tests.rs, src/ui.rs, tests/broker/outage.rs, tests/broker/setup.rs
 - REQ-048: src/ui.rs, tests/broker/setup.rs
 - REQ-049: src/ui.rs, tests/broker/setup.rs
@@ -55,7 +55,7 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-051: src/settings/tests.rs, src/ui.rs, tests/broker/setup.rs, tests/broker/transport.rs
 - REQ-052: src/settings/tests.rs, tests/broker/setup.rs
 - REQ-053: PublishMojoTest, ServiceNameAnalysisTest, tests/broker/map.rs, tests/broker/teams.rs
-- REQ-054: PublishMojoTest, src/map.rs, tests/broker/map.rs, VerifyMojoTest
+- REQ-054: PublishMojoTest, VerifyMojoTest, src/map.rs, tests/broker/map.rs
 - REQ-055: src/map.rs, src/ui.rs, tests/broker/map.rs
 - REQ-056: src/rights.rs, src/ui.rs, tests/broker/map.rs, tests/broker/outage.rs, tests/broker/setup.rs
 - REQ-057: src/map.rs, tests/broker/map.rs
@@ -66,14 +66,14 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-062: src/model.rs, src/settings/tests.rs, src/store/kv/tests.rs, src/store/provision.rs, src/ui.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs, tests/store_conformance/transactions.rs
 - REQ-063: src/model.rs, src/settings/tests.rs, tests/broker/outage.rs, tests/store_conformance/engines.rs
 - REQ-064: src/settings/tests.rs, src/ui.rs, tests/broker/outage.rs, tests/store_conformance/engines.rs
-- REQ-065: src/map.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs
+- REQ-065: src/map.rs, tests/broker/map.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs
 - REQ-066: src/map.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs
 - REQ-067: SeverityAnalysisTest, src/map.rs, src/model.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs
 - REQ-068: ClientDefinitionJsonTest, PublishMojoTest, SeverityAnalysisTest, src/definitions.rs, tests/broker/outage.rs
 - REQ-069: src/store/kv/tests.rs, tests/broker/outage.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs
 - REQ-070: tests/broker/outage.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs
 - REQ-071: src/settings/tests.rs, src/store/provision.rs, src/ui.rs
-- REQ-072: BrokerClientTest, PublishMojoTest, src/store/kv/tests.rs, tests/broker/store.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs, VerifyMojoTest
+- REQ-072: BrokerClientTest, PublishMojoTest, VerifyMojoTest, src/store/kv/tests.rs, tests/broker/store.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs
 - REQ-073: tests/broker/teams.rs
 - REQ-074: src/ui.rs
 - REQ-075: src/ui.rs
@@ -124,7 +124,7 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-120: HttpClient5AnalysisTest
 - REQ-121: RetrofitAnalysisTest
 - REQ-122: CamelExampleTest
-- REQ-123: tests/broker/transport.rs, tests/usage_steps.rs, TrustedCertificatesTest
+- REQ-123: TrustedCertificatesTest, src/settings/tests.rs, tests/broker/transport.rs, tests/usage_steps.rs
 - REQ-124: tests/community_files.rs
 - REQ-125: tests/community_files.rs
 - REQ-126: tests/community_files.rs
@@ -146,7 +146,24 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-142: tests/project_page.rs
 - REQ-143: tests/project_page.rs
 - REQ-144: tests/page_pictures.rs
-- REQ-145: BrokerAddressTest, ConfigurationTest, tests/broker/delivery.rs, tests/broker/transport.rs
-- REQ-146: src/config.rs, tests/broker/certificate.rs, TrustedCertificatesTest
-- REQ-147: src/settings/tests.rs, src/transport/certificate.rs, src/transport.rs, tests/broker/delivery.rs, tests/broker/transport.rs
+- REQ-145: BrokerAddressTest, ConfigurationTest, src/settings/tests.rs, tests/broker/delivery.rs, tests/broker/transport.rs
+- REQ-146: TrustedCertificatesTest, src/config.rs, tests/broker/certificate.rs
+- REQ-147: src/settings/tests.rs, src/transport.rs, src/transport/certificate.rs, tests/broker/delivery.rs, tests/broker/transport.rs
 - REQ-148: tests/usage_steps.rs
+- REQ-149: src/transport/key_check.rs
+- REQ-150: src/transport/windows_acl.rs, tests/broker/delivery.rs
+- REQ-152: src/api/certificates.rs, tests/broker/security.rs
+- REQ-153: tests/broker/certificate.rs, tests/broker/security.rs
+- REQ-154: ConfigurationTest, GradleBuildIT, TrustedCertificatesTest
+- REQ-155: src/throttle.rs, tests/broker/security.rs
+- REQ-156: src/settings/tests.rs, src/transport/proxies.rs, tests/broker/security.rs
+- REQ-157: src/definitions.rs, src/map.rs, tests/broker/api.rs
+- REQ-158: src/api/endpoints.rs, src/map.rs, tests/broker/api.rs
+- REQ-159: src/definitions.rs, src/store/kv/tests.rs, src/store/sqlite.rs, tests/broker/api.rs, tests/store_conformance/behaviour.rs
+- REQ-160: tests/broker/api.rs, tests/store_conformance/behaviour.rs
+- REQ-161: Camel3AnalysisTest, CamelYamlTest
+- REQ-162: Camel3AnalysisTest, ConfigurationTest, SupportedProjectTest
+- REQ-163: Camel3AnalysisTest
+- REQ-164: GradleBuildIT, SupportedProjectTest, tests/broker/delivery.rs
+- REQ-165: KotlinAnalysisTest
+- REQ-166: tests/broker/map.rs

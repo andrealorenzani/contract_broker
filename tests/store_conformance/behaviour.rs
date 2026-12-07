@@ -54,6 +54,95 @@ pub async fn run(store: &AnyStore) {
     removal_and_reassignment(store).await;
     races(store).await;
     security(store).await;
+    republication(store).await;
+}
+
+/// The same definition writes nothing; a changed one replaces, is recorded and keeps what
+/// hangs on the version.
+// covers: REQ-159, REQ-160
+async fn republication(store: &AnyStore) {
+    let token = team_with_token(store, "repeat", 201).await;
+    let name = service("again");
+    store.register(&name, None, token).await.unwrap();
+    let one = version("1");
+    let mail = ProviderName::new("mail").unwrap();
+    let recorded = async || {
+        let events = store
+            .audit_events(Some(AuditKind::VersionChanged), None, 100)
+            .await
+            .unwrap();
+        events
+            .into_iter()
+            .filter(|e| e.subject.starts_with("again "))
+            .collect::<Vec<_>>()
+    };
+    let publish = async |kind: &Publication, document: &Value| {
+        store
+            .publish(&name, &one, kind, document, token)
+            .await
+            .unwrap();
+    };
+    let kinds = [
+        Publication::Endpoints,
+        Publication::Clients,
+        Publication::External(mail.clone()),
+    ];
+    let first: Value = serde_json::from_str(r#"{"calls":[],"x":{"a":1,"b":2}}"#).unwrap();
+    let reordered: Value = serde_json::from_str(r#"{"x":{"b":2,"a":1},"calls":[]}"#).unwrap();
+    for kind in &kinds {
+        publish(kind, &first).await;
+    }
+    store
+        .deploy(&name, &env("prod"), &one, token)
+        .await
+        .unwrap();
+    let before = store.versions(&name).await.unwrap();
+    for kind in &kinds {
+        publish(kind, &reordered).await;
+    }
+    assert!(recorded().await.is_empty());
+    let after = store.versions(&name).await.unwrap();
+    assert_eq!(
+        (
+            after[0].endpoints_published_at,
+            after[0].clients_published_at
+        ),
+        (
+            before[0].endpoints_published_at,
+            before[0].clients_published_at
+        )
+    );
+
+    let changed = json!({"calls": [], "x": 3});
+    for kind in &kinds {
+        publish(kind, &changed).await;
+        // A second time: nothing more is recorded.
+        publish(kind, &changed).await;
+    }
+    let events = recorded().await;
+    let mut subjects: Vec<&str> = events.iter().map(|e| e.subject.as_str()).collect();
+    subjects.sort_unstable();
+    assert_eq!(
+        subjects,
+        [
+            "again 1 clients",
+            "again 1 endpoints",
+            "again 1 file for mail"
+        ]
+    );
+    assert!(
+        events
+            .iter()
+            .all(|e| e.actor_type == "team" && e.actor == "repeat" && e.old != e.new)
+    );
+    for kind in [DocumentKind::Endpoints, DocumentKind::Clients] {
+        let stored = store.document(&name, "1", kind).await.unwrap();
+        assert_eq!(stored.as_ref(), Some(&changed));
+    }
+    let external = store.external(&name, &one, &mail).await.unwrap();
+    assert_eq!(external, Some(changed));
+    let deployed = store.deployed_version(&name, &env("prod")).await.unwrap();
+    assert_eq!(deployed.as_deref(), Some("1"));
 }
 
 /// Every stored endpoint document.
@@ -1012,9 +1101,9 @@ async fn accounts(store: &AnyStore) {
 
 /// What a second connection to the same database must find.
 pub async fn survived(store: &AnyStore) {
-    // Six of the first part, three of the removal, one for each racing round and four of the
-    // revocations and clearings.
-    assert_eq!(store.services().await.unwrap().len(), 17);
+    // Six of the first part, three of the removal, one for each racing round, four of the
+    // revocations and clearings and one of the republication.
+    assert_eq!(store.services().await.unwrap().len(), 18);
     assert_eq!(store.users().await.unwrap().len(), 2);
     for (name, events, failed) in [("pay", 3, 0), ("shop", 1, 2), ("gone", 1, 1)] {
         let name = service(name);

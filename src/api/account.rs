@@ -23,7 +23,7 @@ use crate::{
     session::{self, IDLE_TIMEOUT, LIFETIME},
     store::{Broker, NewSession},
     throttle,
-    transport::Peer,
+    transport::{Peer, client_address},
 };
 use chrono::Utc;
 
@@ -64,7 +64,8 @@ async fn register<S: Broker>(
     body: Body,
 ) -> ApiResult<Response> {
     session::check_same_site(&headers, &uri)?;
-    if let Some(Extension(Peer(address))) = peer {
+    if let Some(Extension(Peer(peer))) = peer {
+        let address = client_address(peer, &headers, &state.proxies);
         let key = format!("register:{address}");
         if !state
             .store
@@ -103,8 +104,20 @@ fn describe(
     }))
 }
 
+/// Counts a sign-in under `key`; true when there is nothing to count or it is allowed.
+async fn attempt<S: Broker>(state: &AppState<S>, key: Option<&str>) -> ApiResult<bool> {
+    match key {
+        Some(key) => Ok(state
+            .store
+            .attempt(key, &throttle::SIGN_IN, Utc::now())
+            .await?),
+        None => Ok(true),
+    }
+}
+
 async fn sign_in<S: Broker>(
     State(state): State<AppState<S>>,
+    peer: Option<Extension<Peer>>,
     headers: HeaderMap,
     uri: Uri,
     body: Body,
@@ -118,25 +131,30 @@ async fn sign_in<S: Broker>(
         None => None,
     };
     // Counted before the password is checked, so that parallel guesses cannot pass the
-    // limit; a success forgets the attempts. Unknown names are counted as well, so a locked
-    // name does not show that the account exists.
-    let key = username.as_ref().map(|name| format!("login:{name}"));
-    let allowed = match &key {
-        Some(key) => {
-            state
-                .store
-                .attempt(key, &throttle::SIGN_IN, Utc::now())
-                .await?
-        }
-        None => true,
-    };
+    // limits. Unknown names are counted as well, so a locked name does not show that the
+    // account exists. An administrator is not locked by name, which anybody could use to shut
+    // every administrator out; the limit of the address holds for everybody.
+    let address_key = peer.map(|Extension(Peer(peer))| {
+        let address = client_address(peer, &headers, &state.proxies);
+        format!("signin-address:{address}")
+    });
+    let administrator = found
+        .as_ref()
+        .is_some_and(|account| account.role == Role::Admin);
+    let key = username
+        .as_ref()
+        .filter(|_| !administrator)
+        .map(|name| format!("login:{name}"));
+    let address_allowed = attempt(&state, address_key.as_deref()).await?;
+    // A refused address counts nothing against the account.
+    let allowed = address_allowed && attempt(&state, key.as_deref()).await?;
     let stored = found.as_ref().map(|account| account.password_hash.clone());
     let verified = state.passwords.verify(input.password, stored).await?;
     let (Some(username), Some(account)) = (username, found) else {
         return Err(ApiError::InvalidCredentials);
     };
     if !allowed {
-        tracing::warn!(%username, "sign-in refused: too many failed sign-ins for this account");
+        tracing::warn!(%username, "sign-in refused: too many failed sign-ins");
         return Err(ApiError::InvalidCredentials);
     }
     if !verified || account.disabled {
@@ -144,6 +162,11 @@ async fn sign_in<S: Broker>(
     }
     if let Some(key) = &key {
         state.store.forget_attempts(key).await?;
+    }
+    // The address keeps its earlier failures: a success must not clear the way for guesses at
+    // other accounts.
+    if let Some(key) = &address_key {
+        state.store.forgive_attempt(key, &throttle::SIGN_IN).await?;
     }
     let token = session::generate()?;
     let csrf_token = session::csrf_token(&token.clear);

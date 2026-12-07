@@ -28,17 +28,17 @@ All in `java/contract-analysis/src/main/java/.../analysis/clients/`; `Engine.lib
 
 ## Which projects are accepted
 
-`AbstractContractMojo.requireSupportedProject()` runs before the analysis and reads the artefacts of the Maven project:
+`contract-runner`'s `SupportedProject.require` runs before the analysis, with the versions of Camel and Spring Boot read from the artefacts:
 
-1. `org.apache.camel:camel-api` present: major 4 or later is accepted, anything older is refused (`Apache Camel 3.x is not supported: only Camel 4 is.`), even with Spring Boot 3.
-2. No Camel: `org.springframework.boot:spring-boot` absent gives `This project uses neither Spring Boot 3.x nor Apache Camel 4`; a major below 3 gives `Spring Boot X is not supported: only Spring Boot 3.x or later is.`
+1. Camel 4: accepted. Camel 3: accepted without Spring Boot, refused with it (`Apache Camel X is not supported with Spring Boot: ...`). Older Camel is refused.
+2. No Camel: Spring Boot 3 or later is required.
 
-Standalone Camel 4 needs no change in the analysis: it is class-wide (`CamelModel`), and the Java DSL routes of a plain project give the same calls (`CamelStandaloneTest` compiles a `RouteBuilder` against the test classpath without any `spring` jar).
+Camel needs no change in the analysis between 3 and 4 or without Spring Boot: it is class-wide (`CamelModel`). Camel 3 also has `camel-ahc` (`ahc:` URIs and `AhcComponent`).
 
-## Camel XML routes
+## Camel XML and YAML routes
 
 - `clients.XmlRoutes` is called by `ClientAnalyzer.analyse` after the bytecode analysis. Its calls and unresolved calls join the others (and are numbered with them); its REST operations go through `Engine.rest`, so `EndpointExtractor` and the client definition do not change.
-- Files: every `*.xml` under the classes directory (`ProjectClasses.directory()`). A file is read only when its first 64 KiB hold the Camel namespace `http://camel.apache.org/schema/spring` and it has a `route`, `routes`, `routeContext`, `camelContext`, `rest` or `rests` element in that namespace. Other XML files are ignored without a warning.
+- Files: every `*.xml`, `*.yaml` and `*.yml` under the classes and resources directories (`ProjectClasses.directories()`). YAML DSL files are parsed as a stream (`clients/YamlRoutes`, no object construction, 1 MiB limit) into the same node tree as XML, so the rules below hold for both. An XML file is read only when its first 64 KiB hold the Camel namespace `http://camel.apache.org/schema/spring` and it has a `route`, `routes`, `routeContext`, `camelContext`, `rest` or `rests` element in that namespace. Other XML files are ignored without a warning.
 - Parser: SAX, namespace aware, `disallow-doctype-decl`, external entities and DTD loading off, secure processing, no XInclude; the SAX events build a small tree (`XmlRoutes.Node`) that keeps the line of each element. A file over 1 MiB is skipped with `skipped, too large: <file>` (only when it is a Camel file); a DOCTYPE or a syntax error gives `cannot read the Camel routes of <file>: ...`. Both are warnings, never calls.
 - Calls: `to`, `toD` and `wireTap` with a `uri` attribute. The URI is read by `CamelModel.read` (shared with the Java model: placeholders `{{key}}`, simple-language variables, endpoint options removed, `httpMethod=`), then `UrlResolver.resolve`. Per `route`: `setHeader CamelHttpMethod` with a `constant` or `simple` child sets the method (a computed one is unresolved), `CamelHttpUri/Path/Query` make later calls unresolved, other non-`Camel` header names are recorded (names only), `setBody`, `transform` and `marshal` make the call a `POST` with an empty body schema. A `to` inside a `rest` verb is a call too.
 - Location of a call: class name = the resource path (`camel/routes.xml`), method = the route `id` or the element name, line = the line of the element.
@@ -86,8 +86,9 @@ No offline mode: a goal that needs the broker and cannot reach it fails unless `
 | REQ-119 | `CamelAnalysisTest.theNearestProviderWinsOnRoutesAndComponents`, `aProducerTemplateBeanNamesItsProvider` |
 | REQ-120 | `HttpClient5AnalysisTest` |
 | REQ-121 | `RetrofitAnalysisTest` |
-| REQ-017, REQ-130 | `ConfigurationTest` (`onlySpringBoot3OrLaterIsAccepted`, `aCamelProjectNeedsCamel4OrSpringBoot3`, `standaloneCamel4IsAcceptedAndCamel3IsRefused`) |
-| REQ-127 | `CamelStandaloneTest`, `ConfigurationTest.standaloneCamel4IsAcceptedAndCamel3IsRefused` |
+| REQ-017, REQ-130, REQ-162 | `ConfigurationTest` (`aCamelProjectNeedsCamel4OrSpringBoot3`, `standaloneCamel4And3AreAcceptedAndCamel3WithSpringBootIsRefused`), `SupportedProjectTest` |
+| REQ-127 | `CamelStandaloneTest`, `ConfigurationTest.standaloneCamel4And3AreAcceptedAndCamel3WithSpringBootIsRefused` |
+| REQ-161, REQ-163 | `CamelYamlTest`, `Camel3AnalysisTest` (Camel 3 jars copied to `target/camel3` by the build) |
 | REQ-128 | `CamelXmlTest` (calls, unresolved, REST, DOCTYPE and broken files, oversize file) |
 | REQ-129 | `CamelXmlProviderTest` (loading class and nearest provider, alias, unlinked file) |
 | REQ-122 | `CamelExampleTest` (the example sources analysed: endpoint and call), the CI job `example` (both examples compile), the manual run above |

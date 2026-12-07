@@ -22,9 +22,10 @@ Example: service A declares `@ContractServiceName("BookingEngine")` in its main 
 
 ## Outages and severity (0.3.0)
 
-- REQ-065 (implemented): A service that goes down declares it to the broker through a REST endpoint, naming the service. The broker marks the service faulty (REQ-056; a team write token covering the service, REQ-058) and answers with the services that may be affected: its direct neighbours on the map, in both directions, as JSON `{"affectedComponents": [{"name", "severity", "affectedFunctionality": [{"type": "consumer" or "producer", "endpoint"}]}]}`. The type is `consumer` when the affected service calls the down service, and `producer` when the down service calls it.
+- REQ-065 (implemented): A service that goes down declares it to the broker through the REST endpoint, or through the MCP endpoint (REQ-166), naming the service. The broker marks the service faulty (REQ-056; a team write token covering the service, REQ-058) and answers with the services that may be affected: its direct neighbours on the map, in both directions, as JSON `{"affectedComponents": [{"name", "severity", "affectedFunctionality": [{"type": "consumer" or "producer", "endpoint"}]}]}`. The type is `consumer` when the affected service calls the down service, and `producer` when the down service calls it.
 - REQ-066 (implemented): Only services that call the down service get the severity of their calls to it (REQ-067). A service that the down service calls always gets `WARNING`.
 - REQ-067 (implemented): `@ContractProvider` takes a `severity` value, `WARNING`, `HIGH` (default) or `CRITICAL`: the severity sent to a caller when that provider is unavailable. When a caller has several calls to the down service, its severity is the highest value among them, a call without a `severity` counting as `HIGH`: `CRITICAL` if any call says so, `WARNING` only if all calls say `WARNING`, otherwise `HIGH`.
+- REQ-166 (implemented): The MCP endpoint declares an outage with the operation of REQ-065: it marks the service faulty and returns the affected components in the same shape, with the same team token rule as REQ-058 and REQ-031. The outage is written to the outage history as the REST call is.
 
 ## Map layout and filters (0.4.0)
 

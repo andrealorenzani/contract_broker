@@ -3,7 +3,9 @@
 
 //! What the interface may change about the running broker: the database and the settings file.
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, path::Path};
+
+use time::OffsetDateTime;
 
 use crate::{
     app, auth,
@@ -14,7 +16,10 @@ use crate::{
         Actor, AnyStore, AuditEvent, ORPHAN_AGE, SecurityStore, backend::Backend,
         postgres::PoolSettings, provision,
     },
-    transport::{Certificates, HostNames},
+    transport::{
+        Certificates, HostNames,
+        issue::{self, IssueError, SetFiles, SetStatus, Written},
+    },
 };
 use std::sync::Arc;
 
@@ -182,12 +187,70 @@ impl Control {
                 "this broker does not serve HTTPS with a configured certificate".into(),
             )
         })?;
-        certificates
-            .reload()
-            .map_err(|reason| ApiError::Invalid(reason.to_string()))?;
-        let event = AuditEvent::setting(actor, "certificate", None, Some("reloaded".into()));
+        let outcome = certificates.reload().map_err(|reason| reason.to_string());
+        let said = match &outcome {
+            Ok(()) => "reloaded".to_owned(),
+            Err(reason) => format!("reload failed: {reason}"),
+        };
+        let event = AuditEvent::setting(actor, "certificate", None, Some(said));
         audit(&self.backend, event).await;
-        Ok(())
+        outcome.map_err(ApiError::Invalid)
+    }
+
+    /// The certificate set of the `tls` folder next to the settings file.
+    pub fn certificate_files(&self) -> Result<SetFiles, ApiError> {
+        let folder = self
+            .context
+            .path
+            .as_deref()
+            .and_then(Path::parent)
+            .ok_or_else(|| ApiError::Conflict("no place for the settings is known".into()))?;
+        Ok(SetFiles::in_folder(&folder.join("tls")))
+    }
+
+    /// What the certificate set holds now; no key content.
+    pub fn certificate_status(&self) -> Result<SetStatus, ApiError> {
+        Ok(issue::inspect(
+            &self.certificate_files()?,
+            OffsetDateTime::now_utc(),
+        ))
+    }
+
+    /// Makes the authority and the server certificate, only where there is none (`renew` false),
+    /// or renews them with the authority's key and name. Each outcome goes to the audit history.
+    pub async fn write_certificates(
+        &self,
+        names: &[String],
+        days: u32,
+        renew: bool,
+        actor: &Actor,
+    ) -> Result<Written, ApiError> {
+        let _one = self.changes.lock().await;
+        let files = self.certificate_files()?;
+        let now = OffsetDateTime::now_utc();
+        let outcome = if renew {
+            issue::renew(&files, names, days, now)
+        } else {
+            issue::write_set(&files, names, days, now, false)
+        };
+        let what = if renew { "renewal" } else { "creation" };
+        let said = match &outcome {
+            Ok(written) => format!(
+                "{what}: server certificate until {}, authority {:?}",
+                issue::day(written.ends),
+                written.authority
+            ),
+            Err(error) => format!("{what} failed: {error}"),
+        };
+        let event = AuditEvent::setting(actor, "certificate", None, Some(said));
+        audit(&self.backend, event).await;
+        outcome.map_err(|error| match error {
+            IssueError::Exists(_) | IssueError::NoAuthority(_) | IssueError::NoAuthorityKey(_) => {
+                ApiError::Conflict(error.to_string())
+            }
+            IssueError::Generate(_) => ApiError::Internal(Box::new(error)),
+            other => ApiError::Invalid(other.to_string()),
+        })
     }
 
     /// Whether the memory store may be chosen.

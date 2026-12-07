@@ -4,7 +4,7 @@ Design: [architecture](architecture.md). Broker modules: [code-broker.md](code-b
 
 ## Starting the broker
 
-- Without a command (`src/launcher.rs`) the broker serves HTTPS on a loopback address (default `127.0.0.1:8080`) with its own certificate, kept in the `tls` folder next to the settings file, and opens the browser. It starts with or without a database. Without one the printed address carries a launch token (`#setup=...`) that the set-up page sends in the `X-Setup-Token` header.
+- Without a command (`src/launcher.rs`) the broker serves HTTPS on a loopback address (default `127.0.0.1:8080`) with its own certificate, kept in the `tls` folder next to the settings file, and opens the browser. It starts with or without a database. Without one the printed address carries a launch token (`#setup=...`) that the set-up page sends in the `X-Setup-Token` header. The browser is opened on `setup-open.html`, a private file next to the settings that redirects to that address, so the token is not on a command line; it is removed when the broker stops.
 - `serve` needs a database and a certificate pair, and never makes a certificate; `certificate` makes one.
 - On the plain listener and in the launcher the `Host` header must name the listener (`403 forbidden_host`).
 
@@ -30,7 +30,7 @@ What a caller sees of the database is a `DatabaseView` (`src/store/mod.rs`), use
 
 ## MCP
 
-`src/mcp.rs` serves `/mcp` (Streamable HTTP, stateless) with the tools `broker_map`, `broker_faults`, `set_fault` and `clear_fault`. The team token goes in the `Authorization` header; requests from another origin are refused.
+`src/mcp.rs` serves `/mcp` (Streamable HTTP, stateless) with the tools `broker_map`, `broker_faults`, `declare_outage`, `set_fault` and `clear_fault`. `declare_outage` does what the REST outage route does (`api/map.rs:declare_outage`). The team token goes in the `Authorization` header; requests from another origin are refused.
 
 ## Example and publishing
 

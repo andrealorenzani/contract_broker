@@ -93,10 +93,26 @@
     <label>Certificate file <input name="tls_certificate"></label>
     <label>Key file <input name="tls_key"></label>
     <label>Plain HTTP address (127.0.0.1 only; empty: none) <input name="http_listen"></label>
+    <label>Trusted proxies (IP addresses, separated by commas; empty: none) <input name="trusted_proxies"></label>
+    <p>For a request that comes from a trusted proxy, the client address is the one the proxy forwards in X-Forwarded-For; it is used by the limits on registrations and sign-ins. A proxy that is not listed counts as one client for everybody behind it: five failed sign-ins through it block it for 15 minutes.</p>
     <button type="submit">Save for the next start</button>
   </form>
+</section>
+
+<section id="certificates" class="panel" hidden>
+  <h2>Certificates</h2>
+  <p>The certificate set of the <code>tls</code> folder next to the settings: an authority, which clients trust, and the server certificate it signs. Keys stay on the broker's machine.</p>
   <p id="certificate-status"></p>
-  <p>After the certificate and key files are renewed, they can be read again without a restart. The current certificate stays when this fails.</p>
+  <p id="set-status"></p>
+  <p><a id="download-authority" href="/api/v1/admin/certificates/authority" download="ca.crt" hidden>Download ca.crt</a></p>
+  <form id="certificate-form" method="post">
+    <label>Names (host names or addresses, separated by commas; empty: localhost and 127.0.0.1, or the current ones on renewal) <input name="names"></label>
+    <label>Days of validity of the server certificate (empty: 365) <input name="days" type="number" min="1" max="825"></label>
+    <button type="submit" id="make-certificates">Make certificates</button>
+    <button type="button" id="renew-certificates">Renew</button>
+  </form>
+  <p>Renewing makes a new server certificate. An authority that has expired or is about to expire is issued again with the same key and name: every client that holds ca.crt must then take the new file.</p>
+  <p>After the certificate and key files change, they can be read again without a restart. The current certificate stays when this fails.</p>
   <button type="button" id="reload-certificate">Reload certificate</button>
 </section>
 {% endblock %}

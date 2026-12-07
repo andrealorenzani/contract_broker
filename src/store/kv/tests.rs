@@ -488,3 +488,48 @@ async fn only_the_chunks_that_nothing_refers_to_are_removed() {
         Some(document)
     );
 }
+
+// covers: REQ-159
+#[tokio::test]
+async fn a_definition_stored_without_a_digest_is_compared_once() {
+    let backend = Stopping::default();
+    let (store, red) = owned_service(&backend).await;
+    let billing = ServiceName::new("billing").unwrap();
+    let v1 = Version::new("1").unwrap();
+    fn strip(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(map) => {
+                map.remove("endpoints_sha256");
+                map.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    // As a record written before the digests were kept.
+    let forget = async || {
+        store
+            .update("services", "billing", |record: &mut serde_json::Value| {
+                assert!(record.to_string().contains("endpoints_sha256"), "{record}");
+                strip(record);
+                Ok((true, ()))
+            })
+            .await
+            .unwrap();
+    };
+    let count = async || {
+        let kind = Some(crate::store::AuditKind::VersionChanged);
+        store.audit_events(kind, None, 10).await.unwrap().len()
+    };
+    for (document, recorded) in [
+        (serde_json::json!({"openapi": "3.0.3"}), 0),
+        (serde_json::json!({"openapi": "3.1.0"}), 1),
+    ] {
+        forget().await;
+        store
+            .publish(&billing, &v1, &Publication::Endpoints, &document, red)
+            .await
+            .unwrap();
+        assert_eq!(count().await, recorded);
+    }
+}

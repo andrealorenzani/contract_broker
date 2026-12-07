@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-package name.andrealorenzani.contractbroker.maven;
+package name.andrealorenzani.contractbroker.runner;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

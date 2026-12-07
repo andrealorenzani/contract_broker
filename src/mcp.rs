@@ -80,6 +80,20 @@ impl<S: Broker> Tools<S> {
     }
 
     #[tool(
+        description = "Declare that a service is down: marks it as faulty and returns the \
+                       affected services; needs a team token covering it in the Authorization \
+                       header"
+    )]
+    async fn declare_outage(
+        &self,
+        Parameters(argument): Parameters<ServiceArgument>,
+        Extension(parts): Extension<Parts>,
+    ) -> CallToolResult {
+        let store = self.store.as_ref();
+        answer(api::declare_outage(store, &parts.headers, &argument.service).await)
+    }
+
+    #[tool(
         description = "Clear the faulty mark of a service; needs a team token covering it in the \
                        Authorization header"
     )]

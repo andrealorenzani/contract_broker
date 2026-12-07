@@ -35,9 +35,17 @@ The server certificate is signed by the CA. A TLS client that trusts `ca.crt` ac
 
 ## Renewal (`--force`)
 
-- `--force` replaces the server pair. The authority is reused when its two files exist and it stays valid for longer than the new server certificate; otherwise a new authority is made and the report says that clients must take the new `ca.crt` (ADR-180).
-- The server pair is renewed with `--force` and a restart of `serve` (no reload, as before).
+- `--force` replaces the server pair. 1.0.1 (planned, REQ-153, ADR-183): an authority that is expired or about to expire is re-issued with the same key (`tls/ca.key`) and name and a new 3650-day validity, and the server pair is re-issued by it; the report says that clients must replace their `ca.crt`. Without `tls/ca.key` the renewal is refused. Before 1.0.1 the authority was reused while valid and replaced otherwise (ADR-180).
+- The server pair is renewed with `--force` and a restart of `serve` (no reload from the command line, as before; the configuration page reloads it, below).
 - The authority itself is valid 3650 days (assumption, ADR-180), so the usual renewal keeps the file clients trust.
+
+## 1.0.1 (planned): the configuration page
+
+- Form (REQ-152, ADR-182): `/api/v1/admin/certificates`, administrator only, same session, CSRF and Origin checks as the other admin routes. `GET` shows the names, the days left of the authority and the server certificate, and whether the key files exist; no key content is returned. `POST` makes the set (authority and server pair) only when no `tls/ca.crt` exists (409 otherwise). `POST .../renew` renews as above. `GET .../authority` downloads `ca.crt`; there is no route for `ca.key`. The first set is still made by the command, because the page needs HTTPS.
+- Reload (REQ-091, ADR-184): `POST /api/v1/admin/certificates/reload` re-reads the configured certificate and key files and swaps them for new connections; a failed reload keeps the current pair and returns the reason. Existing connections keep their certificate. No command-line equivalent (the one exception to REQ-050).
+- Audit (REQ-090): every make, renewal and reload is recorded with its outcome; no key or token is recorded.
+- Key files (REQ-149, REQ-150, ADR-185, ADR-186): the Unix mode rule is unchanged on the host; inside a container the mode bits are not decisive when the file's owner differs from the process (a warning). On Windows, keys are created with a protected access list for the current user, and the check refuses a read entry for any other principal except SYSTEM and the built-in Administrators group.
+- Several authority files for clients (REQ-154): see [plugin](architecture-plugin.md) (`caCertificate` as a comma-separated list, ADR-191).
 
 ## The certificates
 
@@ -45,7 +53,7 @@ The server certificate is signed by the CA. A TLS client that trusts `ca.crt` ac
 - Authority: basic constraints certificate authority, critical; key usages certificate signing and CRL signing; no names; common name `contract_broker local CA`.
 - Server certificate: basic constraints not a CA (a CA certificate used as a server certificate is refused by rustls and webpki); key usage digital signature; extended key usage server authentication; subject alternative names exactly the names given (DNS or IP address); common name the first name; signed with the authority's key.
 - Serial numbers: 16 random bytes, positive. Not before: one hour before creation (clock skew, assumption). Not after: creation plus the validity (server: `--days`; authority: 3650 days).
-- Key files are created new with mode `0600` on Unix before any key byte is written, for both keys. On Windows they get the default access list of the user's folder (accepted risk, see [security](architecture-security.md)).
+- Key files are created new with mode `0600` on Unix before any key byte is written, for both keys. On Windows they get a protected access list for the current user (ADR-186; see [security](architecture-security.md)).
 - Files are created new: a failure removes what the run wrote.
 
 ## Use by `serve`
@@ -82,6 +90,6 @@ The server certificate is signed by the CA. A TLS client that trusts `ca.crt` ac
 
 ## Limits
 
-- No revocation; no certificate form on the configuration page (future work); renewal of the authority is a new file for the clients.
-- Windows: the owner-only key rule is not enforced by the code (assumption: the default access list of the profile folder; to check at build).
+- No revocation; renewal of the authority is a new file for the clients (1.0.1: the same key is kept, so clients replace the file once, at the renewal).
+- Windows: the owner-only key rule is enforced from 1.0.1 (ADR-186); its tests run only in CI (job `windows-keys`) and have not been run yet.
 - Browsers: the server certificate is not issued by a trusted authority; a browser user accepts it once, as before (to verify on Chrome, Firefox and Safari at build).

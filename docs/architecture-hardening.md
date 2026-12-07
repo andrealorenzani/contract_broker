@@ -90,3 +90,13 @@ All are compatible with GPL-3.0-only; none is in a distributed artefact except `
 - Clients behind one proxy or NAT share one registration bucket of 10 per hour.
 - Cassandra uses the operating system's root certificates only.
 - Certificate reload is an administrator action; there is no automatic watch of the files.
+
+## 1.0.1 (planned): sign-in limits, trusted proxies, set-up token
+
+Business rules: REQ-155, REQ-156 ([certificates and sign-in](business-certificates.md)), REQ-089 ([hardening](business-hardening.md)). Decisions ADR-187 to ADR-189.
+
+- Sign-in lock (REQ-084, REQ-155, ADR-188): an administrator account is never locked by the account rule. Every sign-in attempt also counts on the key `signin-address:<client address>` with the REQ-084 rule (5 failed attempts in 10 minutes, then 15 minutes refused); a refused address is refused for every account, administrators included. Same tally table in every engine; no migration.
+- Client address (ADR-189, REQ-156): `trusted_proxies` in the settings file (IP addresses, empty by default; edited on the configuration page, effective at the next start). `X-Forwarded-For` is read only when the peer is in the list: the client address is the rightmost entry that is not trusted. Used by the registration limit (REQ-094) and the sign-in address limit.
+- Set-up token (REQ-089, ADR-187): the launch token is never in the arguments of the browser opener or in the environment. It reaches the set-up page through `setup-open.html`, a page in the settings folder that redirects to the broker with the token in the fragment (owner decision, ADR-187); the page is owner-only (`0600` on Unix, ACL on Windows) and removed when the broker stops.
+- Risk: behind a proxy that is not in the list, all clients share one address, and 5 failed sign-ins from any of them refuse that address for 15 minutes; the configuration page states this next to the list.
+- Tests: an administrator is never locked by the account rule; an address is refused for everyone after 5 failures; forwarded addresses honoured only from a trusted peer; registrations through a trusted proxy from 11 addresses all succeed; the opener arguments contain no token.

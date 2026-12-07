@@ -514,10 +514,26 @@ async fn without_a_command_the_broker_serves_https_on_loopback_and_opens_the_bro
         &mut out,
     );
     let tls_folder = folder.path().join("tls");
+    let page = folder.path().join("setup-open.html");
     let visit = async {
-        let url = tokio::time::timeout(Duration::from_secs(60), opened.recv())
+        let target = tokio::time::timeout(Duration::from_secs(60), opened.recv())
             .await
             .unwrap()
+            .unwrap();
+        // The opener is given the file only: no argument of it holds the token.
+        assert_eq!(target, page.display().to_string());
+        assert!(!target.contains("cbl_"), "{target}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&page).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let written = std::fs::read_to_string(&page).unwrap();
+        let url = written
+            .split_once("url=")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(url, _)| url.to_owned())
             .unwrap();
         let (address, token) = url
             .strip_prefix("https://")
@@ -569,6 +585,7 @@ async fn without_a_command_the_broker_serves_https_on_loopback_and_opens_the_bro
     };
     let (result, url) = tokio::join!(server, visit);
     result.unwrap();
+    assert!(!page.exists(), "removed when the broker stops");
     let out = String::from_utf8(out).unwrap();
     assert!(out.contains(&url), "the address is printed: {out}");
 }

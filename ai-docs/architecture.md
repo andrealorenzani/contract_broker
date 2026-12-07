@@ -1,20 +1,21 @@
 # Architecture notes (AI, owner: architect)
 
-Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Private notes: this file is the index; the decisions are in `ai-docs/architecture-adr.md` (ADR-001 to ADR-181, one line each for superseded ones).
+Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, decisions ADR-182 to ADR-201). Last release: 0.6.1 ("Broker and plugin for Maven Camel and Spring"). Private notes: this file is the index; the decisions are in `ai-docs/architecture-adr.md` (ADR-001 to ADR-201, one line each for superseded ones).
 
 ## Index
 
 ### Sub-documents (ai-docs)
 
-- ai-docs/architecture-adr.md — ADR-001 to ADR-181 (context, choice, alternatives, reason; superseded ADRs as one line with the replacement); grep `^- ADR-NNN`.
+- ai-docs/architecture-adr.md — ADR-001 to ADR-201 (context, choice, alternatives, reason; superseded ADRs as one line with the replacement); grep `^- ADR-NNN`.
 - ai-docs/architecture-plan-0.0.1.md to ai-docs/architecture-plan-0.6.1.md — the plans of 0.0.1 to 0.6.1 (ordered steps, tests per REQ, NFR, risks). They are archived at release in the latest `releases/<version> - <name>/docs/ai-docs/` (not indexed per plan; the command moves them after the snapshot).
+- ai-docs/architecture-plan-1.0.1.md — the plan of 1.0.1: batches 1 to 7 (certificates and sign-in, then versions, Camel, build tools, outage over MCP, documents), steps, tests per REQ, crates and licences, security, migrations, NFR targets, risks, impact, ordered implementation; decided at REFINE: set-up token page (option B), Gradle on Maven Central only.
 
 ### Human docs (managed; `scripts/doc-index.sh`)
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
-- docs/architecture.md § Component map — L10-30 (21 lines)
-- docs/architecture.md § Sub-documents — L31-59 (29 lines)
-- docs/architecture.md § Main technical decisions — L60-86 (27 lines)
+- docs/architecture.md § Component map — L10-31 (22 lines)
+- docs/architecture.md § Sub-documents — L32-62 (31 lines)
+- docs/architecture.md § Main technical decisions — L63-91 (29 lines)
 - docs/architecture-accounts.md § Architecture: accounts and sign-in (0.1.0) — L1-4 (4 lines)
 - docs/architecture-accounts.md § Components — L5-14 (10 lines)
 - docs/architecture-accounts.md § Users and roles — L15-21 (7 lines)
@@ -35,23 +36,31 @@ Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Pr
 - docs/architecture-broker.md § Administration (command line, kept) — L77-84 (8 lines)
 - docs/architecture-broker.md § Non-functional points of the broker — L85-93 (9 lines)
 - docs/architecture-broker.md § Decisions — L94-106 (13 lines)
+- docs/architecture-build-tools.md § Architecture: Gradle plugin and Kotlin (1.0.1, planned) — L1-4 (4 lines)
+- docs/architecture-build-tools.md § Modules (in `java/`, built by Maven) — L5-14 (10 lines)
+- docs/architecture-build-tools.md § Gradle (REQ-164) — L15-24 (10 lines)
+- docs/architecture-build-tools.md § Kotlin (REQ-165) — L25-30 (6 lines)
+- docs/architecture-build-tools.md § Tests — L31-37 (7 lines)
+- docs/architecture-build-tools.md § Limits — L38-42 (5 lines)
 - docs/architecture-camel.md § Architecture: standalone Camel 4 and Camel XML routes (0.6.0) — L1-4 (4 lines)
 - docs/architecture-camel.md § Which projects the plugin accepts (REQ-017, REQ-130) — L5-19 (15 lines)
 - docs/architecture-camel.md § Standalone Camel 4 (REQ-127) — L20-25 (6 lines)
 - docs/architecture-camel.md § Camel routes in XML (REQ-128) — L26-34 (9 lines)
 - docs/architecture-camel.md § Provider of an XML route (REQ-129) — L35-43 (9 lines)
 - docs/architecture-camel.md § Decisions (0.6.0) — L44-49 (6 lines)
-- docs/architecture-camel.md § Limits — L50-54 (5 lines)
+- docs/architecture-camel.md § Limits — L50-55 (6 lines)
+- docs/architecture-camel.md § 1.0.1 (planned): YAML, Camel 3 and camel-ahc — L56-63 (8 lines)
 - docs/architecture-certificate.md § Architecture: local certificate command (0.6.1) — L1-4 (4 lines)
 - docs/architecture-certificate.md § What the command makes — L5-17 (13 lines)
 - docs/architecture-certificate.md § The command — L18-35 (18 lines)
 - docs/architecture-certificate.md § Renewal (`--force`) — L36-41 (6 lines)
-- docs/architecture-certificate.md § The certificates — L42-50 (9 lines)
-- docs/architecture-certificate.md § Use by `serve` — L51-57 (7 lines)
-- docs/architecture-certificate.md § Components — L58-65 (8 lines)
-- docs/architecture-certificate.md § Decisions — L66-73 (8 lines)
-- docs/architecture-certificate.md § Tests — L74-82 (9 lines)
-- docs/architecture-certificate.md § Limits — L83-87 (5 lines)
+- docs/architecture-certificate.md § 1.0.1 (planned): the configuration page — L42-49 (8 lines)
+- docs/architecture-certificate.md § The certificates — L50-58 (9 lines)
+- docs/architecture-certificate.md § Use by `serve` — L59-65 (7 lines)
+- docs/architecture-certificate.md § Components — L66-73 (8 lines)
+- docs/architecture-certificate.md § Decisions — L74-81 (8 lines)
+- docs/architecture-certificate.md § Tests — L82-90 (9 lines)
+- docs/architecture-certificate.md § Limits — L91-95 (5 lines)
 - docs/architecture-config-page.md § Architecture: configuration page and admin API (0.1.0) — L1-4 (4 lines)
 - docs/architecture-config-page.md § Pages — L5-15 (11 lines)
 - docs/architecture-config-page.md § JSON API (base `/api/v1`, session cookie, no bearer token) — L16-41 (26 lines)
@@ -83,7 +92,8 @@ Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Pr
 - docs/architecture-hardening.md § Build and delivery — L60-65 (6 lines)
 - docs/architecture-hardening.md § Dependencies added in 0.4.1 — L66-80 (15 lines)
 - docs/architecture-hardening.md § Postponed and deviations — L81-86 (6 lines)
-- docs/architecture-hardening.md § Known limits after 0.4.1 — L87-92 (6 lines)
+- docs/architecture-hardening.md § Known limits after 0.4.1 — L87-93 (7 lines)
+- docs/architecture-hardening.md § 1.0.1 (planned): sign-in limits, trusted proxies, set-up token — L94-102 (9 lines)
 - docs/architecture-history.md § Architecture: audit history (0.3.0) — L1-4 (4 lines)
 - docs/architecture-history.md § Outage history (REQ-069) — L5-12 (8 lines)
 - docs/architecture-history.md § Broken contracts (REQ-070) — L13-18 (6 lines)
@@ -123,7 +133,8 @@ Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Pr
 - docs/architecture-map.md § Security points — L72-78 (7 lines)
 - docs/architecture-map.md § Components — L79-90 (12 lines)
 - docs/architecture-map.md § Tests (for feature coverage) — L91-100 (10 lines)
-- docs/architecture-map.md § Known limitations — L101-106 (6 lines)
+- docs/architecture-map.md § Known limitations — L101-107 (7 lines)
+- docs/architecture-map.md § 1.0.1 (planned): outage over MCP (REQ-166) — L108-112 (5 lines)
 - docs/architecture-measures.md § Architecture: measured results — L1-4 (4 lines)
 - docs/architecture-measures.md § Quality targets — L5-18 (14 lines)
 - docs/architecture-measures.md § Concurrent writes — L19-28 (10 lines)
@@ -142,7 +153,7 @@ Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Pr
 - docs/architecture-page.md § Pages workflow — L50-56 (7 lines)
 - docs/architecture-page.md § Tests — L57-62 (6 lines)
 - docs/architecture-page.md § Decisions (0.6.0) — L63-69 (7 lines)
-- docs/architecture-page.md § Security section (0.6.1, REQ-138) — L70-74 (5 lines)
+- docs/architecture-page.md § Security section (0.6.1, REQ-138; wording rewritten at 1.0.1, planned: plain loopback HTTP off by default, ADR-190) — L70-74 (5 lines)
 - docs/architecture-page.md § Limits — L75-79 (5 lines)
 - docs/architecture-plugin.md § Architecture: Maven plugin — L1-4 (4 lines)
 - docs/architecture-plugin.md § Modules — L5-16 (12 lines)
@@ -156,7 +167,8 @@ Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Pr
 - docs/architecture-plugin.md § Decisions — L68-82 (15 lines)
 - docs/architecture-plugin.md § Service alias (0.2.0; REQ-053, REQ-054) — L83-88 (6 lines)
 - docs/architecture-plugin.md § Severity (0.3.0; REQ-068) — L89-96 (8 lines)
-- docs/architecture-plugin.md § Risks and limits (for the roadmap) — L97-102 (6 lines)
+- docs/architecture-plugin.md § Risks and limits (for the roadmap) — L97-103 (7 lines)
+- docs/architecture-plugin.md § 1.0.1 (planned): shared runner, trust files, Gradle — L104-108 (5 lines)
 - docs/architecture-quality.md § Architecture: quality and dependencies — L1-2 (2 lines)
 - docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-21 (19 lines)
 - docs/architecture-quality.md § Testing approach — L22-28 (7 lines)
@@ -233,7 +245,8 @@ Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Pr
 - docs/architecture-transport.md § Components (Rust, module `transport`) — L78-90 (13 lines)
 - docs/architecture-transport.md § Decisions — L91-103 (13 lines)
 - docs/architecture-transport.md § Tests (0.6.1) — L104-114 (11 lines)
-- docs/architecture-transport.md § Known limitations — L115-121 (7 lines)
+- docs/architecture-transport.md § Known limitations — L115-122 (8 lines)
+- docs/architecture-transport.md § 1.0.1 (planned): loopback switch and key files — L123-126 (4 lines)
 - docs/architecture-ui.md § Architecture: interface menu, pages and filters (0.4.0) — L1-4 (4 lines)
 - docs/architecture-ui.md § Menu — L5-9 (5 lines)
 - docs/architecture-ui.md § Pages — L10-23 (14 lines)
@@ -243,6 +256,11 @@ Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Pr
 - docs/architecture-ui.md § Account page (REQ-079) — L49-52 (4 lines)
 - docs/architecture-ui.md § REST additions (0.4.0) — L53-67 (15 lines)
 - docs/architecture-ui.md § Non-functional targets (0.4.0, assumptions, not measured) — L68-72 (5 lines)
+- docs/architecture-versions.md § Architecture: API versions and republication (1.0.1, planned) — L1-4 (4 lines)
+- docs/architecture-versions.md § API version from the path (REQ-157, REQ-158) — L5-11 (7 lines)
+- docs/architecture-versions.md § Republication (REQ-159, REQ-160) — L12-18 (7 lines)
+- docs/architecture-versions.md § Tests — L19-26 (8 lines)
+- docs/architecture-versions.md § Limits — L27-30 (4 lines)
 
 Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (line counts changed only).
 
@@ -255,7 +273,8 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - 0.4.1 released: hardening (ADR-121 to ADR-139; state in `ai-docs/code.md`, `ai-docs/code-history.md`).
 - 0.5.0 released: Camel 4, HttpClient 5 and Retrofit models, localhost HTTP and HTTPS (ADR-140 to ADR-151).
 - 0.6.0 released: standalone Camel and XML routes, splash screen, community files, project page (ADR-152 to ADR-168).
-- 0.6.1 released (this release): HTTPS for every connection, plain HTTP on `127.0.0.1` only (opt-in), the `certificate` command with an authority and a server pair, one broker-URL rule (ADR-169 to ADR-180); ADR-181 (rustls provider) decided at the consolidation of this release. Superseded at 0.6.1: ADR-060, ADR-100, ADR-101, ADR-112 (warning part), ADR-118, ADR-173, ADR-026 (plugin part), ADR-051, ADR-119 (container part), ADR-059 amended (no start without a pair).
+- 0.6.1 released: HTTPS for every connection, plain HTTP on `127.0.0.1` only (opt-in), the `certificate` command with an authority and a server pair, one broker-URL rule (ADR-169 to ADR-180); ADR-181 (rustls provider) decided at the consolidation of that release. Superseded at 0.6.1: ADR-060, ADR-100, ADR-101, ADR-112 (warning part), ADR-118, ADR-173, ADR-026 (plugin part), ADR-051, ADR-119 (container part), ADR-059 amended (no start without a pair).
+- 1.0.1 in development (PLAN): ADR-182 to ADR-201 in `ai-docs/architecture-adr.md`; plan in `ai-docs/architecture-plan-1.0.1.md` (batches: certificates and sign-in, then analysis, then documents). Superseded at 1.0.1: the reuse-or-replace authority rule of ADR-180 (ADR-183) and the `--force` authority rule of `docs/architecture-certificate.md`. Requirements touched: REQ-044, 045, 089, 091, 123, 138, 145, 148 (rewritten as planned, wording only for the loopback rule: the code already defaults to off, ADR-190).
 
 ## Verification at the 0.6.1 release (architect, step 2.4)
 
@@ -267,8 +286,9 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 
 ## Open questions
 
-- None SEVERE PRODUCT-CHANGING at 0.6.1 (the user's answers are in the ADRs: ADR-091, ADR-092, ADR-082 to ADR-085, ADR-100 to ADR-103, ADR-113, ADR-169, ADR-170, ADR-180).
-- To verify on real platforms (not in the repository; product decision if it fails): Safari keeps a `Secure` cookie over plain `127.0.0.1` (ADR-062, ADR-178); Safari, Chrome and Firefox accept the server certificate signed by the authority, and Safari keeps the launcher's exception (ADR-082, ADR-180); macOS and Windows warnings for unsigned executables (ADR-084).
+- Decided by the owner at the 1.0.1 REFINE (no open question): set-up token in the owner-only local page `setup-open.html` of the settings folder, deleted when the broker stops, which redirects to the broker with the token in the fragment (option B, ADR-187); Gradle plugin distributed through Maven Central only, no Gradle Plugin Portal (option A, ADR-197).
+- No SEVERE question is open at 1.0.1: the owner's decisions are final (admin exemption, same-key renewal, loopback off by default, Gradle with Groovy and Kotlin, Kotlin from compiled classes, Camel 3 standalone only, camel-ahc, last publish wins with history, API version as a label, set-up token page, reload on the configuration page only, Gradle on Maven Central only).
+- To verify on real platforms (not in the repository): Safari keeps a `Secure` cookie over plain `127.0.0.1` (ADR-062, ADR-178); Safari, Chrome and Firefox accept the server certificate signed by the authority, and Safari keeps the launcher's exception (ADR-082, ADR-180); macOS and Windows warnings for unsigned executables (ADR-084); Windows ACL on the Windows runner (ADR-186).
 - Closed answers kept for the record: Q1 "100% secure" (ADR-059 to ADR-062, ADR-090); 0.2.0 Q1 (ADR-084), Q2 (ADR-082, ADR-083); 0.3.0 Q1 (ADR-092), Q2 (ADR-091); 0.4.0 Q1 (ADR-103), Q2 (ADR-100, ADR-101 superseded), Q3 (ADR-116, ADR-113: the history stays under the name, shown to everyone as recorded).
 
 ## Technical decisions (TECHNICAL, decided here; details in ADRs)
@@ -276,19 +296,20 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - JavaScript only on the login and configuration pages (ADR-045) and the one splash script on every page (ADR-156); read pages stay without JavaScript. The business text "the page calls the broker's REST API" is consistent with this.
 - Transport at 0.6.1: HTTPS for every connection (main listener on any address, TLS 1.3 only, no start without a pair); plain HTTP only on `127.0.0.1` as an opt-in listener that closes other peers at accept (ADR-169 to ADR-171, ADR-176); session cookie always `Secure` (ADR-062); PEM files by path, restart to renew (ADR-061, ADR-125 for the later reload design).
 - Authority plus server certificate made by `contract_broker certificate`; the server pair is loaded by `serve`; clients trust `ca.crt` (ADR-180; validity ADR-174; expired pair stops the start, ADR-172).
+- 1.0.1 (ADR-182 to ADR-201): certificate form and renewal with the authority's key (ADR-182, ADR-183); reload on the configuration page (ADR-184); key-file rules by platform (ADR-185, ADR-186); set-up token (ADR-187); sign-in limits and trusted proxies (ADR-188, ADR-189); loopback default-off tests (ADR-190); `caCertificate` list (ADR-191); API version by path at read time, no column (ADR-192); republication by digest (ADR-193); Camel YAML tree reader, Camel version detection, camel-ahc (ADR-194 to ADR-196); Gradle plugin built by Maven with a shared runner and a token outside the configuration cache (ADR-197 to ADR-199); Kotlin metadata (ADR-200); outage over MCP through one operation (ADR-201).
 - Admin API under `/api/v1/admin` with the session cookie (ADR-046); command line kept (ADR-053).
 - Forced password change gate; administrator reset sets a temporary password (ADR-049, ADR-050).
 - Refinements of 0.1.0 (ADR-044, ADR-059, ADR-063): derived CSRF token; JSON content type and Origin on sign-in and registration; TLS 1.3 by configuration with TLS 1.2 code compiled in through sqlx; HTTP/1.1 only with a 30 s header timeout; disabled accounts lose sessions at once; new password differs from the current one; names start with a letter or digit.
 - Team removal deletes the team's services (ADR-113); token replacement atomic (ADR-052); owner check inside the write's atomic step (ADR-115, ADR-117).
 - Session lifetimes: idle 30 min, absolute 12 h (ADR-043).
-- No login rate limit in 0.1.0 (ADR-058); the shared limit of ADR-121 is built (`src/throttle.rs`, `store::security`).
+- Login rate limit: shared limit of ADR-121 (`src/throttle.rs`, `store::security`); 1.0.1 adds the per-address sign-in key (ADR-188).
 - Container: distroless nonroot runtime, `linux/amd64`, HTTPS only with a mounted certificate and key, port 8443, GHCR tags version and latest (ADR-054, ADR-055, ADR-061, ADR-179).
-- Dependencies: `argon2` (ADR-042), `tokio-rustls`, `rustls` with `ring` (ADR-181), `rustls-pki-types`, `hyper-util` (ADR-059), `rcgen` (ADR-083, ADR-173 superseded), `x509-parser` (ADR-126); no cookie crate, no `subtle` (ADR-044).
+- Dependencies: `argon2` (ADR-042), `tokio-rustls`, `rustls` with `ring` (ADR-181), `rustls-pki-types`, `hyper-util` (ADR-059), `rcgen` (ADR-083, ADR-173 superseded), `x509-parser` (ADR-126); no cookie crate, no `subtle` (ADR-044); `windows-sys` on Windows only from 1.0.1 (ADR-186).
 - 0.3.0: six SQL and key-value engines plus memory, one set of store traits (ADR-086 to ADR-092); settings per engine, 0.2.0 files read as PostgreSQL (ADR-093); visibility by one conditional pointer write (ADR-094), one `transact` on every key-value engine from 0.4.0 (ADR-117).
 - 0.5.0 and 0.6.0: no runtime dependency added; models and the hardened JDK DOM reader reuse the existing records (ADR-141, ADR-160); the splash is one dialog partial with one script; the project page is static HTML (ADR-152 to ADR-168).
 - 0.6.1 plugin: one broker-URL rule in `contract-broker-client` for the plugin and the decorations (ADR-175); no new crate.
 - ADR-181 (0.6.1): the rustls provider stays `ring`; the `aws-lc-rs` switch is a future decision with handshake tests (JDK 17 plugin, browsers).
-- Rust MSRV 1.100 and Java 17 bytecode unchanged across 0.6.x.
+- Rust MSRV 1.100 and Java 17 bytecode unchanged across 0.6.x and 1.0.1.
 
 ## NFR targets (assumptions unless measured)
 
@@ -302,31 +323,33 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - 0.5.0: the three models add at most 20% to the 500-class measurement; no new runtime dependency in any shipped artefact; no class loaded, no route or request executed.
 - 0.6.0: binary growth at most 1.3 MB (splash picture); project page no script, each picture at most 300 KB, all at most 1.5 MB; broker pages: one extra script and the splash image only when the dialog opens.
 - 0.6.1 (not measured): start-up with the default pair under 0.5 s; certificate command under 1 s; HTTPS keep-alive throughput not more than 10 % below the 0.6.0 figure (compare at release with `tests/measure.rs`; not a gate); TLS handshake one ECDSA P-256 signature per new connection (a few milliseconds, to measure); 10 s handshake timeout and 1024-connection limit unchanged.
+- 1.0.1 (assumptions, to measure): certificate make or renew under 1 s; reload under 1 s, existing connections unaffected; sign-in p95 still under 300 ms (one tally call per attempt); API and map targets of 0.4.1 unchanged; republication of an unchanged version writes nothing; Gradle publish and verify under 60 s for 500 classes; Camel YAML and version reads add at most 10 % to the 500-class measurement.
 
 ## Crates (requirements in `Cargo.toml` at 0.6.1; reasons and licences in `docs/architecture-quality.md`)
 
 - Broker runtime: argon2 0.6.0, askama 0.16.1, aws-config 1.13.4, aws-sdk-dynamodb 1.141.0, axum 0.8.9, base64 0.23.1, chrono 0.4.45, clap 4.6.10, directories 6, futures-util 0.3, http-body-util 0.1.5, hyper-util 0.1.21, open 5.4, rand 0.10.4, rcgen 0.14.11 (crypto, pem, ring), redis 1.8.4, rmcp 3.12.1, rpassword 7.5.5, rustls 0.23.48 (ring, std), rustls-native-certs 0.8.5, rustls-pki-types 1.16.0, scylla 1.10.0 (rustls-023), serde 1.0.229, serde_json 1.0.156, sha2 0.11.3, sqlx 0.9.1 (mysql, postgres, sqlite, tls-rustls-ring-native-roots), thiserror 2.0.21, time 0.3, tokio 1.54.1, tokio-rustls 0.26.6 (ring), toml 1, tower 0.5, tower-http 0.7.1, tracing 0.1.44, tracing-subscriber 0.3.23, url 2.5.9, uuid 1.29.3 (v7), x509-parser 0.18.1.
 - Transitive, relevant to TLS: `ring` 0.17.14 (rustls, sqlx, rcgen); `aws-lc-rs` 1.19.0 (through `aws-smithy-http-client` and rustls, ADR-181).
 - Dev: `png` 0.18.1 (ADR-165), testcontainers and rcgen for tests (ADR-037, ADR-098).
-- Java: no new runtime library at 0.6.1; the versions are in `docs/architecture-quality.md`.
+- 1.0.1 added: `windows-sys` 0.101.0 (MIT OR Apache-2.0; `cfg(windows)` only; features Win32_Foundation, Win32_Security, Win32_Security_Authorization, Win32_System_Threading; MSRV 1.85).
+- Java: 0.6.1 no new runtime library. 1.0.1 adds: `kotlinx-metadata-jvm` 0.9.0 (Apache-2.0, `contract-analysis` runtime); `dev.gradleplugins:gradle-api` 8.11.1 (Apache-2.0, compile-only); `dev.gradleplugins:gradle-test-kit` 8.11.1 (test); Camel 3.22.4 (`camel-core`, `camel-http`, `camel-ahc`, `camel-yaml-dsl`, `camel-xml-jaxb`, test); the Kotlin JVM Gradle plugin (test fixture only, Apache-2.0). Versions in `docs/architecture-quality.md` at build.
 - Rust toolchain: `rust-version = "1.100"` in `Cargo.toml`.
 
 ## Risks (for future work)
 
+- 1.0.1: per-address sign-in lock behind one shared proxy not in the trusted list locks every user of that proxy for 15 minutes (owner's rule; stated on the page). The set-up token page (ADR-187) asks for no token from the user, but a browser that keeps the file URL shows the path in its history. Gradle is on Maven Central only (ADR-197): the users of the plugin add mavenCentral() to pluginManagement. `caCertificate` comma list: a path with a comma is not supported. Kotlin metadata depends on the Kotlin version (fixture on Kotlin 2.x). Camel 3 standalone is tested with fixtures only; Camel 3 end of life is the owner's call. Docker Desktop relaxation (ADR-185) is a judgment; the container logs it. Trusted-proxy change needs a restart (REQ-051 rule). Gradle 9 is tested by TestKit, the API jar is 8.11.1.
 - 0.6.1 breaking change in a patch version (chosen by the user): plain HTTP from other machines stops; the release notes say so (containers without mounts, `http://` pipelines, example run and README steps need the pair).
 - Safari may refuse the `Secure` cookie over `127.0.0.1` plain HTTP (ADR-178); browsers may refuse the authority-signed server certificate (ADR-180). Both need the platform check above.
-- The authority key is the trust root: its loss or leak needs a new authority and new client trust (ADR-180). Windows: the owner-only key is not enforced (default ACL assumed).
-- Expiry at 365 days stops the broker at start (ADR-172): renew with `--force`.
+- The authority key is the trust root: its loss or leak needs a new authority and new client trust (ADR-180). From 1.0.1 a renewal keeps the key, so a leak is not cured by renewal (ADR-183).
+- Expiry at 365 days stops the broker at start (ADR-172): renew with `--force` (1.0.1: or the configuration page).
 - 0.5.0: Camel 4.19+ needs Spring Boot 4 and JDK 21 for the starter (example kept on Spring Boot 3.5); `localhost` may resolve to `::1` while `serve` listens on `127.0.0.1`; JDK path validation of a non-CA self-signed leaf; Camel and HttpClient 5 response fields not checked for breaking changes (ADR-143, ADR-144).
 - 0.4.0: migration owner choice (ADR-104) to announce; plain token calls expose the token on a network by user decision (ADR-100, superseded for 0.6.1).
 - 0.3.0: scope size; Docker needed for the coverage run; Cassandra and DynamoDB limits (partition by service scope, 300 KB chunks, on-demand cost is the owner's); Redis durability is the server's configuration; container image size (AWS SDK).
 - 0.2.0: macOS Gatekeeper and Windows SmartScreen for unsigned executables (ADR-084); database password in clear in the settings file (business accepted); `rmcp` build time; Maven Central first real publish only at the first tag and versions immutable.
 - Shallow constant propagation: some URLs unresolved (ADR-017). Spring Boot 4 Jackson 3 packages: assumption, verified by the fixture only. Plugin dependency clashes with Maven libraries (shading since 0.4.1, ADR-132).
 - Swagger 2.0 conversion may change types or names; only fixture tests check it (ADR-030). Maven versions with `+` are refused (ADR-032). Verify with no fallback (ADR-034).
-- 0.1.0: no login rate limit in 0.1.0 (ADR-058, shared limit since 0.4.1 ADR-121); HSTS stays in browsers after a switch to plain HTTP; a Java client trusts only what its JDK trusts (ADR-133 gives the CA file); the initial `admin`/`password` account is open to the first visitor until its password changes (accepted by the user, REQ-038).
-- 0.1.0: JavaScript page has no automated test beyond the browser run (ADR-135); GHCR package visibility is the owner's setting.
+- 0.1.0: the initial `admin`/`password` account is open to the first visitor until its password changes (accepted by the user, REQ-038); JavaScript page has no automated test beyond the browser run (ADR-135); GHCR package visibility is the owner's setting; HSTS stays in browsers after a switch to plain HTTP; a Java client trusts only what its JDK trusts (ADR-133 gives the CA file).
 
-## Future work (from the 0.6.1 release consolidation)
+## Future work (from the 0.6.1 release consolidation, still open at 1.0.1 PLAN)
 
 - Correct `docs/code-architecture.md` (Principal Engineer): add `health` → `transport` and `store` → `transport` to the module graph and the table; check `store` → `settings` and `store` → `map` (no import found in `src/store`); check the multi-line `use crate::{...}` imports.
 - Verify on platforms before the next release that uses them: Safari with the plain loopback listener and the launcher (ADR-062, ADR-082, ADR-178); browser acceptance of the authority-signed certificate (ADR-180); macOS and Windows warnings (ADR-084).
@@ -334,12 +357,12 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - Consider the switch to `aws-lc-rs` as the rustls provider in a dedicated release with handshake tests (ADR-181).
 - Key-value backfill of former grants uses the first team name, SQL the lowest id (ADR-119 item 4, ADR-104): align later by team ids.
 - Open debt from 0.3.0 (ADR-099): start-up sweep of orphan documents; the memory engine offered in the set-up form only on loopback (the server refuses it off loopback).
-- Reload of the certificate from the command line is postponed (ADR-125).
-- Per-address login and registration limits behind a proxy need a trusted-proxy setting (ADR-122).
+- Per-address login and registration limits behind a proxy need a trusted-proxy setting (ADR-122): 1.0.1 adds it (ADR-189); CIDR entries and RFC 7239 `Forwarded` are future work.
 - Maven Central and the container image size remain to measure at each release (ADR-080, ADR-054).
+- 1.0.1 plan items for later: a Gradle example project (not asked); Gradle Plugin Portal (not chosen, ADR-197); certificate revocation and OCSP (roadmap "later"); REQ-088 and REQ-108 stay outside 1.0.1 (owner).
 
 ## Component map (see docs/code-architecture.md for the verified graph)
 
-Rust: `src/` modules account, admin, api (`api/`: account, endpoints, history, map, setup, teams), app, auth, config, control, definitions, error, health, launcher, map, mcp, model, resolve, rights, session, settings (`settings/`), splash (`splash/`), store (`store/`: backend, engine, postgres, mysql, sqlite, sql_common, provision, accounts, history, map, security, kv with memory, redis, dynamodb, cassandra), throttle, transport (`transport/`: certificate, hosts, issue, local_cert), ui, web; `lib.rs` and `main.rs` only wire them. Java: contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-maven-plugin (plus the examples in `example/`, outside the reactor).
+Rust: `src/` modules account, admin, api (`api/`: account, endpoints, history, map, setup, teams; 1.0.1 adds certificates and outage), app, auth, config, control, definitions (1.0.1: `api_version`), error, health, launcher, map, mcp (1.0.1: `declare_outage`), model, resolve, rights, session, settings (`settings/`; 1.0.1: `trusted_proxies`), splash (`splash/`), store (`store/`: backend, engine, postgres, mysql, sqlite, sql_common, provision, accounts, history, map, security, kv with memory, redis, dynamodb, cassandra), throttle, transport (`transport/`: certificate, hosts, issue, local_cert; 1.0.1 adds key_check and windows_acl), ui, web; `lib.rs` and `main.rs` only wire them. Java: contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-maven-plugin (plus the examples in `example/`, outside the reactor); 1.0.1 adds contract-runner, contract-gradle-plugin, contract-gradle-marker.
 
-Main flows: a publication (`api::publish`, the body read after the token check, `definitions::check_openapi` or `check_clients`, `Store::publish`); a read (`resolve`, `map`, `endpoints`); a write in one atomic step (`store` checks the owner, ADR-115); the plugin's publish and verify (`PublishRunner`, `VerifyRunner`, `ProjectAnalyzer`, `ClientAnalyzer`, `BrokerClient`, `ContractValidator`).
+Main flows: a publication (`api::publish`, the body read after the token check, `definitions::check_openapi` or `check_clients`, `Store::publish`; 1.0.1: digest comparison); a read (`resolve`, `map`, `endpoints`); a write in one atomic step (`store` checks the owner, ADR-115); the plugin's publish and verify (`PublishRunner`, `VerifyRunner`, `ProjectAnalyzer`, `ClientAnalyzer`, `BrokerClient`, `ContractValidator`; 1.0.1: moved to `contract-runner`, called by the Maven and Gradle plugins).

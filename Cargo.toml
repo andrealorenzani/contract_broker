@@ -1,6 +1,6 @@
 [package]
 name = "contract_broker"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
@@ -48,6 +48,10 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v7"] }
 x509-parser = "0.18.1"
+
+# The access list of private key files (REQ-150); nothing is added on other systems.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [dev-dependencies]
 futures-core = "0.3.31"

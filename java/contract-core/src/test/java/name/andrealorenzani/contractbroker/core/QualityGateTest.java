@@ -36,7 +36,7 @@ class QualityGateTest {
         first(JAVA.resolve("pom.xml"), "contract-broker-parent</artifactId>\\s*<version>([^<]+)<"));
     Matcher modules = Pattern.compile("<module>([^<]+)</module>").matcher(parent);
     List<String> names = modules.results().map(r -> r.group(1)).toList();
-    assertEquals(5, names.size(), names.toString());
+    assertEquals(8, names.size(), names.toString());
     for (String module : names) {
       Path pom = JAVA.resolve(module).resolve("pom.xml");
       assertEquals(

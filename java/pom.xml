@@ -6,7 +6,7 @@
 
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-broker-parent</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
   <packaging>pom</packaging>
 
   <name>contract-broker-parent</name>
@@ -35,7 +35,10 @@
     <module>contract-core</module>
     <module>contract-broker-client</module>
     <module>contract-analysis</module>
+    <module>contract-runner</module>
     <module>contract-maven-plugin</module>
+    <module>contract-gradle-plugin</module>
+    <module>contract-gradle-marker</module>
   </modules>
 
   <properties>
@@ -60,6 +63,11 @@
     <spring7.version>7.0.10</spring7.version>
     <spring-boot4.version>4.1.2</spring-boot4.version>
     <jackson3.version>3.1.7</jackson3.version>
+    <camel3.version>3.22.4</camel3.version>
+    <!-- The last release of the component. -->
+    <camel-ahc.version>3.18.8</camel-ahc.version>
+    <kotlin.version>2.5.0</kotlin.version>
+    <kotlinx-coroutines.version>1.11.0</kotlinx-coroutines.version>
   </properties>
 
   <dependencyManagement>

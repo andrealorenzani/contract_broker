@@ -217,7 +217,13 @@ async fn mcp_offers_the_map_and_the_faults_with_the_token_rules() {
     names.sort_unstable();
     assert_eq!(
         names,
-        ["broker_faults", "broker_map", "clear_fault", "set_fault"]
+        [
+            "broker_faults",
+            "broker_map",
+            "clear_fault",
+            "declare_outage",
+            "set_fault"
+        ]
     );
 
     let map = tool(&app, &[], "broker_map", json!({})).await;
@@ -242,6 +248,44 @@ async fn mcp_offers_the_map_and_the_faults_with_the_token_rules() {
     let origin = [("origin", "https://evil.example")];
     let foreign = rpc(&app, &origin, "tools/list", json!({})).await;
     assert_eq!(foreign.status, StatusCode::FORBIDDEN, "{}", foreign.text);
+}
+
+// covers: REQ-166, REQ-065
+#[tokio::test]
+async fn mcp_declares_an_outage_as_the_rest_route_does() {
+    let (app, token) = world().await;
+    let (stranger, _) = app.db.team("stranger", &["lonely"]).await;
+    let booking = json!({"service": "booking"});
+    let bearer = |token: &str| format!("Bearer {token}");
+    for headers in [None, Some(bearer(&stranger))] {
+        let auth: Vec<(&str, &str)> = headers
+            .iter()
+            .map(|value| (header::AUTHORIZATION.as_str(), value.as_str()))
+            .collect();
+        let refused = tool(&app, &auth, "declare_outage", booking.clone()).await;
+        assert_eq!(refused["isError"], true, "{refused}");
+    }
+    assert!(app.db.store.faults().await.unwrap().is_empty());
+    let events = async || {
+        let all = app.get("/api/v1/history/outages").await.json();
+        all["outages"].as_array().unwrap().len()
+    };
+    let before = events().await;
+
+    let value = bearer(&token);
+    let auth = [(header::AUTHORIZATION.as_str(), value.as_str())];
+    let declared = tool(&app, &auth, "declare_outage", booking).await;
+    assert_ne!(declared["isError"], true, "{declared}");
+    assert!(!declared.to_string().contains(&token));
+    assert_eq!(app.db.store.faults().await.unwrap()[0].service, "booking");
+    assert_eq!(events().await, before + 1);
+
+    let path = "/api/v1/services/booking/outage";
+    let rest = app
+        .send(Method::POST, path, Some(&token), Body::empty())
+        .await;
+    assert_eq!(rest.status, StatusCode::OK, "{}", rest.text);
+    assert_eq!(declared["structuredContent"], rest.json());
 }
 
 // covers: REQ-053, REQ-054, REQ-055

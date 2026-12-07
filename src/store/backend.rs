@@ -203,6 +203,7 @@ impl SecurityStore for Backend {
     }
 
     forward!(SecurityStore {
+        fn forgive_attempt(key: &str, rule: &Throttle) -> ();
         fn forget_attempts(key: &str) -> ();
         fn add_audit(event: &AuditEvent) -> ();
         fn audit_events(kind: Option<AuditKind>, before: Option<&str>, limit: i64)

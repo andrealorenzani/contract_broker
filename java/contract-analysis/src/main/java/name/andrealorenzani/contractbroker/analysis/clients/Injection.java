@@ -271,7 +271,8 @@ final class Injection {
   private boolean isHttpComponent(String type) {
     String current = type;
     while (current != null) {
-      if (current.equals("org/apache/camel/component/http/HttpComponent")) {
+      if (current.equals("org/apache/camel/component/http/HttpComponent")
+          || current.equals("org/apache/camel/component/ahc/AhcComponent")) {
         return true;
       }
       current = engine.classes().find(current).map(c -> c.superName).orElse(null);

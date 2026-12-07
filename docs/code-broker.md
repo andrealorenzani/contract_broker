@@ -63,7 +63,7 @@ The database tables are created or updated at start-up. Log lines are coloured o
 
 `contract_broker certificate [--name N]... [--days D] [--ca P] [--ca-key P] [--certificate P] [--key P] [--force]` (`src/transport/issue.rs`, arguments `config::CertificateArgs`). It makes four files, by default in the `tls` folder of the settings (created `0700`): `ca.crt` and `ca.key` (the authority, trusted by clients, never read by `serve`) and `broker.crt` and `broker.key` (the server pair `serve` loads). Rules: names are DNS names (labels 1 to 63 of letters, digits and `-`, no leading or trailing `-`, at most 253 characters) or IP addresses, at most 20, default `localhost` and `127.0.0.1`, for the server certificate only; days 1 to 825 (default 365) for the server certificate, the authority has 3650 (`AUTHORITY_DAYS`); any existing file of the four is refused unless `--force`; keys are created new with mode `0600` (Unix) before any byte; the files written by a failed run are removed; the report names paths, names, both end dates and `authority: kept` or `authority: new ... clients must take the new ca certificate`, never a key.
 
-`--force` replaces the server pair and reuses the authority when `authority_usable` holds (its key loads, the certificate is a CA made for that key, it is valid beyond the new server end); otherwise both authority files are replaced.
+`--force` replaces the server pair. The authority is kept while its key loads and it stays valid beyond the new server end and for more than 30 days; otherwise it is issued again with the same key and name (clients take the new `ca.crt`), and without a usable key a new authority is made (`write_set`). The configuration page calls `write_set` (make) and `renew` (refused without the authority and its key; keeps the current names). Every file is written beside its place and then renamed.
 
 Certificates (`transport::local_cert`, rcgen, ECDSA P-256 PKCS#8, serial 16 random bytes, positive): `generate_authority` (CA critical, key usages certificate and CRL signing, no names, CN `contract_broker local CA`), `generate_signed(spec, authority_key_pem)` (not a CA, digital signature, server authentication, exactly the SANs, CN the first name, signed with the authority key; the issuer is rebuilt from the fixed authority name and usages, so the authority certificate is never parsed back) and `generate` (self-signed non-CA, the launcher's `ensure`). Finding that led to the split: rustls (webpki) refuses a CA certificate as the server's own (`CaUsedAsEndEntity`); with the split a rustls client that trusts `ca.crt` verifies the name for real (`tests/broker/certificate.rs`), and the JDK trusts `ca.crt` for the signed server certificate (`TrustedCertificatesTest`).
 
@@ -115,11 +115,12 @@ Further routes (paths under `/api/v1`):
 |---|---|---|
 | `PUT /services/{service}/registration`, body `{}` or `{"alias":"..."}` | team token | 201 registered, 204 already yours, 403 another team's, 409 name or alias taken |
 | `GET /teams`, `GET /teams/{team}` | open | teams with their services |
-| `GET /endpoints?service&team&method&path&version` | open | at most 1000 endpoints and `truncated`; latest version unless one is given |
+| `GET /endpoints?service&team&method&path&version&apiVersion` | open | at most 1000 endpoints and `truncated`; latest version unless one is given; `apiVersion` is `v<digits>` or `unversioned` |
 | `POST /admin/users` | administrator | 201, the password is temporary |
 | `PUT /admin/settings/running`, `.../startup` | administrator | 204, saved to the settings file |
 | `PUT /admin/services/{service}/team`, body `{"team":"..."}` | administrator | 204; 404 unknown service, unknown or removed team |
 | `DELETE /admin/teams/{team}` | writer, administrator | 204, the team and its services are removed |
+| `GET\|POST /admin/certificates`, `POST .../renew`, `GET .../authority`, `POST .../reload` | administrator | the certificate set ([certificates](code-security.md)) |
 
 Scripts that use the session routes send `Content-Type: application/json` on every write (sign-in, registration and `DELETE` included), and, once signed in, the cookie and `X-CSRF-Token`:
 

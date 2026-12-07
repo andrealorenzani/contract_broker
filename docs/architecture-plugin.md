@@ -100,3 +100,9 @@ From 0.4.0 the verify and publish phases first call the registration route, so a
 - Spring Boot 4 may use the Jackson 3 packages (assumption, to verify on a fixture); the detectors must then cover both annotation packages.
 - Plugin dependencies (ASM, Jackson, swagger-models, the Swagger converter) may clash with Maven's own libraries; no shading in 0.0.1.
 - A Swagger 2.0 conversion may change types or names of a file: the logged warnings say so, and only fixture tests check the conversion.
+
+## 1.0.1 (planned): shared runner, trust files, Gradle
+
+- The publish and verify flows move to `java/contract-runner` (ADR-198), used by this Maven plugin and by the Gradle plugin ([build tools](architecture-build-tools.md)). The Maven plugin keeps only the Maven wiring; its tests are the regression.
+- `caCertificate` (REQ-154, ADR-191): one or more authority files separated by commas, all trusted through one trust store; without it the JDK trust store, as before.
+- Camel 3 and YAML routes and camel-ahc: see [camel](architecture-camel.md). Kotlin: see [build tools](architecture-build-tools.md).

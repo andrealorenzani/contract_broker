@@ -51,6 +51,19 @@ jobs:
       - name: Released docs are unchanged
         run: scripts/release-guard.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
 
+  windows-keys:
+    name: key file permissions on Windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The access control lists exist on Windows only, so their tests run here.
+      - run: cargo test --locked --lib -- windows_acl key_check
+
   workflow-lint:
     name: workflow lint
     runs-on: ubuntu-24.04
@@ -249,7 +262,10 @@ jobs:
         id: maven-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.m2/repository
+          # The Gradle distributions are those the tests of the Gradle plugin run on.
+          path: |
+            ~/.m2/repository
+            ~/.gradle/wrapper/dists
           key: maven-${{ runner.os }}-${{ steps.month.outputs.value }}-${{ hashFiles('java/**/pom.xml') }}
           restore-keys: |
             maven-${{ runner.os }}-${{ steps.month.outputs.value }}-
@@ -283,7 +299,10 @@ jobs:
         if: always() && steps.maven-cache.outputs.cache-primary-key != '' && steps.maven-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.m2/repository
+          # The Gradle distributions are those the tests of the Gradle plugin run on.
+          path: |
+            ~/.m2/repository
+            ~/.gradle/wrapper/dists
           key: ${{ steps.maven-cache.outputs.cache-primary-key }}${{ job.status != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
 

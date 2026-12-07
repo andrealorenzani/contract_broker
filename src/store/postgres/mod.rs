@@ -22,6 +22,7 @@ use super::{
     Registration, Result, Run, ServiceInfo, Status, Store, StoreError, TeamOverview, TokenInfo,
     VersionInfo,
 };
+use crate::definitions;
 use crate::model::{DatabaseName, Environment, ProviderName, ServiceName, TeamName, Version};
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations/postgres");
@@ -247,6 +248,68 @@ async fn owned(tx: &mut Transaction<'_, Postgres>, service: &str, team: i64) -> 
     }
 }
 
+/// The stored definition a publication would replace, with its digest when it has one.
+async fn previous(
+    tx: &mut Transaction<'_, Postgres>,
+    service: &str,
+    version: &str,
+    publication: &Publication,
+) -> Result<Option<(Option<Value>, Option<String>)>> {
+    let statement = match publication {
+        Publication::Endpoints => {
+            "SELECT endpoints AS document, endpoints_sha256 AS sha256 FROM service_versions
+              WHERE service = $1 AND version = $2"
+        }
+        Publication::Clients => {
+            "SELECT clients AS document, clients_sha256 AS sha256 FROM service_versions
+              WHERE service = $1 AND version = $2"
+        }
+        Publication::External(_) => {
+            "SELECT document, sha256 FROM external_swaggers
+              WHERE service = $1 AND version = $2 AND provider = $3"
+        }
+    };
+    let mut query = sqlx::query(statement).bind(service).bind(version);
+    if let Publication::External(provider) = publication {
+        query = query.bind(provider.as_str());
+    }
+    query
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|row| Ok((row.try_get("document")?, row.try_get("sha256")?)))
+        .transpose()
+}
+
+async fn set_digest(
+    tx: &mut Transaction<'_, Postgres>,
+    service: &str,
+    version: &str,
+    publication: &Publication,
+    digest: &str,
+) -> Result<()> {
+    let statement = match publication {
+        Publication::Endpoints => {
+            "UPDATE service_versions SET endpoints_sha256 = $3 WHERE service = $1 AND version = $2"
+        }
+        Publication::Clients => {
+            "UPDATE service_versions SET clients_sha256 = $3 WHERE service = $1 AND version = $2"
+        }
+        Publication::External(_) => {
+            "UPDATE external_swaggers SET sha256 = $3
+              WHERE service = $1 AND version = $2 AND provider = $4"
+        }
+    };
+    let mut query = sqlx::query(statement)
+        .bind(service)
+        .bind(version)
+        .bind(digest);
+    if let Publication::External(provider) = publication {
+        query = query.bind(provider.as_str());
+    }
+    query.execute(&mut **tx).await?;
+    Ok(())
+}
+
 /// Starts a write to a service by a team token, with everything the write depends on locked.
 async fn token_write(
     pool: &PgPool,
@@ -401,6 +464,29 @@ impl Store for PgStore {
         .bind(version.as_str())
         .execute(&mut *tx)
         .await?;
+        let digest = definitions::digest(document);
+        let previous = previous(&mut tx, service.as_str(), version.as_str(), publication).await?;
+        if let Some((Some(old), None)) = &previous
+            && definitions::digest(old) == digest
+        {
+            // Published before the digests were kept: it gets one now, and nothing else.
+            set_digest(
+                &mut tx,
+                service.as_str(),
+                version.as_str(),
+                publication,
+                &digest,
+            )
+            .await?;
+            tx.commit().await?;
+            return Ok(());
+        }
+        let replaced = match previous {
+            Some((_, Some(old))) if old == digest => return Ok(()),
+            Some((Some(old), None)) => Some(definitions::digest(&old)),
+            Some((_, old)) => old,
+            None => None,
+        };
         let (kind, provider) = match publication {
             Publication::Endpoints => ("endpoints", None),
             Publication::Clients => ("clients", None),
@@ -430,6 +516,32 @@ impl Store for PgStore {
             write = write.bind(provider);
         }
         write.execute(&mut *tx).await?;
+        set_digest(
+            &mut tx,
+            service.as_str(),
+            version.as_str(),
+            publication,
+            &digest,
+        )
+        .await?;
+        if let Some(old) = replaced {
+            let team: String = sqlx::query_scalar(
+                "SELECT t.name FROM teams t JOIN api_tokens a ON a.team_id = t.id WHERE a.id = $1",
+            )
+            .bind(token_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let event = AuditEvent::version_changed(
+                &team,
+                token_id,
+                service.as_str(),
+                version.as_str(),
+                publication,
+                &old,
+                &digest,
+            );
+            security::insert_audit(&mut *tx, &event).await?;
+        }
         if *publication == Publication::Clients {
             map::record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
         }

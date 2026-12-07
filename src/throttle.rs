@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! Limits on repeated attempts: sign-ins of one account and registrations from one address.
+//! Limits on repeated attempts: sign-ins of one account and from one address, and registrations
+//! from one address.
 //! The rule is pure; every store applies it to its stored [`Tally`] in one atomic step.
 
 use std::time::Duration;
@@ -20,7 +21,7 @@ pub struct Throttle {
     pub lock: Option<Duration>,
 }
 
-/// Sign-ins of one account: 5 in 10 minutes without a success lock it for 15 minutes.
+/// Sign-ins of one account, or from one address: 5 failed in 10 minutes lock it for 15 minutes.
 pub const SIGN_IN: Throttle = Throttle {
     window: Duration::from_secs(10 * 60),
     limit: 5,
@@ -66,10 +67,20 @@ impl Tally {
         if let Some(lock) = rule.lock
             && self.hits.len() == rule.limit
         {
+            // The hits stay until the window passes (it is shorter than the lock), so that
+            // [`Tally::forgive`] can take the last one back.
             self.locked_until = now.saturating_add(micros(lock));
-            self.hits.clear();
         }
         true
+    }
+
+    /// Takes back the last counted attempt, which turned out not to be a failure, and the lock
+    /// that it caused.
+    pub fn forgive(&mut self, rule: &Throttle) {
+        self.hits.pop();
+        if self.hits.len() < rule.limit {
+            self.locked_until = 0;
+        }
     }
 
     /// When nothing stored here matters any more.
@@ -122,6 +133,24 @@ mod tests {
             assert!(slow.attempt(&SIGN_IN, at(n * 3)), "{n}");
         }
         assert_eq!(slow.expires(&SIGN_IN), at(57 + 10).timestamp_micros());
+    }
+
+    // covers: REQ-155
+    #[test]
+    fn a_success_takes_back_its_own_attempt_and_no_other() {
+        let now = Utc::now();
+        let mut tally = Tally::default();
+        for _ in 0..4 {
+            assert!(tally.attempt(&SIGN_IN, now));
+        }
+        // Any number of successful sign-ins between the failures never locks.
+        for _ in 0..20 {
+            assert!(tally.attempt(&SIGN_IN, now));
+            tally.forgive(&SIGN_IN);
+        }
+        // The fifth failure does, and a success does not reset what failed before it.
+        assert!(tally.attempt(&SIGN_IN, now));
+        assert!(!tally.attempt(&SIGN_IN, now));
     }
 
     // covers: REQ-094

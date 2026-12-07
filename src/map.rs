@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::Severity;
+use crate::{definitions::api_version, model::Severity};
 
 /// A service with its alias.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,6 +148,28 @@ pub struct Edge {
     pub callee: String,
     /// Number of calls.
     pub count: i64,
+    /// The endpoints called, in order, each once.
+    pub endpoints: Vec<Called>,
+}
+
+/// An endpoint of a line.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Called {
+    /// Method and path template.
+    pub endpoint: String,
+    /// The API version of the path; absent for an unversioned one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api_version: Option<String>,
+}
+
+impl Called {
+    fn new(endpoint: &str) -> Self {
+        Self {
+            endpoint: endpoint.to_owned(),
+            api_version: api_version(endpoint).map(str::to_owned),
+        }
+    }
 }
 
 /// Colour of a notification.
@@ -268,12 +290,14 @@ pub fn affected(down: &str, data: &MapData) -> Vec<AffectedComponent> {
 /// that match nothing, and notifies the direct neighbours of every fault.
 pub fn build(data: MapData) -> Map {
     let names = names(&data.services);
-    let mut edges: BTreeMap<(&str, &str), i64> = BTreeMap::new();
+    let mut edges: BTreeMap<(&str, &str), (i64, BTreeSet<Called>)> = BTreeMap::new();
     for call in &data.calls {
         if let Some(callee) = names.get(call.provider.as_str())
             && *callee != call.caller
         {
-            *edges.entry((&call.caller, callee)).or_default() += call.count;
+            let (count, endpoints) = edges.entry((&call.caller, callee)).or_default();
+            *count += call.count;
+            endpoints.extend(call.details.iter().map(|d| Called::new(&d.endpoint)));
         }
     }
     let faults: HashMap<&str, &Fault> = data
@@ -299,10 +323,11 @@ pub fn build(data: MapData) -> Map {
     }
     let calls = edges
         .into_iter()
-        .map(|((caller, callee), count)| Edge {
+        .map(|((caller, callee), (count, endpoints))| Edge {
             caller: caller.to_owned(),
             callee: callee.to_owned(),
             count,
+            endpoints: endpoints.into_iter().collect(),
         })
         .collect();
     let mut services: Vec<Service> = data
@@ -365,6 +390,43 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    // covers: REQ-157, REQ-158
+    #[test]
+    fn a_line_lists_its_endpoints_with_their_api_version() {
+        let call = |endpoint: &str| CallDetail {
+            endpoint: endpoint.into(),
+            severity: Severity::default(),
+        };
+        let mut data = data(&[]);
+        let raw = |details: Vec<CallDetail>| RawCall {
+            caller: "billing".into(),
+            provider: "orders".into(),
+            count: 2,
+            details,
+        };
+        data.services = ["billing", "orders"]
+            .map(|name| Node {
+                name: name.into(),
+                alias: None,
+                team: None,
+            })
+            .into();
+        data.calls = vec![
+            raw(vec![call("GET /v2/orders"), call("GET /health")]),
+            raw(vec![call("GET /api/v1/orders"), call("GET /health")]),
+        ];
+        let map = build(data);
+        assert_eq!(map.calls[0].count, 4);
+        assert_eq!(
+            serde_json::to_value(&map.calls[0].endpoints).unwrap(),
+            serde_json::json!([
+                {"endpoint": "GET /api/v1/orders", "apiVersion": "v1"},
+                {"endpoint": "GET /health"},
+                {"endpoint": "GET /v2/orders", "apiVersion": "v2"}
+            ])
+        );
     }
 
     // covers: REQ-054, REQ-055

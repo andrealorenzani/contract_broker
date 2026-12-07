@@ -1,6 +1,6 @@
 # Code: module architecture
 
-How the modules of the broker and of the Maven plugin depend on each other and how a request
+How the modules of the broker and of the build plugins depend on each other and how a request
 travels through them. Every box is a real module (`src/<name>.rs` or `src/<name>/`, Java module
 under `java/`); the edges are the `crate::` paths outside the test code (single-line `use`, multi-line
 `use crate::{...}` blocks and inline `crate::x::f()` calls).
@@ -169,27 +169,30 @@ No background task runs besides the listeners and their connections: the start-u
 (`control::clean`) runs once before the listeners open, and settings changes are serialised
 by a `tokio::sync::Mutex` inside `Control`.
 
-## Maven plugin: module dependencies
+## Maven and Gradle plugins: module dependencies
 
 ```mermaid
 graph TD
-  plugin[contract-maven-plugin] --> analysis[contract-analysis]
-  plugin --> client[contract-broker-client]
-  plugin --> core[contract-core]
-  plugin --> annotations[contract-annotations]
+  plugin[contract-maven-plugin] --> runner[contract-runner]
+  gradle[contract-gradle-plugin] --> runner
+  marker[contract-gradle-marker] --> gradle
+  runner --> analysis[contract-analysis]
+  runner --> client[contract-broker-client]
+  runner --> core[contract-core]
+  analysis --> annotations[contract-annotations]
   analysis --> core
   analysis --> annotations
   client --> core
 ```
 
-## Maven plugin: the publish and verify flow
+## The publish and verify flow
 
 ```mermaid
 graph LR
-  Mojo["PublishMojo / VerifyMojo<br/>(AbstractContractMojo, Settings)"] --> Runner["PublishRunner / VerifyRunner"]
+  Mojo["PublishMojo / VerifyMojo (Maven)<br/>PublishTask / VerifyTask (Gradle)"] --> Runner["PublishRunner / VerifyRunner"]
   Runner --> Analyzer["analysis: ProjectAnalyzer"]
   Analyzer --> Endpoints["EndpointExtractor<br/>(controllers, Camel REST)"]
-  Analyzer --> Clients["clients: ClientAnalyzer<br/>(Engine interpreter, library models, XmlRoutes)"]
+  Analyzer --> Clients["clients: ClientAnalyzer<br/>(Engine interpreter, library models, XmlRoutes, YamlRoutes)"]
   Runner --> Client["broker-client: BrokerClient<br/>(BrokerAddress, TrustedCertificates)"]
   Runner --> Check["core: ContractValidator,<br/>SchemaCompatibility, Report"]
   Client -->|"HTTPS, team token"| Broker["broker REST API"]

@@ -15,7 +15,6 @@ Roadmap items that are not in version 0.4.1. Each one needs either an owner deci
 - Per-client request limit (a shared address would be limited for all its users).
 - Deleting accounts.
 - Pagination of the REST list responses and of the user and team lists (changes the API).
-- Declaring an outage through MCP (a new write surface).
 - Fault notifications beyond direct callers; faults affecting verification or deployments.
 - Outage reports by monitoring tools (a new token scope).
 - Bulk declaration of external providers; the stricter defaults for them.
@@ -47,7 +46,7 @@ Roadmap items that are not in version 0.4.1. Each one needs either an owner deci
 
 ## New scope, not asked for yet
 
-- Gradle support; Spring Boot 2.x support; more HTTP libraries (Apache HttpClient, Retrofit); other protocols (gRPC, GraphQL, messaging); Kotlin projects.
+- Spring Boot 2.x support; other protocols (gRPC, GraphQL, messaging). Gradle, Kotlin and Camel 3 are planned for 1.0.1 (see [Gradle and Kotlin](business-build-tools.md)).
 - Swagger 2.0 conversion on the broker side.
 - Editing contract definitions in the web page.
 - Annotations used as meta-annotations, calls through interface dispatch, typed bodies of OkHttp and WebClient, list and map configuration properties, `@ConfigurationProperties` on `@Bean` methods.

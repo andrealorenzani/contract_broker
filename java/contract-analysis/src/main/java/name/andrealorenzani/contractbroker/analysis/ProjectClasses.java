@@ -35,7 +35,7 @@ public final class ProjectClasses implements AutoCloseable {
   private final List<Path> directories = new ArrayList<>();
   private final List<ZipFile> jars = new ArrayList<>();
   private final List<String> warnings = new ArrayList<>();
-  private Path root;
+  private final List<Path> roots = new ArrayList<>();
 
   private ProjectClasses() {}
 
@@ -47,11 +47,24 @@ public final class ProjectClasses implements AutoCloseable {
    */
   public static ProjectClasses open(Path classesDirectory, Collection<Path> classpath)
       throws AnalysisException {
+    return open(List.of(classesDirectory), classpath);
+  }
+
+  /**
+   * Reads every class of the output directories and opens the classpath.
+   *
+   * @param classesDirectories the compiled classes and resources of the project
+   * @param classpath jars and directories of the dependencies
+   */
+  public static ProjectClasses open(List<Path> classesDirectories, Collection<Path> classpath)
+      throws AnalysisException {
     ProjectClasses classes = new ProjectClasses();
     try {
-      if (Files.isDirectory(classesDirectory)) {
-        classes.root = classesDirectory;
-        classes.readProject(classesDirectory);
+      for (Path directory : classesDirectories) {
+        if (Files.isDirectory(directory)) {
+          classes.roots.add(directory);
+          classes.readProject(directory);
+        }
       }
       for (Path entry : classpath) {
         if (Files.isDirectory(entry)) {
@@ -98,9 +111,9 @@ public final class ProjectClasses implements AutoCloseable {
     }
   }
 
-  /** The directory of the compiled classes and resources of the project, when it exists. */
-  public Optional<Path> directory() {
-    return Optional.ofNullable(root);
+  /** The directories of the compiled classes and resources of the project that exist. */
+  public List<Path> directories() {
+    return roots;
   }
 
   /** The classes of the project, by internal name order. */

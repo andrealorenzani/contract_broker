@@ -44,10 +44,15 @@ use crate::error::ApiError;
 mod certificate;
 mod hosts;
 pub mod issue;
+mod key_check;
 pub mod local_cert;
+mod proxies;
+pub(crate) mod windows_acl;
 
 pub use certificate::{Certificates, EXPIRY_WARNING_DAYS, Expiry, ExpiryState};
 pub use hosts::{HostNames, parse_host_names};
+use key_check::check_private;
+pub use proxies::{client_address, parse_proxies};
 
 /// The address of the connection a request arrived on, as a request extension. No header can
 /// set it.
@@ -145,7 +150,7 @@ pub enum TransportError {
     /// Other accounts can read the private key.
     #[error(
         "the TLS key file {0} is readable by its group or by others: make it private to the \
-         broker's user (chmod 0400 {0})"
+         broker's user (chmod 0400 {0}; on Windows, remove the other accounts from its access list)"
     )]
     ExposedKey(PathBuf),
     /// The key does not belong to the certificate, or TLS refuses them.
@@ -292,23 +297,6 @@ fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> TransportError {
 
 fn read(path: &Path) -> Result<Vec<u8>, TransportError> {
     std::fs::read(path).map_err(unreadable(path))
-}
-
-#[cfg(unix)]
-fn check_private(path: &Path) -> Result<(), TransportError> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let metadata = std::fs::metadata(path).map_err(unreadable(path))?;
-    if metadata.permissions().mode() & 0o077 == 0 {
-        Ok(())
-    } else {
-        Err(TransportError::ExposedKey(path.to_owned()))
-    }
-}
-
-#[cfg(not(unix))]
-fn check_private(_path: &Path) -> Result<(), TransportError> {
-    Ok(())
 }
 
 async fn add_hsts(mut response: Response) -> Response {
