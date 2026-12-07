@@ -101,7 +101,7 @@ The no-command launcher (REQ-046) always serves HTTPS on its loopback listener, 
 - **Startup refuses without a pair** (ADR-170, ADR-172); the default pair in the settings folder (ADR-172). The pair is the server certificate and its key: a CA used as server certificate is refused by rustls, so the command signs the server certificate with a separate authority (ADR-180).
 - Crates: `tokio-rustls` 0.26.6, `rustls` 0.23.46 (`ring`, `std`), `rustls-pki-types` 1.16.0, `hyper-util` 0.1.21 (`server-auto`, `tokio`); `rcgen` 0.14.10 (`ring`, PEM) for the launcher's and the command's certificate and the tests; `x509-parser` for reading certificates (see [quality](architecture-quality.md)).
 
-## Tests (0.6.1 target)
+## Tests (0.6.1)
 
 - Address rules: `127.0.0.1` accepted for the plain listener; `127.0.0.2`, `::1`, `localhost`, `0.0.0.0`, `::`, a LAN address and `::ffff:127.0.0.1` refused for it; any address accepted for the main listener with a pair; a half pair refused.
 - Certificate loading: missing file, invalid PEM, mismatched key, key readable by group or others (Unix), expired certificate, each refused with a message that names the file.

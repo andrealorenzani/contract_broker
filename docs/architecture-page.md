@@ -67,7 +67,7 @@ Rules of the page:
 - Pictures converted once: flood fill from the border and a width of 800 pixels; the splash is not converted (ADR-165).
 - Page facts checked by tests against the changelog and release notes; no fact from memory (ADR-166).
 
-## Security section (0.6.1, REQ-138, planned)
+## Security section (0.6.1, REQ-138)
 
 - The section says what was considered: every connection that leaves the machine is HTTPS (REQ-145); one team token per team for writes; reads open without a token; plain HTTP only on the same machine, stated as the accepted risk; the local certificate made by the command (REQ-146) and the double-click start; the accepted risks in plain words (same-machine plain HTTP, leaked token, open reads, self-signed certificate, public initial administrator).
 - The text is fixed by the business list; a test checks the section's key statements against it.

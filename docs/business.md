@@ -165,7 +165,6 @@ Everything below is implemented in 0.0.1. Requirements are in the sub-documents,
 
 - A faulty mark stays until someone clears it, even after the service recovers (0.2.0).
 - The local settings file (REQ-052) holds the database password; file permissions are the only protection (0.2.0).
-
 - Static analysis cannot see values computed only at runtime; such calls are reported as unresolved, not silently skipped.
 - Strict defaults can block a build on an external provider until it is declared or given a Swagger file.
 - The initial administrator `admin` / `password` is public until its password is changed: whoever reaches the broker first can take it (0.1.0, accepted by the user).

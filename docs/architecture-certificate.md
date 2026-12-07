@@ -1,4 +1,4 @@
-# Architecture: local certificate command (0.6.1, planned)
+# Architecture: local certificate command (0.6.1)
 
 Business rules: [broker, REQ-146 and REQ-147](business-broker.md); the plugin's `caCertificate` is [REQ-105](business-hardening.md). Decisions ADR-172, ADR-173 (superseded in part by ADR-180: the authority and the server certificate are separate) and ADR-174. The launcher keeps its own certificate: [transport](architecture-transport.md).
 

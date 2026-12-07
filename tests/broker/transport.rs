@@ -17,7 +17,6 @@ use contract_broker::{
 };
 use rustls::{
     ClientConfig, RootCertStore, SupportedProtocolVersion,
-    crypto::ring,
     pki_types::ServerName,
     version::{TLS12, TLS13},
 };
@@ -90,7 +89,7 @@ impl Certificate {
     fn client(&self, version: &'static SupportedProtocolVersion) -> TlsConnector {
         let mut roots = RootCertStore::empty();
         roots.add(self.der.clone()).unwrap();
-        let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        let config = ClientConfig::builder_with_provider(Arc::new(transport::crypto_provider()))
             .with_protocol_versions(&[version])
             .unwrap()
             .with_root_certificates(roots)

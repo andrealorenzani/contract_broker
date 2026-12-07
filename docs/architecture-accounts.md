@@ -65,7 +65,7 @@ Business rules: [accounts and roles](business-access.md). Design of the page tha
 - Local accounts in PostgreSQL, four fixed roles: no external identity service (single sign-on is future work).
 - Argon2id rather than bcrypt (72-byte input limit, not memory-hard) or PBKDF2 (weaker per unit of cost).
 - Opaque server-side sessions rather than a signed token, for immediate revocation.
-- No login rate limit in 0.1.0 (future work); the hash cost and the concurrency limit are the only brake.
+- Sign-in lock: 5 failed attempts within 10 minutes lock the account for 15 minutes (0.4.1); the hash cost and the concurrency limit are the other brakes.
 
 ## Known limitations
 

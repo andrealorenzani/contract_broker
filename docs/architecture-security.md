@@ -17,7 +17,7 @@
 |---|---|
 | Spoofing: a stolen team token writes for the team's services | token limited to the owned services of the team (REQ-031, REQ-072); revocation at once (REQ-030); revocation checked on every request |
 | Spoofing: a forged token or session | 256-bit random values; only SHA-256 hashes stored; lookup by hash |
-| Spoofing: guessing a password | Argon2id (cost per attempt, about 50 to 100 ms per try on the reference server); at most 4 hashes at a time; no login rate limit in 0.1.0 (residual, future work) |
+| Spoofing: guessing a password | Argon2id (cost per attempt, about 50 to 100 ms per try on the reference server); at most 4 hashes at a time; sign-in lock after 5 failed attempts in 10 minutes, for 15 minutes (0.4.1) |
 | Spoofing: an account name is probed | sign-in gives the same 401 for unknown, wrong and disabled; a dummy hash equalises the time (registration still reveals a taken name, 409) |
 | Spoofing: session fixation | a new session on each sign-in; the old one is deleted |
 | Spoofing: a fake broker answers the client | HTTPS with a certificate the client trusts (the browser, the JDK trust store of the plugin); the broker starts only with a certificate and key (REQ-147); the launcher and the command `certificate` make one (ADR-082, ADR-083, ADR-173); the user accepts a self-signed one once in the browser |
@@ -32,7 +32,7 @@
 | Information disclosure: settings page shows secrets | the settings view has no database user, password, token or session |
 | Information disclosure: database credentials | database URL from the environment; never logged |
 | Denial of service: slow or many connections | TLS handshake timeout 10 s; 30 s to read request headers, also on idle kept-alive connections; HTTP/1.1 only; at most 1024 open connections (0.1.0); request timeout |
-| Denial of service: large or many requests | body limit (10 MiB, 16 KiB for administration, 4 KiB for registration and sign-in) read after the check; pool limit; statement timeout; hashing limited to 4 at a time; password at most 1024 bytes; no per-client rate limit yet (reverse proxy recommended) |
+| Denial of service: large or many requests | body limit (10 MiB, 16 KiB for administration, 4 KiB for registration and sign-in) read after the check; pool limit; statement timeout; hashing limited to 4 at a time; password at most 1024 bytes; registration limit of 10 per hour per client address (0.4.1); no other rate limit (reverse proxy recommended) |
 | Elevation: a team writes to another team's service | scope check on every write, in the same request as the token check |
 | Elevation: an account gets rights of another role | rights decided only by `rights::allows`, checked by every handler; the role read from the database on each request; the last enabled administrator cannot be removed |
 | Elevation: the initial password stays | the forced change blocks every other call until the password is changed; data pages redirect to `/config` |
@@ -57,9 +57,9 @@
 
 ## Supply chain
 
-- Rust: `Cargo.lock` committed; dependencies from crates.io only; licences checked by hand in the crate list (all permissive, GPL-3.0 compatible; see the quality document). 0.1.0 adds `argon2` (MIT OR Apache-2.0) and the TLS crates `tokio-rustls`, `rustls` (ring provider, Apache-2.0 OR ISC OR MIT), `ring` (Apache-2.0 AND ISC), `rustls-pki-types`, `hyper-util` (MIT); `rcgen` (MIT OR Apache-2.0) is a runtime crate from 0.2.0 (the launcher's local certificate). Recommended later: `cargo audit` or `cargo deny` in CI (roadmap).
+- Rust: `Cargo.lock` committed; dependencies from crates.io only; CI runs `cargo deny` (advisories and licences) on every build. 0.1.0 adds `argon2` (MIT OR Apache-2.0) and the TLS crates `tokio-rustls`, `rustls` (ring provider, Apache-2.0 OR ISC OR MIT), `ring` (Apache-2.0 AND ISC), `rustls-pki-types`, `hyper-util` (MIT); `rcgen` (MIT OR Apache-2.0) is a runtime crate from 0.2.0 (the launcher's local certificate). `rcgen` (MIT OR Apache-2.0) and `x509-parser` (MIT OR Apache-2.0) serve the certificate command (0.6.1).
 - Container: base images `rust:1-bookworm` and `gcr.io/distroless/cc-debian12:nonroot`, pinned by tag (digest pinning later, roadmap).
-- Java: exact versions in the POMs; dependencies from Maven Central only; no shading. Recommended later: a dependency vulnerability scan in CI (roadmap).
+- Java: exact versions in the POMs; dependencies from Maven Central only; no shading. CI runs `osv-scanner` on the resolved Maven dependencies (CycloneDX list built from the POMs).
 - GitHub Actions: pinned by commit hash (already in `build.yml`); the container job adds the packages write permission for that job only.
 
 ## Additions in 0.2.0
@@ -86,7 +86,7 @@
 - Secrets: database passwords stay in the settings file (0600); the broker stores no cloud secret (DynamoDB uses the AWS default credential chain, ADR-092); driver error texts are cleaned before display.
 - Outage declaration: team token and ownership (the same scope as the mark); the body is not used; history is append-only, with no route that changes or removes an entry.
 - Memory engine: the initial administrator returns after each start; the engine is refused on any non-loopback address (ADR-091).
-- New dependency trees (`aws-sdk-dynamodb`, `scylla`, `redis`) are checked for licences at coding time; no RUSTSEC check in the suite yet (roadmap).
+- New dependency trees (`aws-sdk-dynamodb`, `scylla`, `redis`) are checked for licences at coding time; the `cargo deny` advisory check of CI covers them.
 
 ## Additions in 0.4.0
 
@@ -124,8 +124,8 @@
 - Reads are open to anyone who reaches the broker: a network control is required.
 - (0.6.1) Plain HTTP exists only on `127.0.0.1` (ADR-169): passwords, session cookies and team tokens sent over it can be read by other programs of the same machine (accepted by the user, option B; stated on the project page and in the README).
 - The launcher's certificate is self-signed: a user who accepts its warning for another program on the same loopback port trusts that program for the session (accepted; the address is printed in the console).
-- No login rate limit in 0.1.0 (see above); the certificate is renewed by a restart (ADR-061); a Safari user may be unable to sign in over `serve`'s plain loopback HTTP (ADR-062, to verify at release; the launcher is HTTPS, ADR-082).
+- The sign-in lock can be triggered for any account, administrators included (0.4.1); the certificate is renewed by a restart (ADR-061); a Safari user may be unable to sign in over `serve`'s plain loopback HTTP (ADR-062, to verify at release; the launcher is HTTPS, ADR-082).
 - Unsigned executables (ADR-084): Gatekeeper and SmartScreen may refuse or warn on the first run; no signing until the owner has a membership or certificate.
-- No login rate limit in 0.1.0; registration is open (business decisions); untrusted accounts accumulate until disabled.
+- Registration is open (business decision), limited per client address (0.4.1); untrusted accounts accumulate until disabled.
 - Administration by command line needs shell access to the broker host; the page needs a signed-in administrator.
 - The initial password is public in the documentation until the first change; whoever reaches a new broker first can sign in as `admin` (accepted by the user, ADR-048).

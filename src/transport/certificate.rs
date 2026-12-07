@@ -11,7 +11,6 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use rustls::{
-    crypto::ring,
     server::{ClientHello, ResolvesServerCert},
     sign::CertifiedKey,
 };
@@ -78,7 +77,7 @@ fn load_pair(certificate: &Path, key: &Path) -> Result<CertifiedKey, TransportEr
     check_private(key)?;
     let private = PrivateKeyDer::from_pem_slice(&read(key)?)
         .map_err(|_| TransportError::BadKey(key.to_owned()))?;
-    CertifiedKey::from_der(chain, private, &ring::default_provider()).map_err(|source| {
+    CertifiedKey::from_der(chain, private, &super::crypto_provider()).map_err(|source| {
         TransportError::Mismatch {
             certificate: certificate.to_owned(),
             key: key.to_owned(),

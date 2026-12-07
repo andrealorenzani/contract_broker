@@ -20,7 +20,7 @@ use axum::{
 use rustls::{
     ClientConfig, DigitallySignedStruct, SignatureScheme,
     client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
-    crypto::{CryptoProvider, ring, verify_tls12_signature, verify_tls13_signature},
+    crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature},
     pki_types::{CertificateDer, ServerName, UnixTime, pem::PemObject},
 };
 use tokio::{
@@ -139,7 +139,7 @@ fn connector(certificate: &Path) -> Result<TlsConnector, HealthError> {
         .and_then(|mut found| found.next())
         .and_then(Result::ok)
         .ok_or(HealthError::Certificate)?;
-    let provider = ring::default_provider();
+    let provider = crate::transport::crypto_provider();
     let verifier = Arc::new(Pinned {
         certificate: leaf,
         provider: provider.clone(),

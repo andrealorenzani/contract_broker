@@ -152,30 +152,45 @@ fn the_incident_tracking_section_explains_the_impact() {
 
 // covers: REQ-138
 #[test]
-fn the_security_section_states_the_measures_and_the_accepted_risks() {
+fn the_security_section_states_the_measures_and_links_the_remaining_limits() {
     let html = page();
     let part = section(&html, "security");
     assert!(part.contains("<h2>Security</h2>"));
     assert!(part.contains("images/security.png"));
     for word in [
         "every connection that leaves the machine is encrypted with HTTPS",
+        "TLS 1.3",
+        "<code>127.0.0.1</code>",
         "a token per team for writes",
         "reads are open without a token",
         "passwords, session cookies and tokens are sent over HTTPS",
         "over plain HTTP only on the same machine",
+        "Argon2id",
+        "initial administrator must change its password",
         "HTTPS with your own certificate",
-        "contract_broker certificate",
+        "certificate authority (CA) certificate",
         "server certificate signed by it",
+        "contract_broker certificate",
         "double-click start",
-        "plain HTTP on loopback sends passwords, session cookies and tokens unencrypted",
-        "other programs of that machine can read them",
-        "a leaked team token writes until it is revoked",
-        "reads are open to whoever reaches the broker",
-        "the local authority is not a trusted authority until you trust it",
-        "whoever holds its key can sign for any name",
-        "initial administrator is public until its password is changed",
     ] {
         assert!(part.contains(word), "{word}");
+    }
+    // The accepted risks are stated in the documentation, which the section links, not here.
+    let words = text(&part).to_lowercase();
+    for risk in [
+        "accepted risk",
+        "leaked",
+        "whoever reaches the broker",
+        "other programs of that machine",
+    ] {
+        assert!(!words.contains(risk), "{risk}");
+    }
+    for doc in ["docs/usage-limitations.md", "docs/architecture-security.md"] {
+        assert!(
+            part.contains(&format!("href=\"{REPOSITORY}/blob/main/{doc}\"")),
+            "{doc}"
+        );
+        assert!(root().join(doc).is_file(), "{doc}");
     }
 }
 
@@ -288,13 +303,9 @@ fn locked(name: &str) -> Vec<String> {
         .collect()
 }
 
-// covers: REQ-141
-#[test]
-fn the_libraries_section_lists_every_direct_library_with_holder_and_licence() {
-    let html = page();
-    let part = section(&html, "libraries");
-    let rows: Vec<Vec<String>> = part
-        .split("<tr>")
+/// The cells of every table row of a fragment.
+fn rows(html: &str) -> Vec<Vec<String>> {
+    html.split("<tr>")
         .skip(1)
         .map(|row| {
             row.split("<td>")
@@ -302,22 +313,57 @@ fn the_libraries_section_lists_every_direct_library_with_holder_and_licence() {
                 .map(|cell| text(cell.split("</td>").next().unwrap()))
                 .collect::<Vec<_>>()
         })
-        .filter(|cells: &Vec<String>| !cells.is_empty())
-        .collect();
-    for cells in &rows {
+        .filter(|cells| !cells.is_empty())
+        .collect()
+}
+
+/// The libraries that define what the broker does: web server, TLS and certificates, database
+/// drivers, password hashing, MCP, pages, command line and JSON.
+const BROKER_LIBRARIES: [&str; 15] = [
+    "axum",
+    "tokio",
+    "rustls",
+    "rcgen",
+    "x509-parser",
+    "sqlx",
+    "scylla",
+    "redis",
+    "aws-sdk-dynamodb",
+    "argon2",
+    "rmcp",
+    "askama",
+    "clap",
+    "serde",
+    "serde_json",
+];
+
+// covers: REQ-141
+#[test]
+fn the_libraries_section_lists_the_main_libraries_with_holder_and_licence() {
+    let html = page();
+    let part = section(&html, "libraries");
+    let (broker, plugin) = part
+        .split_once("<h3>Maven plugin (Java)</h3>")
+        .expect("a broker and a plugin table");
+    let (broker, plugin) = (rows(broker), rows(plugin));
+    for cells in broker.iter().chain(&plugin) {
         assert_eq!(cells.len(), 4, "{cells:?}");
         assert!(cells.iter().all(|c| !c.trim().is_empty()), "{cells:?}");
+        assert!(!cells[3].contains("TODO"), "{cells:?}");
     }
-    let names = direct_dependencies();
-    assert!(names.len() > 30, "{names:?}");
-    for name in &names {
+    // The most important libraries only, each a direct dependency at its locked version.
+    assert_eq!(broker.len(), BROKER_LIBRARIES.len(), "{broker:?}");
+    let direct = direct_dependencies();
+    for name in BROKER_LIBRARIES {
+        assert!(
+            direct.iter().any(|d| d == name),
+            "{name} is not a direct dependency"
+        );
         let versions = locked(name);
-        assert!(!versions.is_empty(), "{name} is not in Cargo.lock");
-        let listed = rows.iter().any(|cells| {
-            versions.iter().any(|v| {
-                cells[0].split('+').next()
-                    == Some(&format!("{name} {}", v.split('+').next().unwrap()))
-            })
+        let listed = broker.iter().any(|cells| {
+            versions
+                .iter()
+                .any(|v| cells[0] == format!("{name} {}", v.split('+').next().unwrap()))
         });
         assert!(listed, "{name} {versions:?} is not listed");
     }
@@ -325,7 +371,10 @@ fn the_libraries_section_lists_every_direct_library_with_holder_and_licence() {
     let pom = read("java/pom.xml");
     for (name, property) in [
         ("jackson-databind", "jackson.version"),
+        ("jackson-dataformat-yaml", "jackson.version"),
         ("swagger-parser-v3", "swagger-parser.version"),
+        ("swagger-parser-v2-converter", "swagger-parser.version"),
+        ("asm", "asm.version"),
         ("asm-tree", "asm.version"),
     ] {
         let tag = format!("<{property}>");
@@ -335,16 +384,17 @@ fn the_libraries_section_lists_every_direct_library_with_holder_and_licence() {
             .and_then(|r| r.split('<').next())
             .unwrap();
         assert!(
-            rows.iter().any(|c| c[0] == format!("{name} {version}")),
+            plugin.iter().any(|c| c[0] == format!("{name} {version}")),
             "{name} {version}"
         );
     }
+    assert_eq!(plugin.len(), 6, "{plugin:?}");
     // A holder that a package does not state is said so, never guessed.
     assert!(
-        rows.iter()
+        broker
+            .iter()
             .any(|c| c[2].contains("not stated by the package"))
     );
-    assert!(rows.iter().all(|c| !c[3].contains("TODO")));
 }
 
 // covers: REQ-142

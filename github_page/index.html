@@ -56,20 +56,15 @@
         <h2>Security</h2>
         <p>What was considered about security and TLS:</p>
         <ul>
-          <li>every connection that leaves the machine is encrypted with HTTPS, and the broker serves no other machine over plain HTTP;</li>
-          <li>a token per team for writes; reads are open without a token;</li>
+          <li>every connection that leaves the machine is encrypted with HTTPS (TLS 1.3), and the broker does not start without a certificate and its key;</li>
+          <li>plain HTTP only when asked for, on the loopback address <code>127.0.0.1</code>; connections from other machines are closed;</li>
+          <li>a token per team for writes, limited to the services of the team and revoked at once; reads are open without a token;</li>
           <li>passwords, session cookies and tokens are sent over HTTPS, and over plain HTTP only on the same machine;</li>
-          <li>HTTPS with your own certificate;</li>
-          <li>a local certificate authority and a server certificate signed by it, made by the broker command (<code>contract_broker certificate</code>), and a local certificate made by the double-click start.</li>
+          <li>passwords hashed with Argon2id; sessions end after 30 minutes unused or 12 hours; five failed sign-ins in ten minutes lock the account for 15 minutes; the initial administrator must change its password at the first sign-in;</li>
+          <li>HTTPS with your own certificate, or with a local certificate authority (CA) certificate, which browsers and clients trust, and a server certificate signed by it, which the broker serves, both made by the broker command (<code>contract_broker certificate</code>); the double-click start makes its own local certificate;</li>
+          <li>connections to a database on another machine use TLS unless that is explicitly switched off.</li>
         </ul>
-        <p>Accepted risks:</p>
-        <ul>
-          <li>on the same machine, plain HTTP on loopback sends passwords, session cookies and tokens unencrypted, so other programs of that machine can read them;</li>
-          <li>a leaked team token writes until it is revoked;</li>
-          <li>reads are open to whoever reaches the broker;</li>
-          <li>the local authority is not a trusted authority until you trust it, and whoever holds its key can sign for any name, so the key stays private;</li>
-          <li>the initial administrator is public until its password is changed.</li>
-        </ul>
+        <p>The limits that remain are listed in the <a href="https://github.com/andrealorenzani/contract_broker/blob/main/docs/usage-limitations.md">usage limitations</a> and in the <a href="https://github.com/andrealorenzani/contract_broker/blob/main/docs/architecture-security.md">security design</a>.</p>
       </div>
       <img src="images/security.png" alt="A detective with a magnifying glass watching a burglar who picks a lock" width="800" height="792">
     </section>
@@ -99,48 +94,25 @@
 
     <section id="libraries">
       <h2>Libraries</h2>
-      <p>The direct libraries of the broker and of the Maven plugin, with the description, copyright holder and licence their own packages state.</p>
+      <p>The main libraries of the broker and of the Maven plugin: the web server, TLS and certificates, the database drivers, password hashing, MCP, the pages, the command line, JSON, and the reading of OpenAPI documents and bytecode. Each with the description, copyright holder and licence its own package states.</p>
       <h3>Broker (Rust)</h3>
       <div class="scroll">
         <table>
           <tr><th>Library</th><th>What it is for</th><th>Copyright holder</th><th>Licence</th></tr>
           <tr><td>argon2 0.6.0</td><td>Pure Rust implementation of the Argon2 password hashing function with support for the Argon2d, Argon2i, and Argon2id algorithmic variants</td><td>Copyright (c) 2021-2026 The RustCrypto Project Developers</td><td>MIT OR Apache-2.0</td></tr>
           <tr><td>askama 0.16.1</td><td>Type-safe, compiled Jinja-like templates for Rust</td><td>Copyright (c) 2017-2020 Dirkjan Ochtman</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>aws-config 1.13.4</td><td>AWS SDK config and credential provider implementations.</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
-          <tr><td>aws-sdk-dynamodb 1.141.0</td><td>AWS SDK for Amazon DynamoDB</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
+          <tr><td>aws-sdk-dynamodb 1.141.0</td><td>AWS SDK for Amazon DynamoDB</td><td>Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved.</td><td>Apache-2.0</td></tr>
           <tr><td>axum 0.8.9</td><td>HTTP routing and request handling library that focuses on ergonomics and modularity</td><td>Copyright (c) 2019 axum Contributors</td><td>MIT</td></tr>
-          <tr><td>base64 0.23.1</td><td>encodes and decodes base64 as bytes or utf8</td><td>Copyright (c) 2025 Alice Maz, Marshall Pierce</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>chrono 0.4.45</td><td>Date and time library for Rust</td><td>Copyright (c) 2014, Kang Seonghoon.</td><td>MIT OR Apache-2.0</td></tr>
           <tr><td>clap 4.6.10</td><td>A simple to use, efficient, and full-featured Command Line Argument Parser</td><td>Copyright (c) Individual contributors</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>directories 6.0.0</td><td>A tiny mid-level library that provides platform-specific standard locations of directories for config, cache and other data on Linux, Windows and macOS by leveraging the mechanisms defined by the XDG base/user directory specifications on Linux, the Known Folder API on Windows, and the Standard Directory guidelines on macOS.</td><td>Copyright (c) 2018 directories-rs contributors</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>futures-util 0.3.34</td><td>Common utilities and extension traits for the futures-rs library.</td><td>Copyright (c) 2016 Alex Crichton</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>http-body-util 0.1.5</td><td>Combinators and adapters for HTTP request or response bodies.</td><td>Copyright (c) 2019-2026 Sean McArthur &amp; Hyper Contributors</td><td>MIT</td></tr>
-          <tr><td>hyper-util 0.1.21</td><td>hyper utilities</td><td>Copyright (c) 2023-2025 Sean McArthur</td><td>MIT</td></tr>
-          <tr><td>open 5.4.5</td><td>Open a path or URL using the program configured on the system</td><td>Copyright © 2015 Sebastian Thiel</td><td>MIT</td></tr>
-          <tr><td>rand 0.10.4</td><td>Random number generators and other randomness functionality.</td><td>Copyright 2018 Developers of the Rand project</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>rcgen 0.14.10</td><td>Rust X.509 certificate generator</td><td>Copyright (c) 2019-2026 est31 and contributors</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>redis 1.8.3</td><td>Redis driver for Rust.</td><td>Copyright (c) 2022 by redis-rs contributors</td><td>BSD-3-Clause</td></tr>
-          <tr><td>rmcp 3.12.1</td><td>Rust SDK for Model Context Protocol</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
-          <tr><td>rpassword 7.5.5</td><td>Read passwords in console applications (unix, windows, macos, wasm).</td><td>not stated by the package</td><td>Apache-2.0</td></tr>
-          <tr><td>rustls 0.23.46</td><td>Rustls is a modern TLS library written in Rust.</td><td>Copyright (c) 2016, Joseph Birr-Pixton</td><td>Apache-2.0 OR ISC OR MIT</td></tr>
-          <tr><td>rustls-native-certs 0.8.5</td><td>rustls-native-certs allows rustls to use the platform native certificate store</td><td>Copyright (c) 2016, Joseph Birr-Pixton</td><td>Apache-2.0 OR ISC OR MIT</td></tr>
-          <tr><td>rustls-pki-types 1.16.0</td><td>Shared types for the rustls PKI ecosystem</td><td>Copyright (c) 2023 Dirkjan Ochtman</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>rcgen 0.14.11</td><td>Rust X.509 certificate generator</td><td>Copyright (c) 2019-2026 est31 and contributors</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>redis 1.8.4</td><td>Redis driver for Rust.</td><td>Copyright (c) 2022 by redis-rs contributors</td><td>BSD-3-Clause</td></tr>
+          <tr><td>rmcp 3.12.1</td><td>Rust SDK for Model Context Protocol</td><td>Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.</td><td>Apache-2.0</td></tr>
+          <tr><td>rustls 0.23.48</td><td>Rustls is a modern TLS library written in Rust.</td><td>Copyright (c) 2016 Joseph Birr-Pixton</td><td>Apache-2.0 OR ISC OR MIT</td></tr>
           <tr><td>scylla 1.10.0</td><td>Async CQL driver for Rust, optimized for ScyllaDB, fully compatible with Apache Cassandra™</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
           <tr><td>serde 1.0.229</td><td>A generic serialization/deserialization framework</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>serde_json 1.0.154</td><td>A JSON serialization file format</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>sha2 0.11.2</td><td>Pure Rust implementation of the SHA-2 hash function family including SHA-224, SHA-256, SHA-384, and SHA-512.</td><td>Copyright (c) 2016-2026 The RustCrypto Project Developers</td><td>MIT OR Apache-2.0</td></tr>
+          <tr><td>serde_json 1.0.156</td><td>A JSON serialization file format</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
           <tr><td>sqlx 0.9.1</td><td>The Rust SQL Toolkit. An async, pure Rust SQL crate featuring compile-time checked queries without a DSL. Supports PostgreSQL, MySQL, and SQLite.</td><td>Copyright (C) SQLx Contributors</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>thiserror 2.0.21</td><td>derive(Error)</td><td>not stated by the package</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>time 0.3.55</td><td>Date and time library. Fully interoperable with the standard library. Mostly compatible with #![no_std].</td><td>Copyright (c) Jacob Pratt et al.</td><td>MIT OR Apache-2.0</td></tr>
           <tr><td>tokio 1.54.1</td><td>An event-driven, non-blocking I/O platform for writing asynchronous I/O backed applications.</td><td>Copyright (c) Tokio Contributors</td><td>MIT</td></tr>
-          <tr><td>tokio-rustls 0.26.6</td><td>Asynchronous TLS/SSL streams for Tokio using Rustls.</td><td>Copyright (c) 2017 quininer kel</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>toml 1.2.3</td><td>A native Rust encoder and decoder of TOML-formatted files and streams. Provides implementations of the standard Serialize/Deserialize traits for TOML data to facilitate deserializing and serializing Rust structures.</td><td>Copyright (c) Individual contributors</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>tower 0.5.3</td><td>Tower is a library of modular and reusable components for building robust clients and servers.</td><td>Copyright (c) 2019 Tower Contributors</td><td>MIT</td></tr>
-          <tr><td>tower-http 0.7.1</td><td>Tower middleware and utilities for HTTP clients and servers</td><td>Copyright (c) 2019-2021 Tower Contributors</td><td>MIT</td></tr>
-          <tr><td>tracing 0.1.44</td><td>Application-level tracing for Rust.</td><td>Copyright (c) 2019 Tokio Contributors</td><td>MIT</td></tr>
-          <tr><td>tracing-subscriber 0.3.23</td><td>Utilities for implementing and composing `tracing` subscribers.</td><td>Copyright (c) 2019 Tokio Contributors</td><td>MIT</td></tr>
-          <tr><td>url 2.5.9</td><td>URL library for Rust, based on the WHATWG URL Standard</td><td>Copyright (c) 2013-2025 The rust-url developers</td><td>MIT OR Apache-2.0</td></tr>
-          <tr><td>uuid 1.29.3</td><td>A library to generate and parse UUIDs.</td><td>Copyright (c) 2014 The Rust Project Developers</td><td>Apache-2.0 OR MIT</td></tr>
           <tr><td>x509-parser 0.18.1</td><td>Parser for the X.509 v3 format (RFC 5280 certificates)</td><td>Copyright (c) 2017 Pierre Chifflier</td><td>MIT OR Apache-2.0</td></tr>
         </table>
       </div>

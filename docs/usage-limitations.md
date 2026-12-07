@@ -10,7 +10,7 @@ Database and outages:
 - The operator runs and backs up each database server. The broker does not encrypt stored data: the SQLite file, the Redis and Cassandra servers and the DynamoDB tables are not encrypted by the broker.
 - The memory store keeps nothing across a restart.
 - The unencrypted opt-out sends the data unencrypted across the network; the broker writes a warning at start-up while it is set.
-- The DynamoDB engine has not been tested against AWS, and TLS to MySQL, Redis and Cassandra is not tested yet. DynamoDB uses on-demand billing, so the cost of each request falls on the owner account.
+- The DynamoDB engine has not been tested against AWS. TLS to MySQL, Redis and Cassandra is tested only against TLS-enabled containers (REQ-112). DynamoDB uses on-demand billing, so the cost of each request falls on the owner account.
 - An outage marks only the direct neighbours of the service on the map and does not fail builds.
 - The outage and broken-contract histories have no time limit and cannot be edited or deleted.
 - Cassandra uses the operating system root certificates only, so a private certificate authority cannot secure its connections.
@@ -37,7 +37,7 @@ Teams and ownership:
 
 - A writer cannot move or delete a single service; an administrator moves a service with `admin service assign`, and a single service cannot be deleted yet.
 - Removing a team deletes its services and their data, but keeps the broken-contract archive and the outage history; neither can be edited or deleted.
-- Moves, removals and assignments are not written to a history: only the logs show who made them.
+- Team removals and service reassignments are recorded in the audit history (REQ-090).
 - Each service has one owner, so a second team cannot publish under the same service name.
 
 Container:

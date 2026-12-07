@@ -208,13 +208,12 @@ pub async fn run(
         std::io::stdin().is_terminal(),
         |prompt| rpassword::prompt_password(prompt),
     )?;
-    match typed {
-        Some(line) => {
-            let input = &mut line.as_bytes();
-            run_with(cli.command, context, &SystemOpener, shutdown, input, out).await
-        }
-        None => run_with(cli.command, context, &SystemOpener, shutdown, input, out).await,
-    }
+    let mut line = typed.as_deref().map(str::as_bytes);
+    let input: &mut dyn Read = match &mut line {
+        Some(bytes) => bytes,
+        None => input,
+    };
+    run_with(cli.command, context, &SystemOpener, shutdown, input, out).await
 }
 
 /// The password of a command that needs one, asked without showing it when standard input is a
@@ -314,9 +313,8 @@ async fn run_service(
         certificates.check_start(Utc::now())?;
     }
     let memory = database.value.engine() == Some(Engine::Memory);
-    // The address that shows how far the broker is reachable: the main listener.
-    let widest = address;
-    if memory && !widest.ip().is_loopback() {
+    // The main listener shows how far the broker is reachable: the plain one is loopback only.
+    if memory && !address.ip().is_loopback() {
         return Err(AppError::MemoryNotLoopback);
     }
     let store = connect(&database.value, effective.pool()).await?;
@@ -338,7 +336,7 @@ async fn run_service(
     let backend = Backend::connected(store);
     let hosts = HostNames::new(effective.allowed_hosts.clone());
     let control = Control::new(context, backend.clone(), effective.pool(), None)
-        .listening_on(widest)
+        .listening_on(address)
         .with_hosts(hosts.clone())
         .with_certificates(certificates);
     let state = AppState {
@@ -346,13 +344,12 @@ async fn run_service(
         control: Some(Arc::new(control)),
         ..AppState::new(backend, effective.body_limit.value)
     };
+    let router = api::router(state, effective.timeout());
     let Some(plain) = plain else {
-        let router = api::router(state, effective.timeout());
         let limits = Limits::default();
         transport::serve_with(listener, router, mode, limits, hosts, shutdown).await?;
         return Ok(());
     };
-    let router = api::router(state, effective.timeout());
     let (stop, stopped) = tokio::sync::watch::channel(false);
     // Both listeners end on the one shutdown signal.
     let stopping = |mut stopped: tokio::sync::watch::Receiver<bool>| async move {

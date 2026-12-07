@@ -22,6 +22,9 @@ One binary, `contract_broker`, with two modes: the HTTP service and the administ
 | `ui` | sign-in, account, map, API and configuration pages and the embedded `static/app.js` and `static/style.css` |
 | `admin` | command-line administration of teams, tokens, services, accounts and faulty services |
 | `error` | `ApiError` and its JSON form |
+| `settings`, `control`, `launcher` | the settings file and its sources, the set-up and settings changes while running, the double-click start: [start and settings](code-start.md) |
+| `map`, `mcp` | the interaction map, faulty services and their impact; the MCP endpoint |
+| `health`, `throttle`, `splash` | `/health` and the `health` command; sign-in and registration limits; the splash screen |
 
 ## Running
 
@@ -106,7 +109,7 @@ A team writes only the services it owns; a service gets its owner by registratio
 
 Contract routes, bodies and error codes: [architecture of the broker](architecture-broker.md). Account and administration routes: [configuration page](architecture-config-page.md). Answers of the lists are objects (`services`, `versions`, `deployments`, `verifications`, `consumers`, `users`, `teams`, `settings`, `endpoints`); a resolved definition is `{"service", "version", "source", "definition"}`. The verification list holds the latest 50 runs, the web page the latest 20.
 
-Routes added in 0.4.0:
+Further routes (paths under `/api/v1`):
 
 | Route | Who | Answer |
 |---|---|---|

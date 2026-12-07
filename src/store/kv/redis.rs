@@ -81,7 +81,7 @@ impl RedisBackend {
     pub async fn connect(address: impl IntoConnectionInfo, namespace: &str) -> Result<Self> {
         // Several TLS libraries are linked: the one for `rediss` must be chosen. A second
         // call keeps the first choice.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::transport::crypto_provider().install_default();
         let client = Client::open(address).map_err(failure)?;
         let config = ConnectionManagerConfig::new().set_number_of_retries(1);
         let connection = ConnectionManager::new_with_config(client, config)

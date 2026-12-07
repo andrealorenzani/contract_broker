@@ -1,43 +1,20 @@
-# Architecture notes (AI)
+# Architecture notes (AI, owner: architect)
 
-## Index of human docs (managed)
+Version 0.6.1 (released with "Broker and plugin for Maven Camel and Spring"). Private notes: this file is the index; the decisions are in `ai-docs/architecture-adr.md` (ADR-001 to ADR-181, one line each for superseded ones).
+
+## Index
+
+### Sub-documents (ai-docs)
+
+- ai-docs/architecture-adr.md — ADR-001 to ADR-181 (context, choice, alternatives, reason; superseded ADRs as one line with the replacement); grep `^- ADR-NNN`.
+- ai-docs/architecture-plan-0.0.1.md to ai-docs/architecture-plan-0.6.1.md — the plans of 0.0.1 to 0.6.1 (ordered steps, tests per REQ, NFR, risks). They are archived at release in the latest `releases/<version> - <name>/docs/ai-docs/` (not indexed per plan; the command moves them after the snapshot).
+
+### Human docs (managed; `scripts/doc-index.sh`)
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
 - docs/architecture.md § Component map — L10-30 (21 lines)
 - docs/architecture.md § Sub-documents — L31-59 (29 lines)
 - docs/architecture.md § Main technical decisions — L60-86 (27 lines)
-- docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
-- docs/architecture-start.md § Launch — L5-12 (8 lines)
-- docs/architecture-start.md § Platforms — L13-22 (10 lines)
-- docs/architecture-start.md § Database states — L23-28 (6 lines)
-- docs/architecture-start.md § Database set-up (REQ-047, REQ-048) — L29-37 (9 lines)
-- docs/architecture-start.md § Settings file and precedence (REQ-051, REQ-052) — L38-46 (9 lines)
-- docs/architecture-start.md § Start-up settings in the interface (REQ-051) — L47-53 (7 lines)
-- docs/architecture-start.md § Command line (REQ-050) — L54-60 (7 lines)
-- docs/architecture-start.md § Security points — L61-68 (8 lines)
-- docs/architecture-start.md § Non-functional targets (0.2.0, assumptions, not measured) — L69-75 (7 lines)
-- docs/architecture-start.md § Components (Rust) — L76-87 (12 lines)
-- docs/architecture-start.md § Tests (for feature coverage) — L88-98 (11 lines)
-- docs/architecture-start.md § Known limitations — L99-105 (7 lines)
-- docs/architecture-map.md § Architecture: aliases, interaction map and faulty services (0.2.0) — L1-4 (4 lines)
-- docs/architecture-map.md § Service aliases (REQ-053, REQ-054) — L5-12 (8 lines)
-- docs/architecture-map.md § Interaction map (REQ-055) — L13-27 (15 lines)
-- docs/architecture-map.md § Faulty services (REQ-056, REQ-057, REQ-058) — L28-38 (11 lines)
-- docs/architecture-map.md § MCP endpoint (REQ-059) — L39-46 (8 lines)
-- docs/architecture-map.md § REST additions (summary) — L47-58 (12 lines)
-- docs/architecture-map.md § Data model additions (migration `0003`) — L59-64 (6 lines)
-- docs/architecture-map.md § Non-functional targets (0.2.0, assumptions, not measured) — L65-71 (7 lines)
-- docs/architecture-map.md § Security points — L72-78 (7 lines)
-- docs/architecture-map.md § Components — L79-90 (12 lines)
-- docs/architecture-map.md § Tests (for feature coverage) — L91-100 (10 lines)
-- docs/architecture-map.md § Known limitations — L101-106 (6 lines)
-- docs/architecture-distribution.md § Architecture: example and Maven Central (0.2.0) — L1-4 (4 lines)
-- docs/architecture-distribution.md § Example (`example/`) — L5-12 (8 lines)
-- docs/architecture-distribution.md § Maven Central — L13-25 (13 lines)
-- docs/architecture-distribution.md § What the owner must set up before the first release that publishes — L26-35 (10 lines)
-- docs/architecture-distribution.md § Pipeline (ADR-080) — L36-41 (6 lines)
-- docs/architecture-distribution.md § Decisions — L42-48 (7 lines)
-- docs/architecture-distribution.md § Known limitations — L49-53 (5 lines)
 - docs/architecture-accounts.md § Architecture: accounts and sign-in (0.1.0) — L1-4 (4 lines)
 - docs/architecture-accounts.md § Components — L5-14 (10 lines)
 - docs/architecture-accounts.md § Users and roles — L15-21 (7 lines)
@@ -58,6 +35,23 @@
 - docs/architecture-broker.md § Administration (command line, kept) — L77-84 (8 lines)
 - docs/architecture-broker.md § Non-functional points of the broker — L85-93 (9 lines)
 - docs/architecture-broker.md § Decisions — L94-106 (13 lines)
+- docs/architecture-camel.md § Architecture: standalone Camel 4 and Camel XML routes (0.6.0) — L1-4 (4 lines)
+- docs/architecture-camel.md § Which projects the plugin accepts (REQ-017, REQ-130) — L5-19 (15 lines)
+- docs/architecture-camel.md § Standalone Camel 4 (REQ-127) — L20-25 (6 lines)
+- docs/architecture-camel.md § Camel routes in XML (REQ-128) — L26-34 (9 lines)
+- docs/architecture-camel.md § Provider of an XML route (REQ-129) — L35-43 (9 lines)
+- docs/architecture-camel.md § Decisions (0.6.0) — L44-49 (6 lines)
+- docs/architecture-camel.md § Limits — L50-54 (5 lines)
+- docs/architecture-certificate.md § Architecture: local certificate command (0.6.1) — L1-4 (4 lines)
+- docs/architecture-certificate.md § What the command makes — L5-17 (13 lines)
+- docs/architecture-certificate.md § The command — L18-35 (18 lines)
+- docs/architecture-certificate.md § Renewal (`--force`) — L36-41 (6 lines)
+- docs/architecture-certificate.md § The certificates — L42-50 (9 lines)
+- docs/architecture-certificate.md § Use by `serve` — L51-57 (7 lines)
+- docs/architecture-certificate.md § Components — L58-65 (8 lines)
+- docs/architecture-certificate.md § Decisions — L66-73 (8 lines)
+- docs/architecture-certificate.md § Tests — L74-82 (9 lines)
+- docs/architecture-certificate.md § Limits — L83-87 (5 lines)
 - docs/architecture-config-page.md § Architecture: configuration page and admin API (0.1.0) — L1-4 (4 lines)
 - docs/architecture-config-page.md § Pages — L5-15 (11 lines)
 - docs/architecture-config-page.md § JSON API (base `/api/v1`, session cookie, no bearer token) — L16-41 (26 lines)
@@ -73,6 +67,83 @@
 - docs/architecture-container.md § Publication — L26-33 (8 lines)
 - docs/architecture-container.md § Decisions — L34-41 (8 lines)
 - docs/architecture-container.md § Known limitations — L42-47 (6 lines)
+- docs/architecture-distribution.md § Architecture: example and Maven Central (0.2.0) — L1-4 (4 lines)
+- docs/architecture-distribution.md § Example (`example/`) — L5-12 (8 lines)
+- docs/architecture-distribution.md § Maven Central — L13-25 (13 lines)
+- docs/architecture-distribution.md § What the owner must set up before the first release that publishes — L26-35 (10 lines)
+- docs/architecture-distribution.md § Pipeline (ADR-080) — L36-41 (6 lines)
+- docs/architecture-distribution.md § Decisions — L42-48 (7 lines)
+- docs/architecture-distribution.md § Known limitations — L49-53 (5 lines)
+- docs/architecture-hardening.md § Architecture: hardening and quality (0.4.1) — L1-4 (4 lines)
+- docs/architecture-hardening.md § Approach — L5-12 (8 lines)
+- docs/architecture-hardening.md § Components — L13-28 (16 lines)
+- docs/architecture-hardening.md § Data flow of the new checks — L29-36 (8 lines)
+- docs/architecture-hardening.md § Security model (changes) — L37-44 (8 lines)
+- docs/architecture-hardening.md § Performance and reliability targets — L45-59 (15 lines)
+- docs/architecture-hardening.md § Build and delivery — L60-65 (6 lines)
+- docs/architecture-hardening.md § Dependencies added in 0.4.1 — L66-80 (15 lines)
+- docs/architecture-hardening.md § Postponed and deviations — L81-86 (6 lines)
+- docs/architecture-hardening.md § Known limits after 0.4.1 — L87-92 (6 lines)
+- docs/architecture-history.md § Architecture: audit history (0.3.0) — L1-4 (4 lines)
+- docs/architecture-history.md § Outage history (REQ-069) — L5-12 (8 lines)
+- docs/architecture-history.md § Broken contracts (REQ-070) — L13-18 (6 lines)
+- docs/architecture-history.md § Paging — L19-23 (5 lines)
+- docs/architecture-history.md § Limits — L24-29 (6 lines)
+- docs/architecture-history.md § Decisions — L30-33 (4 lines)
+- docs/architecture-libraries.md § Architecture: Apache Camel, Apache HttpClient 5 and Retrofit (0.5.0) — L1-4 (4 lines)
+- docs/architecture-libraries.md § Apache Camel 4 (REQ-116 to REQ-119, REQ-122) — L5-14 (10 lines)
+- docs/architecture-libraries.md § Apache HttpClient 5, classic API (REQ-120) — L15-21 (7 lines)
+- docs/architecture-libraries.md § Retrofit (REQ-121) — L22-28 (7 lines)
+- docs/architecture-libraries.md § Decisions (0.5.0) — L29-35 (7 lines)
+- docs/architecture-libraries.md § Security — L36-42 (7 lines)
+- docs/architecture-libraries.md § Limits — L43-48 (6 lines)
+- docs/architecture-listeners.md § Architecture: listeners (0.6.1: HTTPS everywhere, plain HTTP only on 127.0.0.1) — L1-4 (4 lines)
+- docs/architecture-listeners.md § Listeners — L5-11 (7 lines)
+- docs/architecture-listeners.md § Peer rule for the loopback plain listener (ADR-171) — L12-19 (8 lines)
+- docs/architecture-listeners.md § Start-up checks (ADR-172) — L20-26 (7 lines)
+- docs/architecture-listeners.md § Decisions — L27-33 (7 lines)
+- docs/architecture-listeners.md § Limits — L34-37 (4 lines)
+- docs/architecture-localhost.md § Architecture: local use on one machine (0.6.1) — L1-4 (4 lines)
+- docs/architecture-localhost.md § Broker side — L5-11 (7 lines)
+- docs/architecture-localhost.md § Local HTTPS steps — L12-19 (8 lines)
+- docs/architecture-localhost.md § Maven plugin side (REQ-015, REQ-105, ADR-133, ADR-175) — L20-26 (7 lines)
+- docs/architecture-localhost.md § Decorations — L27-30 (4 lines)
+- docs/architecture-localhost.md § Launcher (unchanged) — L31-34 (4 lines)
+- docs/architecture-localhost.md § Decisions (0.6.1) — L35-41 (7 lines)
+- docs/architecture-localhost.md § Known limits — L42-49 (8 lines)
+- docs/architecture-localhost.md § Security — L50-54 (5 lines)
+- docs/architecture-map.md § Architecture: aliases, interaction map and faulty services (0.2.0) — L1-4 (4 lines)
+- docs/architecture-map.md § Service aliases (REQ-053, REQ-054) — L5-12 (8 lines)
+- docs/architecture-map.md § Interaction map (REQ-055) — L13-27 (15 lines)
+- docs/architecture-map.md § Faulty services (REQ-056, REQ-057, REQ-058) — L28-38 (11 lines)
+- docs/architecture-map.md § MCP endpoint (REQ-059) — L39-46 (8 lines)
+- docs/architecture-map.md § REST additions (summary) — L47-58 (12 lines)
+- docs/architecture-map.md § Data model additions (migration `0003`) — L59-64 (6 lines)
+- docs/architecture-map.md § Non-functional targets (0.2.0, assumptions, not measured) — L65-71 (7 lines)
+- docs/architecture-map.md § Security points — L72-78 (7 lines)
+- docs/architecture-map.md § Components — L79-90 (12 lines)
+- docs/architecture-map.md § Tests (for feature coverage) — L91-100 (10 lines)
+- docs/architecture-map.md § Known limitations — L101-106 (6 lines)
+- docs/architecture-measures.md § Architecture: measured results — L1-4 (4 lines)
+- docs/architecture-measures.md § Quality targets — L5-18 (14 lines)
+- docs/architecture-measures.md § Concurrent writes — L19-28 (10 lines)
+- docs/architecture-outage.md § Architecture: outages and severity (0.3.0) — L1-4 (4 lines)
+- docs/architecture-outage.md § Declaring an outage — L5-13 (9 lines)
+- docs/architecture-outage.md § The answer — L14-34 (21 lines)
+- docs/architecture-outage.md § Severity — L35-42 (8 lines)
+- docs/architecture-outage.md § Which calls count — L43-47 (5 lines)
+- docs/architecture-outage.md § Limits — L48-53 (6 lines)
+- docs/architecture-outage.md § Decisions — L54-58 (5 lines)
+- docs/architecture-page.md § Architecture: project page and community documents (0.6.0) — L1-4 (4 lines)
+- docs/architecture-page.md § Community documents — L5-13 (9 lines)
+- docs/architecture-page.md § The project page — L14-29 (16 lines)
+- docs/architecture-page.md § How the page is generated — L30-37 (8 lines)
+- docs/architecture-page.md § Pictures (REQ-144) — L38-49 (12 lines)
+- docs/architecture-page.md § Pages workflow — L50-56 (7 lines)
+- docs/architecture-page.md § Tests — L57-62 (6 lines)
+- docs/architecture-page.md § Decisions (0.6.0) — L63-69 (7 lines)
+- docs/architecture-page.md § Security section (0.6.1, REQ-138) — L70-74 (5 lines)
+- docs/architecture-page.md § Limits — L75-79 (5 lines)
 - docs/architecture-plugin.md § Architecture: Maven plugin — L1-4 (4 lines)
 - docs/architecture-plugin.md § Modules — L5-16 (12 lines)
 - docs/architecture-plugin.md § Analysis approach (bytecode, static) — L17-33 (17 lines)
@@ -86,28 +157,21 @@
 - docs/architecture-plugin.md § Service alias (0.2.0; REQ-053, REQ-054) — L83-88 (6 lines)
 - docs/architecture-plugin.md § Severity (0.3.0; REQ-068) — L89-96 (8 lines)
 - docs/architecture-plugin.md § Risks and limits (for the roadmap) — L97-102 (6 lines)
-- docs/architecture-libraries.md § Architecture: Apache Camel, Apache HttpClient 5 and Retrofit (0.5.0) — L1-4 (4 lines)
-- docs/architecture-libraries.md § Apache Camel 4 (REQ-116 to REQ-119, REQ-122) — L5-14 (10 lines)
-- docs/architecture-libraries.md § Apache HttpClient 5, classic API (REQ-120) — L15-21 (7 lines)
-- docs/architecture-libraries.md § Retrofit (REQ-121) — L22-28 (7 lines)
-- docs/architecture-libraries.md § Decisions (0.5.0) — L29-35 (7 lines)
-- docs/architecture-libraries.md § Security — L36-42 (7 lines)
-- docs/architecture-libraries.md § Limits — L43-48 (6 lines)
-- docs/architecture-localhost.md § Architecture: local use on one machine (0.6.1) — L1-4 (4 lines)
-- docs/architecture-localhost.md § Broker side — L5-11 (7 lines)
-- docs/architecture-localhost.md § Local HTTPS steps — L12-19 (8 lines)
-- docs/architecture-localhost.md § Maven plugin side (REQ-015, REQ-105, ADR-133, ADR-175) — L20-26 (7 lines)
-- docs/architecture-localhost.md § Decorations — L27-30 (4 lines)
-- docs/architecture-localhost.md § Launcher (unchanged) — L31-34 (4 lines)
-- docs/architecture-localhost.md § Decisions (0.6.1) — L35-41 (7 lines)
-- docs/architecture-localhost.md § Known limits — L42-49 (8 lines)
-- docs/architecture-localhost.md § Security — L50-54 (5 lines)
 - docs/architecture-quality.md § Architecture: quality and dependencies — L1-2 (2 lines)
 - docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-21 (19 lines)
 - docs/architecture-quality.md § Testing approach — L22-28 (7 lines)
 - docs/architecture-quality.md § Continuous integration — L29-32 (4 lines)
 - docs/architecture-quality.md § Crate and library shortlist — L33-97 (65 lines)
 - docs/architecture-quality.md § MSRV and toolchain — L98-101 (4 lines)
+- docs/architecture-removal.md § Architecture: team removal, reassignment and owner checks (0.4.0) — L1-4 (4 lines)
+- docs/architecture-removal.md § Removing a team (REQ-081) — L5-15 (11 lines)
+- docs/architecture-removal.md § Reassigning a service (REQ-082) — L16-22 (7 lines)
+- docs/architecture-removal.md § Owner check and atomic writes (ADR-115) — L23-29 (7 lines)
+- docs/architecture-removal.md § Key-value realisation (ADR-117, as built) — L30-37 (8 lines)
+- docs/architecture-removal.md § How each engine does it — L38-48 (11 lines)
+- docs/architecture-removal.md § Histories across removal (ADR-116) — L49-56 (8 lines)
+- docs/architecture-removal.md § Limits, risks and NFR targets — L57-65 (9 lines)
+- docs/architecture-removal.md § Departures from the first design (ADR-119, as built) — L66-72 (7 lines)
 - docs/architecture-security.md § Architecture: security — L1-2 (2 lines)
 - docs/architecture-security.md § Assets — L3-13 (11 lines)
 - docs/architecture-security.md § Threat model (summary, STRIDE) — L14-42 (29 lines)
@@ -119,17 +183,44 @@
 - docs/architecture-security.md § Additions in 0.6.0 — L101-108 (8 lines)
 - docs/architecture-security.md § Additions in 0.6.1 — L109-118 (10 lines)
 - docs/architecture-security.md § Residual risks — L119-131 (13 lines)
-- docs/architecture-hardening.md § Architecture: hardening and quality (0.4.1) — L1-4 (4 lines)
-- docs/architecture-hardening.md § Approach — L5-12 (8 lines)
-- docs/architecture-hardening.md § Components — L13-28 (16 lines)
-- docs/architecture-hardening.md § Data flow of the new checks — L29-36 (8 lines)
-- docs/architecture-hardening.md § Security model (changes) — L37-44 (8 lines)
-- docs/architecture-hardening.md § Performance and reliability targets — L45-59 (15 lines)
-- docs/architecture-hardening.md § Build and delivery — L60-65 (6 lines)
-- docs/architecture-hardening.md § Dependencies added in 0.4.1 — L66-80 (15 lines)
-- docs/architecture-hardening.md § Postponed and deviations — L81-86 (6 lines)
-- docs/architecture-hardening.md § Known limits after 0.4.1 — L87-92 (6 lines)
-- docs/architecture-measures.md § Architecture: measured results — L1-10 (10 lines)
+- docs/architecture-splash.md § Architecture: splash screen (0.6.0) — L1-4 (4 lines)
+- docs/architecture-splash.md § Assets embedded in the binary — L5-11 (7 lines)
+- docs/architecture-splash.md § Changes text (build time) — L12-19 (8 lines)
+- docs/architecture-splash.md § Display — L20-26 (7 lines)
+- docs/architecture-splash.md § Once per browser per version — L27-35 (9 lines)
+- docs/architecture-splash.md § Security — L36-41 (6 lines)
+- docs/architecture-splash.md § Tests — L42-46 (5 lines)
+- docs/architecture-splash.md § Decisions (0.6.0) — L47-54 (8 lines)
+- docs/architecture-splash.md § Limits — L55-59 (5 lines)
+- docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
+- docs/architecture-start.md § Launch — L5-12 (8 lines)
+- docs/architecture-start.md § Platforms — L13-22 (10 lines)
+- docs/architecture-start.md § Database states — L23-28 (6 lines)
+- docs/architecture-start.md § Database set-up (REQ-047, REQ-048) — L29-37 (9 lines)
+- docs/architecture-start.md § Settings file and precedence (REQ-051, REQ-052) — L38-46 (9 lines)
+- docs/architecture-start.md § Start-up settings in the interface (REQ-051) — L47-53 (7 lines)
+- docs/architecture-start.md § Command line (REQ-050) — L54-60 (7 lines)
+- docs/architecture-start.md § Security points — L61-68 (8 lines)
+- docs/architecture-start.md § Non-functional targets (0.2.0, assumptions, not measured) — L69-75 (7 lines)
+- docs/architecture-start.md § Components (Rust) — L76-87 (12 lines)
+- docs/architecture-start.md § Tests (for feature coverage) — L88-98 (11 lines)
+- docs/architecture-start.md § Known limitations — L99-105 (7 lines)
+- docs/architecture-storage.md § Architecture: database engines (0.3.0) — L1-4 (4 lines)
+- docs/architecture-storage.md § Engines and how they store data — L5-22 (18 lines)
+- docs/architecture-storage.md § Set-up and creation — L23-37 (15 lines)
+- docs/architecture-storage.md § Connections and secrets — L38-48 (11 lines)
+- docs/architecture-storage.md § Memory engine — L49-53 (5 lines)
+- docs/architecture-storage.md § Key-value layout (Redis, DynamoDB, Cassandra) — L54-61 (8 lines)
+- docs/architecture-storage.md § Limits to know — L62-70 (9 lines)
+- docs/architecture-storage.md § Deviations as built (0.3.0, ADR-099) — L71-82 (12 lines)
+- docs/architecture-storage.md § Decided questions — L83-87 (5 lines)
+- docs/architecture-storage.md § Decisions — L88-93 (6 lines)
+- docs/architecture-teams.md § Architecture: teams, ownership and registration (0.4.0) — L1-4 (4 lines)
+- docs/architecture-teams.md § Ownership instead of grants — L5-11 (7 lines)
+- docs/architecture-teams.md § Registration — L12-22 (11 lines)
+- docs/architecture-teams.md § Teams and tokens — L23-29 (7 lines)
+- docs/architecture-teams.md § Key-value engines — L30-33 (4 lines)
+- docs/architecture-teams.md § Decisions — L34-37 (4 lines)
 - docs/architecture-transport.md § Architecture: transport and TLS (0.1.0, launcher 0.2.0, rule of 0.6.1) — L1-4 (4 lines)
 - docs/architecture-transport.md § Modes (0.6.1) — L5-21 (17 lines)
 - docs/architecture-transport.md § Launcher mode (0.2.0, unchanged in 0.6.1) — L22-32 (11 lines)
@@ -141,46 +232,8 @@
 - docs/architecture-transport.md § Start-up order — L70-77 (8 lines)
 - docs/architecture-transport.md § Components (Rust, module `transport`) — L78-90 (13 lines)
 - docs/architecture-transport.md § Decisions — L91-103 (13 lines)
-- docs/architecture-transport.md § Tests (0.6.1 target) — L104-114 (11 lines)
+- docs/architecture-transport.md § Tests (0.6.1) — L104-114 (11 lines)
 - docs/architecture-transport.md § Known limitations — L115-121 (7 lines)
-- docs/architecture-storage.md § Architecture: database engines (0.3.0) — L1-4 (4 lines)
-- docs/architecture-storage.md § Engines and how they store data — L5-22 (18 lines)
-- docs/architecture-storage.md § Set-up and creation — L23-37 (15 lines)
-- docs/architecture-storage.md § Connections and secrets — L38-48 (11 lines)
-- docs/architecture-storage.md § Memory engine — L49-53 (5 lines)
-- docs/architecture-storage.md § Key-value layout (Redis, DynamoDB, Cassandra) — L54-61 (8 lines)
-- docs/architecture-storage.md § Limits to know — L62-70 (9 lines)
-- docs/architecture-storage.md § Deviations as built (0.3.0, ADR-099) — L71-82 (12 lines)
-- docs/architecture-storage.md § Decided questions — L83-87 (5 lines)
-- docs/architecture-storage.md § Decisions — L88-93 (6 lines)
-- docs/architecture-outage.md § Architecture: outages and severity (0.3.0) — L1-4 (4 lines)
-- docs/architecture-outage.md § Declaring an outage — L5-13 (9 lines)
-- docs/architecture-outage.md § The answer — L14-34 (21 lines)
-- docs/architecture-outage.md § Severity — L35-42 (8 lines)
-- docs/architecture-outage.md § Which calls count — L43-47 (5 lines)
-- docs/architecture-outage.md § Limits — L48-53 (6 lines)
-- docs/architecture-outage.md § Decisions — L54-58 (5 lines)
-- docs/architecture-history.md § Architecture: audit history (0.3.0) — L1-4 (4 lines)
-- docs/architecture-history.md § Outage history (REQ-069) — L5-12 (8 lines)
-- docs/architecture-history.md § Broken contracts (REQ-070) — L13-18 (6 lines)
-- docs/architecture-history.md § Paging — L19-23 (5 lines)
-- docs/architecture-history.md § Limits — L24-29 (6 lines)
-- docs/architecture-history.md § Decisions — L30-33 (4 lines)
-- docs/architecture-teams.md § Architecture: teams, ownership and registration (0.4.0) — L1-4 (4 lines)
-- docs/architecture-teams.md § Ownership instead of grants — L5-11 (7 lines)
-- docs/architecture-teams.md § Registration — L12-22 (11 lines)
-- docs/architecture-teams.md § Teams and tokens — L23-29 (7 lines)
-- docs/architecture-teams.md § Key-value engines — L30-33 (4 lines)
-- docs/architecture-teams.md § Decisions — L34-37 (4 lines)
-- docs/architecture-removal.md § Architecture: team removal, reassignment and owner checks (0.4.0) — L1-4 (4 lines)
-- docs/architecture-removal.md § Removing a team (REQ-081) — L5-15 (11 lines)
-- docs/architecture-removal.md § Reassigning a service (REQ-082) — L16-22 (7 lines)
-- docs/architecture-removal.md § Owner check and atomic writes (ADR-115) — L23-29 (7 lines)
-- docs/architecture-removal.md § Key-value realisation (ADR-117, as built) — L30-37 (8 lines)
-- docs/architecture-removal.md § How each engine does it — L38-48 (11 lines)
-- docs/architecture-removal.md § Histories across removal (ADR-116) — L49-56 (8 lines)
-- docs/architecture-removal.md § Limits, risks and NFR targets — L57-65 (9 lines)
-- docs/architecture-removal.md § Departures from the first design (ADR-119, as built) — L66-72 (7 lines)
 - docs/architecture-ui.md § Architecture: interface menu, pages and filters (0.4.0) — L1-4 (4 lines)
 - docs/architecture-ui.md § Menu — L5-9 (5 lines)
 - docs/architecture-ui.md § Pages — L10-23 (14 lines)
@@ -190,446 +243,103 @@
 - docs/architecture-ui.md § Account page (REQ-079) — L49-52 (4 lines)
 - docs/architecture-ui.md § REST additions (0.4.0) — L53-67 (15 lines)
 - docs/architecture-ui.md § Non-functional targets (0.4.0, assumptions, not measured) — L68-72 (5 lines)
-- docs/architecture-listeners.md § Architecture: listeners (0.6.1: HTTPS everywhere, plain HTTP only on 127.0.0.1) — L1-4 (4 lines)
-- docs/architecture-listeners.md § Listeners — L5-11 (7 lines)
-- docs/architecture-listeners.md § Peer rule for the loopback plain listener (ADR-171) — L12-19 (8 lines)
-- docs/architecture-listeners.md § Start-up checks (ADR-172) — L20-26 (7 lines)
-- docs/architecture-listeners.md § Decisions — L27-33 (7 lines)
-- docs/architecture-listeners.md § Limits — L34-37 (4 lines)
-- docs/architecture-certificate.md § Architecture: local certificate command (0.6.1, planned) — L1-4 (4 lines)
-- docs/architecture-certificate.md § What the command makes — L5-17 (13 lines)
-- docs/architecture-certificate.md § The command — L18-35 (18 lines)
-- docs/architecture-certificate.md § Renewal (`--force`) — L36-41 (6 lines)
-- docs/architecture-certificate.md § The certificates — L42-50 (9 lines)
-- docs/architecture-certificate.md § Use by `serve` — L51-57 (7 lines)
-- docs/architecture-certificate.md § Components — L58-65 (8 lines)
-- docs/architecture-certificate.md § Decisions — L66-73 (8 lines)
-- docs/architecture-certificate.md § Tests — L74-82 (9 lines)
-- docs/architecture-certificate.md § Limits — L83-87 (5 lines)
 
-- docs/architecture-camel.md § Architecture: standalone Camel 4 and Camel XML routes (0.6.0) — L1-4 (4 lines)
-- docs/architecture-camel.md § Which projects the plugin accepts (REQ-017, REQ-130) — L5-19 (15 lines)
-- docs/architecture-camel.md § Standalone Camel 4 (REQ-127) — L20-25 (6 lines)
-- docs/architecture-camel.md § Camel routes in XML (REQ-128) — L26-34 (9 lines)
-- docs/architecture-camel.md § Provider of an XML route (REQ-129) — L35-43 (9 lines)
-- docs/architecture-camel.md § Decisions (0.6.0) — L44-49 (6 lines)
-- docs/architecture-camel.md § Limits — L50-54 (5 lines)
-- docs/architecture-splash.md § Architecture: splash screen (0.6.0) — L1-4 (4 lines)
-- docs/architecture-splash.md § Assets embedded in the binary — L5-11 (7 lines)
-- docs/architecture-splash.md § Changes text (build time) — L12-19 (8 lines)
-- docs/architecture-splash.md § Display — L20-26 (7 lines)
-- docs/architecture-splash.md § Once per browser per version — L27-35 (9 lines)
-- docs/architecture-splash.md § Security — L36-41 (6 lines)
-- docs/architecture-splash.md § Tests — L42-46 (5 lines)
-- docs/architecture-splash.md § Decisions (0.6.0) — L47-54 (8 lines)
-- docs/architecture-splash.md § Limits — L55-59 (5 lines)
-- docs/architecture-page.md § Architecture: project page and community documents (0.6.0) — L1-4 (4 lines)
-- docs/architecture-page.md § Community documents — L5-13 (9 lines)
-- docs/architecture-page.md § The project page — L14-29 (16 lines)
-- docs/architecture-page.md § How the page is generated — L30-37 (8 lines)
-- docs/architecture-page.md § Pictures (REQ-144) — L38-49 (12 lines)
-- docs/architecture-page.md § Pages workflow — L50-56 (7 lines)
-- docs/architecture-page.md § Tests — L57-62 (6 lines)
-- docs/architecture-page.md § Decisions (0.6.0) — L63-69 (7 lines)
-- docs/architecture-page.md § Security section (0.6.1, REQ-138, planned) — L70-74 (5 lines)
-- docs/architecture-page.md § Limits — L75-79 (5 lines)
-
-Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc.
-
-## Sub-documents (ai-docs)
-
-- ai-docs/architecture-plan-0.6.1.md — PLAN 0.6.1 (planned, not built; REQ-015, REQ-041, REQ-043 to REQ-045, REQ-123, REQ-138, REQ-145 to REQ-148; ADR-169 to ADR-179): HTTPS for every connection, loopback plain listener only, the certificate command, one broker-URL rule (plugin and decorations), harnesses, example and docs tests; ordered steps 1 to 17 (batches A to E) for the Principal Engineer, tests per REQ, no new crate, security, NFR, risks, deviations, future work. Human docs: docs/architecture-listeners.md, -transport.md, -localhost.md, -certificate.md, -security.md (0.6.1).
-- ai-docs/architecture-plan-0.6.0.md — PLAN 0.6.0 (not built; REQ-124 to REQ-144; ADR-152 to ADR-168): community files, plugin acceptance and Camel 4 standalone and XML routes, splash screen (build-time picture and changes, once per browser per version; changes = changelog bullets, decided A), static project page with picture conversion and Pages workflow; ordered steps 1 to 16 for the Principal Engineer, tests per REQ, NFR, security, risks. Human docs: docs/architecture-camel.md, docs/architecture-splash.md, docs/architecture-page.md.
-- ai-docs/architecture-plan-0.5.0.md — PLAN 0.5.0 (not built; REQ-116 to REQ-123; ADR-140 to ADR-151): Camel 4 models (routes, `to`/`toD`, `ProducerTemplate`, REST DSL), HttpClient 5 classic model, Retrofit model, localhost HTTP and HTTPS with the plugin's `caCertificate`, examples, ordered steps 1 to 16 for the Principal Engineer, tests per REQ, NFR, security, risks, deviations. Human docs: docs/architecture-libraries.md, docs/architecture-localhost.md.
-- ai-docs/architecture-plan-0.4.1.md — PLAN 0.4.1 (hardening, REQ-083 to REQ-115; ADR-121 to ADR-139; three batches with ordered steps for the Principal Engineer, tests per REQ, security and NFR targets, deviations, risks, future work). Human doc: docs/architecture-hardening.md.
-- ai-docs/architecture-plan-0.4.0.md — PLAN 0.4.0 (built; REFINE 1 done: Q1 and Q2 answered; REFINE 2: REQ-081, REQ-082, steps 13 to 24, departures ADR-119; REFINE 3: built state section, steps 14, 16, 17 aligned with the build): listeners and peer rule, team ownership and registration, pages and filters, admin routes, plugin change, ordered steps 1 to 12 for the Principal Engineer, tests per REQ, NFR and security targets, risks, open questions. Human docs: docs/architecture-teams.md, docs/architecture-ui.md, docs/architecture-listeners.md.
-- ai-docs/architecture-plan-0.3.0.md — PLAN 0.3.0: components, settings per engine, data flows, SQL migration 0004 per dialect, KV layout and engine mapping, atomicity per operation, outage rules, test plan (conformance suite), ordered steps 1 to 14 for the Principal Engineer, NFR, security, risks. Human docs: docs/architecture-storage.md, docs/architecture-outage.md, docs/architecture-history.md.
-- ai-docs/architecture-plan-0.2.0.md — PLAN 0.2.0 (not built yet; REFINE 5 applied): answered product questions Q1 (macOS plain executable, ADR-084) and Q2 (launcher HTTPS with a local certificate, ADR-082), TECHNICAL items, migration sketch `0003_map.sql`, ordered steps 1 to 15 for the Principal Engineer, tests per REQ, NFR and security acceptance, risks.
-- docs/architecture-start.md, docs/architecture-map.md, docs/architecture-distribution.md (0.2.0, human) — indexed in docs/architecture.md.
-- ai-docs/architecture-plan-0.1.0.md — PLAN 0.1.0: components, data model DDL, store operations, ordered steps for the Principal Engineer, test plan, NFR targets, risks (0.1.0 built; REFINE 4 list at its top).
-- docs/architecture-transport.md (0.1.0, human; launcher section 0.2.0) — HTTPS mode, plain loopback mode, launcher local certificate, certificate inputs, start-up checks, cookie and headers; indexed in docs/architecture.md.
-- ai-docs/architecture-plan-0.0.1.md — ordered implementation steps for the Principal Engineer, with the tests and the REQ ids of each step, Swagger and external-file steps included (PLAN 0.0.1, REFINE 1; archived in the release snapshot after release).
+Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (line counts changed only).
 
 ## Status
 
-- 0.0.1: PLAN done, REFINE 1 done (ADR-030 to ADR-033), REFINE 2 done (ADR-034; deviations ADR-035 to ADR-040). Implemented and released (state in ai-docs/code.md).
-- 0.1.0: PLAN done (REQ-033 to REQ-045, REQ-007, REQ-015 and REQ-030 rewritten). REFINE 2 (user answer on HTTPS) and REFINE 3 (user decisions: initial `admin`/`password` kept, plain HTTP on loopback only without certificate, no self-signed, plugin opt-in kept) applied. Decisions ADR-041 to ADR-063. No question open. Implemented (state in ai-docs/code.md). REFINE 4 (user accepted the engineer's deviations): ADR-044, ADR-059, ADR-063 amended, human docs updated.
-- 0.2.0: PLAN done (REQ-046 to REQ-061; ADR-064 to ADR-084; REFINE 5 applied (Q1, Q2); human docs architecture-start, architecture-map, architecture-distribution; plan in ai-docs/architecture-plan-0.2.0.md). Implemented per the business REQ statuses (REQ-046 to REQ-061). REFINE 6: REQ-048 visibility decided (ADR-085); the code as last read still returns the full database status to every visitor (open for the Principal Engineer). No product question open.
-- 0.3.0: PLAN done, implemented (state in ai-docs/code.md) (REQ-062 to REQ-070; ADR-086 to ADR-098; plan in ai-docs/architecture-plan-0.3.0.md). Human docs architecture-storage, architecture-outage, architecture-history (new). REFINE 1 done: Q1 and Q2 answered by the user (ADR-092, ADR-091). REFINE 2 done: ADR-090 amended (TLS also for addresses from a flag or the environment, opt-out `--database-allow-unencrypted`); ADR-099 records the deviations of the build; human docs updated; no question open.
-- 0.4.0: PLAN done (REQ-072 to REQ-080, REQ-015, REQ-030, REQ-031, REQ-039, REQ-043 to REQ-045, REQ-051; ADR-100 to ADR-112; plan in ai-docs/architecture-plan-0.4.0.md). REFINE 1 done: Q1 and Q2 answered by the user (ADR-100, ADR-101, ADR-102, ADR-103 amended); no question open. Built (state in ai-docs/code.md). REFINE 2 (user decision on REQ-081, REQ-082, REQ-036 rewritten; accepted departures): ADR-113 to ADR-120; plan steps 13 to 24 in ai-docs/architecture-plan-0.4.0.md; built (the removal, reassignment and owner-check work, REFINE 3 aligned the removal document and the plan with the build: ADR-115 to ADR-119 as built); human doc architecture-removal.md.
+- 0.0.1 to 0.1.0 released (plans archived; decisions ADR-030 to ADR-063).
+- 0.2.0 released: launcher, settings file, aliases, map, faults, MCP, Maven Central (ADR-064 to ADR-085). REQ-048 visibility decided (ADR-085).
+- 0.3.0 released: six database engines and the memory store, severity, outage endpoint, history (ADR-086 to ADR-099); deviations in ADR-099 (open debt: start-up sweep of orphan documents, memory engine offered off loopback).
+- 0.4.0 released: teams and ownership, registration, removal and reassignment, UI, plain token listener (ADR-100 to ADR-120; ADR-100, ADR-101, ADR-118 superseded at 0.6.1).
+- 0.4.1 released: hardening (ADR-121 to ADR-139; state in `ai-docs/code.md`, `ai-docs/code-history.md`).
+- 0.5.0 released: Camel 4, HttpClient 5 and Retrofit models, localhost HTTP and HTTPS (ADR-140 to ADR-151).
+- 0.6.0 released: standalone Camel and XML routes, splash screen, community files, project page (ADR-152 to ADR-168).
+- 0.6.1 released (this release): HTTPS for every connection, plain HTTP on `127.0.0.1` only (opt-in), the `certificate` command with an authority and a server pair, one broker-URL rule (ADR-169 to ADR-180); ADR-181 (rustls provider) decided at the consolidation of this release. Superseded at 0.6.1: ADR-060, ADR-100, ADR-101, ADR-112 (warning part), ADR-118, ADR-173, ADR-026 (plugin part), ADR-051, ADR-119 (container part), ADR-059 amended (no start without a pair).
 
-- 0.4.1: PLAN done, unattended (no question asked; REQ-083 to REQ-115 planned in docs/business-hardening.md; ADR-121 to ADR-139; plan in ai-docs/architecture-plan-0.4.1.md; human doc docs/architecture-hardening.md). Three batches for the Principal Engineer: 1 security and data, 2 robustness, 3 quality, CI and usability. Deviations recorded in the plan: command-line certificate reload postponed (REQ-091); advisory gate stricter than high or critical (REQ-088). Status of each batch: see the code notes.
+## Verification at the 0.6.1 release (architect, step 2.4)
 
-- 0.5.0: PLAN done (REQ-116 to REQ-123; ADR-140 to ADR-151; plan in ai-docs/architecture-plan-0.5.0.md; human docs architecture-libraries and architecture-localhost). No question open; not built.
-- 0.6.0: PLAN done (REQ-124 to REQ-144; ADR-152 to ADR-168; plan in ai-docs/architecture-plan-0.6.0.md; human docs architecture-camel, architecture-splash, architecture-page, architecture-security and architecture-config-page amended). REFINE 1: splash list text decided by the user, option A (changelog bullets as written); no question open. Not built.
-
-- 0.6.1: PLAN done, unattended from the user's option B; REFINE 1 (user decision): the command makes an authority and a server certificate signed by it (ADR-180; rustls and webpki refuse a CA used as server certificate) (REQ-015, REQ-041, REQ-043 to REQ-045, REQ-123, REQ-138, REQ-145 to REQ-148 planned; ADR-169 to ADR-179; plan in ai-docs/architecture-plan-0.6.1.md; human docs architecture-listeners, -transport, -localhost, -certificate (new), -security (0.6.1 section), and the parts of plugin, container, start, page, libraries, ui, accounts, quality, index). Superseded: ADR-060, ADR-100, ADR-101, ADR-118, ADR-119 (container part), ADR-026 and ADR-112 (plugin part). Not built.
+- Java module graph: the Maven `<dependencies>` of `java/*/pom.xml` match `docs/code-architecture.md` (plugin to analysis, client, core, annotations; analysis to core and annotations; client to core; core and annotations independent). Five modules, as listed in the pom.
+- Rust module graph: checked by reading the `use crate::` lines (single-line grep plus the multi-line imports of `api`, `app`, `launcher`, `admin`, `web`, `session`, `mcp`, `settings`, `control`). Matches: app, launcher, admin, control, transport, settings (the `app` import is test-only), mcp (api, error, session, store); api and web show the listed edges as far as the import blocks were read (not every line was parsed).
+- Mismatches to correct in `docs/code-architecture.md` (Future work): `health` also uses `transport` (`src/health.rs:142`, `transport::crypto_provider`) and `store` uses `transport` (`src/store/kv/redis.rs:84`, `src/store/kv/cassandra.rs:101`): both edges are missing from the diagram. The table says `store` uses `settings` and the top-level `map`; no such import was found in `src/store` (`store::map` is the store's own module). The full multi-line check is the Principal Engineer's.
+- Versions: `Cargo.toml` and `Cargo.lock` match the crate notes (rustls 0.23.48, rcgen 0.14.11, redis 1.8.4, sqlx 0.9.1, axum 0.8.9, tokio 1.54.1, rmcp 3.12.1, argon2 0.6.0, scylla 1.10.0, aws-sdk-dynamodb 1.141.0, tokio-rustls 0.26.6, hyper-util 0.1.21, x509-parser 0.18.1). Fixed in `docs/architecture-quality.md` (rustls, rcgen, redis rows). `ring` 0.17.14 and `aws-lc-rs` 1.19.0 are both in the tree (ADR-181).
+- Human docs: "planned" markers of 0.6.0/0.6.1 removed (architecture, certificate, page, transport); the overview's pre-0.6.1 plain-HTTP sentence replaced.
 
 ## Open questions
 
-- 0.6.1 (PLAN): none SEVERE. The user's option B answered the one SEVERE question. TECHNICAL decisions: ADR-172 (default pair in the settings folder; expired certificate refused at start, a change from logging), ADR-176 (plain listener off unless set, no default port), ADR-180 (authority and server certificate kept separate; the user's REFINE 1 decision), ADR-175 (`localhost` and `::1` not accepted as plain HTTP). Conditional, not a question yet: if Safari refuses the `Secure` cookie over `127.0.0.1` (ADR-178) or a browser refuses the server certificate signed by the authority (ADR-180), the product owner decides the fallback.
+- None SEVERE PRODUCT-CHANGING at 0.6.1 (the user's answers are in the ADRs: ADR-091, ADR-092, ADR-082 to ADR-085, ADR-100 to ADR-103, ADR-113, ADR-169, ADR-170, ADR-180).
+- To verify on real platforms (not in the repository; product decision if it fails): Safari keeps a `Secure` cookie over plain `127.0.0.1` (ADR-062, ADR-178); Safari, Chrome and Firefox accept the server certificate signed by the authority, and Safari keeps the launcher's exception (ADR-082, ADR-180); macOS and Windows warnings for unsigned executables (ADR-084).
+- Closed answers kept for the record: Q1 "100% secure" (ADR-059 to ADR-062, ADR-090); 0.2.0 Q1 (ADR-084), Q2 (ADR-082, ADR-083); 0.3.0 Q1 (ADR-092), Q2 (ADR-091); 0.4.0 Q1 (ADR-103), Q2 (ADR-100, ADR-101 superseded), Q3 (ADR-116, ADR-113: the history stays under the name, shown to everyone as recorded).
 
-- 0.6.0 [TECHNICAL]: Camel 3 refused also in Spring Boot 3 projects (ADR-159, behaviour change); read pages gain one script (ADR-156).
-- 0.5.0 (PLAN): none SEVERE. TECHNICAL decisions: ADR-143 and ADR-144 (no response fields for Camel and HttpClient 5 calls, same limit as OkHttp; Product Manager to confirm against the REQ-120 wording), ADR-146 (JDK acceptance of the non-CA launcher certificate decided by the test), ADR-148 (Camel line on Spring Boot 3.5, verify).
+## Technical decisions (TECHNICAL, decided here; details in ADRs)
 
-- 0.4.0 Q1 closed (user answer A, REFINE 1: a token writes only the services its team owns, REQ-031; an unknown service is registered to that team by the registration route, ADR-103; B refused). Details: ai-docs/architecture-plan-0.4.0.md.
-- 0.4.0 Q2 closed (user answer A, REFINE 1: without a certificate the main listener is plain on any address; non-loopback peers get token calls and reads only, login and web page for loopback peers only; ADR-100, ADR-101). Details: ai-docs/architecture-plan-0.4.0.md.
-- 0.4.0 Q3 CLOSED [SEVERE PRODUCT-CHANGING] (REFINE 2, user answer A: the history stays under the service name and is shown to everyone as recorded): after a removal, a new team that registers the same service name sees the earlier outage and broken-contract history of that name. Options: A (plan default, REQ-069 and REQ-070 keep the histories): the history stays under the name, shown as recorded to everyone; B: the history stays with the removed team and is not shown on the new service (readers see it only in the archive). A: a new owner inherits another team's declarations under the same name; B: the service page looks clean, but a second query path is needed. Consequences are in ADR-116 and ADR-113.
-- 0.4.0 [TECHNICAL] (REFINE 2): the key-value backfill of former grants uses the first team name (ADR-119 item 4), SQL keeps the lowest id (ADR-104): the same former data can give other owners per engine; to align later by reading team ids from the key-value team records (future work, changelog to state it).
-- 0.4.0 [TECHNICAL] (REFINE 2): the team removal page asks the team name typed again (ADR-120); the archive is never deleted by the broker.
-- 0.3.0 Q1 closed (user answer: the AWS default credential chain only; the form asks region and optional endpoint URL): ADR-092.
-- 0.3.0 Q2 closed (user answer: the memory engine is refused on any listener address other than loopback; a shared server uses a stored engine): ADR-091.
-- 0.3.0 [TECHNICAL] Cassandra replication: set-up field, default SimpleStrategy with factor 1; ADR-089.
-- 0.2.0 Q1 closed (user answer "Plain executable (Recommended)", no extra cost; Terminal opens on macOS): ADR-084.
-- 0.2.0 Q2 closed (user answer "Local HTTPS", browser warning accepted; changes the 0.1.0 no-self-signed rule for the launcher only): ADR-082, ADR-083. Safari and the local certificate are to verify on a Mac before release.
-- 0.2.0 [TECHNICAL] database settings take effect at once (ADR-068); REQ-051 wording "next start" to align by the product manager.
-- Earlier answered (0.1.0): Q1 "The broker should be 100% secure, make it serving https if needed", applied as ADR-059 to ADR-062.
-
-## Technical decisions (TECHNICAL, decided here)
-
-- JavaScript only on the login and configuration pages (ADR-045); read pages stay without JavaScript, except one script for the splash from 0.6.0 (ADR-156). The business text "the page calls the broker's REST API" is consistent with this.
-- Transport (0.1.0): with a certificate and key the broker serves HTTPS only, TLS 1.3 only, on its one listener (ADR-059); without them it serves plain HTTP only on a loopback IP address and refuses to start on any other (ADR-060); PEM files by path, restart to renew (ADR-061); session cookie always `Secure` (ADR-062).
-- Admin API under `/api/v1/admin` with the session cookie (ADR-046); CLI kept (ADR-053).
-- Forced password change gate, admin reset sets a temporary password (ADR-049, ADR-050).
+- JavaScript only on the login and configuration pages (ADR-045) and the one splash script on every page (ADR-156); read pages stay without JavaScript. The business text "the page calls the broker's REST API" is consistent with this.
+- Transport at 0.6.1: HTTPS for every connection (main listener on any address, TLS 1.3 only, no start without a pair); plain HTTP only on `127.0.0.1` as an opt-in listener that closes other peers at accept (ADR-169 to ADR-171, ADR-176); session cookie always `Secure` (ADR-062); PEM files by path, restart to renew (ADR-061, ADR-125 for the later reload design).
+- Authority plus server certificate made by `contract_broker certificate`; the server pair is loaded by `serve`; clients trust `ca.crt` (ADR-180; validity ADR-174; expired pair stops the start, ADR-172).
+- Admin API under `/api/v1/admin` with the session cookie (ADR-046); command line kept (ADR-053).
+- Forced password change gate; administrator reset sets a temporary password (ADR-049, ADR-050).
 - Refinements of 0.1.0 (ADR-044, ADR-059, ADR-063): derived CSRF token; JSON content type and Origin on sign-in and registration; TLS 1.3 by configuration with TLS 1.2 code compiled in through sqlx; HTTP/1.1 only with a 30 s header timeout; disabled accounts lose sessions at once; new password differs from the current one; names start with a letter or digit.
-- Team removal deletes the team's services (ADR-113, REQ-081; soft team row and name reservation, ADR-051); token replacement atomic (ADR-052).
+- Team removal deletes the team's services (ADR-113); token replacement atomic (ADR-052); owner check inside the write's atomic step (ADR-115, ADR-117).
 - Session lifetimes: idle 30 min, absolute 12 h (ADR-043).
-- No login rate limit in 0.1.0 (ADR-058; residual risk, future work).
-- Container: distroless nonroot runtime, `linux/amd64`, port 8443 with a mounted certificate and key, GHCR tags version and latest (ADR-054, ADR-055, ADR-061).
-- Dependencies: new Rust crates `argon2` 0.6.0 (ADR-042), `tokio-rustls` 0.26.6, `rustls` 0.23.46 (ring, TLS 1.3 only), `rustls-pki-types` 1.16.0, `hyper-util` 0.1.21 (ADR-059), and `rcgen` 0.14.10 (tests; from 0.2.0 also the launcher's local certificate, ADR-083); no cookie crate, no `subtle` (ADR-044).
+- No login rate limit in 0.1.0 (ADR-058); the shared limit of ADR-121 is built (`src/throttle.rs`, `store::security`).
+- Container: distroless nonroot runtime, `linux/amd64`, HTTPS only with a mounted certificate and key, port 8443, GHCR tags version and latest (ADR-054, ADR-055, ADR-061, ADR-179).
+- Dependencies: `argon2` (ADR-042), `tokio-rustls`, `rustls` with `ring` (ADR-181), `rustls-pki-types`, `hyper-util` (ADR-059), `rcgen` (ADR-083, ADR-173 superseded), `x509-parser` (ADR-126); no cookie crate, no `subtle` (ADR-044).
+- 0.3.0: six SQL and key-value engines plus memory, one set of store traits (ADR-086 to ADR-092); settings per engine, 0.2.0 files read as PostgreSQL (ADR-093); visibility by one conditional pointer write (ADR-094), one `transact` on every key-value engine from 0.4.0 (ADR-117).
+- 0.5.0 and 0.6.0: no runtime dependency added; models and the hardened JDK DOM reader reuse the existing records (ADR-141, ADR-160); the splash is one dialog partial with one script; the project page is static HTML (ADR-152 to ADR-168).
+- 0.6.1 plugin: one broker-URL rule in `contract-broker-client` for the plugin and the decorations (ADR-175); no new crate.
+- ADR-181 (0.6.1): the rustls provider stays `ring`; the `aws-lc-rs` switch is a future decision with handshake tests (JDK 17 plugin, browsers).
+- Rust MSRV 1.100 and Java 17 bytecode unchanged across 0.6.x.
 
-- 0.3.0: six SQL and key-value engines plus memory, one set of store traits (ADR-086 to ADR-092); settings per engine, 0.2.0 files read as PostgreSQL (ADR-093); visibility by one conditional pointer write (ADR-094); severity on client calls and the outage answer computed from the map (ADR-095, ADR-096); history as append-only events and failed runs (ADR-097); one conformance suite for every engine (ADR-098).
+## NFR targets (assumptions unless measured)
 
-- 0.6.0 (TECHNICAL, ADR-152 to ADR-168): the splash is one dialog partial with one script on every HTML page; its picture and changes are compiled in; the project page is static HTML deployed by the artifact workflow; the Camel XML reader is a hardened JDK DOM reader that feeds the existing records; no runtime crate added.
+- Measured at 0.6.1 (`docs/architecture-measures.md`, 8 processors, Linux x86_64, PostgreSQL 17 in Docker, release build): service list p95 3.3 ms (1,000 services, 10 versions; target under 200 ms); versions of a service p95 0.6 ms; one document p95 0.3 ms; map p95 18.3 ms (500 services, 5,000 calls; target under 300 ms); plugin analysis 0.8 s (500 classes; target under 60 s). Concurrent writes: Redis 50 writers, 0 failed, 476 retries, p95 77 ms; DynamoDB Local 50 writers, 0 failed, 798 retries, p95 4062 ms.
+- 0.0.1 targets: `docs/architecture-quality.md` § Non-functional targets (not measured).
+- 0.1.0: sign-in p95 under 300 ms on the reference 2-vCPU server; at most 4 concurrent hashes; one indexed query per session check, `last_seen_at` written at most once a minute; image under 60 MB compressed (assumption); TLS handshake p95 under 20 ms (assumption); handshake timeout 10 s; at most 1024 open connections.
+- 0.2.0: launcher browser opened within 3 s without a database; local certificate made or reused within 1 s (assumption); database test 5 s timeout; test+save+connect within 10 s; map read p95 under 300 ms for 500 services and 5,000 calls.
+- 0.3.0: outage answer p95 under 300 ms on PostgreSQL (500 services, 5,000 calls), other engines under 1 s (assumption); set-up test within 10 s; history at most 500 entries per request, default 100; start-up re-derivation under 5 s for 500 services (assumption); one active token per team and one administrator under concurrency in every engine (conformance tests).
+- 0.4.0: registration under 50 ms; endpoint listing under 300 ms for 10,000 rows (1000-row cap); map of 500 services under 1 s; migration of 10,000 services under 5 s; peer rule per connection; owner check in the write transaction.
+- 0.4.1: read p95 under 200 ms (1,000 services, 10 versions), map p95 under 300 ms, plugin analysis under 60 s (500 classes), measured by `scripts/measure.sh`; login check one store round trip; health route under 20 ms with PostgreSQL; paged reads of Cassandra and DynamoDB 500 items per page (assumption).
+- 0.5.0: the three models add at most 20% to the 500-class measurement; no new runtime dependency in any shipped artefact; no class loaded, no route or request executed.
+- 0.6.0: binary growth at most 1.3 MB (splash picture); project page no script, each picture at most 300 KB, all at most 1.5 MB; broker pages: one extra script and the splash image only when the dialog opens.
+- 0.6.1 (not measured): start-up with the default pair under 0.5 s; certificate command under 1 s; HTTPS keep-alive throughput not more than 10 % below the 0.6.0 figure (compare at release with `tests/measure.rs`; not a gate); TLS handshake one ECDSA P-256 signature per new connection (a few milliseconds, to measure); 10 s handshake timeout and 1024-connection limit unchanged.
 
-- 0.6.1 (TECHNICAL, ADR-169 to ADR-179): every connection that leaves the machine is HTTPS (main listener, no start without a pair); plain HTTP only on `127.0.0.1` as an opt-in listener that closes other peers at accept; the command `certificate` makes an authority and the server pair signed by it (rcgen, no overwrite; ADR-180); one broker-URL rule in `contract-broker-client` for the plugin and the decorations; no new crate.
+## Crates (requirements in `Cargo.toml` at 0.6.1; reasons and licences in `docs/architecture-quality.md`)
 
-## ADRs (id — context — choice — alternatives — reason)
-
-- ADR-001 Broker language — required Rust, edition 2024 — Rust binary in repo root — none — user decision.
-- ADR-002 Web framework — need async HTTP with middleware — axum 0.8 — actix-web, rocket — tokio-native, tower middleware, maintained by tokio.
-- ADR-003 Database access — async PostgreSQL, migrations — sqlx 0.9 with runtime (non-macro) queries, `migrate` embedded — diesel, SeaORM, tokio-postgres — no DB needed to compile; embedded migrations; plain SQL reviewable.
-- ADR-004 DB tests — coverage gate needs DB code tested locally and in CI — testcontainers PostgreSQL (Docker) — shared CI service only, fake in-memory store only — same code path as production; works on laptop and runner.
-- ADR-005 Token storage — write tokens must not be stored in clear — 256-bit random, `cbt_` prefix, SHA-256 hash stored, lookup by hash — plain text (refused), argon2 (no benefit for random tokens) — cheap per request, indexed.
-- ADR-006 Administration — team/grant/token management — CLI subcommands on the broker host, no admin HTTP API, no login — admin REST API with admin credential, web admin page — smaller attack surface; no login is out of scope; API later if asked. (0.1.0: "no admin HTTP API / no login" superseded by ADR-046; the CLI stays.)
-- ADR-007 Revocation — REQ-030 "refused at once" — check revoked_at on each request, no cache — cached token store — correctness over one query.
-- ADR-008 Latest version — REQ-022 fallback — earliest first publication, most recent first — semver order — not all teams use semver; stable under re-publish.
-- ADR-009 Deployments — REQ-003 — version must be published first (422 otherwise) — free-form deployment — avoids dangling references.
-- ADR-010 Definitions format — REQ-001/002 — endpoints: OpenAPI 3.x JSON stored as jsonb; clients: own JSON `schemaVersion` 1 with OpenAPI schema objects for bodies and responses — OpenAPI for clients (no standard), custom per-field model — one comparison model for both directions.
-- ADR-011 YAML — configuration and external files — plugin converts YAML to JSON, broker accepts JSON only — YAML parser in Rust (serde_yaml unmaintained) — keeps broker parser small.
-- ADR-012 Broker validation of OpenAPI — need reject garbage — structural check (object, `openapi` starts with "3."; a Swagger 2.0 object, `swagger` key, is refused with a message) — full validation with oas3 — full check on the plugin side with swagger-parser; broker light.
-- ADR-013 Counterpart resolution — REQ-020..022 — broker resolves deployed-else-latest and returns the document with `version` and `source` — plugin resolves itself (more calls, more logic in Java) — one answer, consistent with the web page.
-- ADR-014 Web page — REQ-007 read-only — askama server-rendered HTML, no JavaScript, CSP — SPA framework — no build chain, smaller attack surface. (0.1.0: read pages unchanged; login and configuration pages use JavaScript, ADR-045.)
-- ADR-015 Java analysis — "analyses the built project" — bytecode with ASM 9.11 — Spoon/JavaParser (sources), Spring runtime context (REQ-027 forbids), annotation processor (inside compiler), ClassFile API (JDK 22+, not target 17) — built output, no sources needed, no code run.
-- ADR-016 Class loading — security and no side effects — read bytes with ASM only, never a ClassLoader — reflection-based loading — no static initialiser of the analysed project runs.
-- ADR-017 Symbolic evaluation depth — REQ-028 — per method + helper calls depth 3; unknown otherwise — full interprocedural analysis — predictable; unknown is reported, not guessed.
-- ADR-018 Breaking rules placement — REQ-025 — in `contract-core`, pure functions over OpenAPI and client definition — inside analysis module — testable without Maven/ASM.
-- ADR-019 OpenAPI generation — REQ-011 — swagger-models objects (2.2.55 as built, ADR-037), Jackson output — hand-written JSON — typed, less bug-prone.
-- ADR-020 Plugin HTTP — minimal dependencies — JDK `java.net.http` + Jackson — OkHttp, Apache HttpClient — no extra dependency; TLS from JDK.
-- ADR-021 Plugin goals — REQ-010, REQ-018 — `publish` at `package`, `verify` at `test` (after surefire), both in-process, no fork — `install`/`verify` phases — the two moments of the business text.
-- ADR-022 Module split — parallel work, JaCoCo per module, dependency direction — 4 modules: core, analysis, broker-client, maven-plugin; a fifth, contract-annotations, added in 0.0.1 (ADR-035) — one module (too much mixed), more modules (overhead).
-- ADR-023 Publication data model — REQ-008 time per publish, REQ-004 who wrote — `publications` table plus versions table — only current state (loses history).
-- ADR-024 Findings storage — REQ-026 — `verification_runs` + `verification_findings`; `ignore` not sent — store everything — noise; `ignore` means not checked.
-- ADR-025 Path parameters — REQ-025 wording — compared by position — by name — renaming a template variable does not change the URL.
-- ADR-026 Insecure transport (plugin; superseded at 0.6.1 by ADR-175; amended at 0.1.0, broker side in ADR-059 to ADR-062) — token confidentiality — the plugin refuses http to a non-loopback broker unless `contractbroker.allowInsecureHttp=true`, kept at 0.1.0 (REQ-015; the one exception to REQ-045) — warn only — a token on the wire is a leak; warning is easy to miss.
-- ADR-027 Fail-safe defaults — business "strict by default" — each check `fail`, `ignore` only on purpose — warn default — per business rule.
-- ADR-028 Test fixtures — Spring analysis needs real annotations — compiled at test time with javax.tools, Spring Web test-scope — committed class files (binary, stale) — always fresh, no binaries in git.
-- ADR-029 Quality gates Java — business REQ-029 — JUnit 5, JaCoCo 0.8.16 line gate 85 via `scripts/java-coverage.sh`, Java test sources annotated — none — same gates as Rust.
-- ADR-030 Swagger 2.0 conversion (REQ-009; user answer Q-A "Also Swagger 2.0") — external files may be OpenAPI 3.0/3.1 or Swagger 2.0, JSON or YAML; the broker stores OpenAPI 3.x only — conversion in `contract-core` on the plugin side with `io.swagger.parser.v3:swagger-parser-v2-converter` (same version family as the parser, 2.1.49, Apache-2.0), run before the upload; the broker refuses a Swagger 2.0 object with 422 — conversion in the broker (needs a Rust converter: none in the shortlist, large custom work, postponed to future work); manual conversion by teams (more work) — the plugin is the only client that reads external files in 0.0.1; the broker format stays one; conversion may change types and names, users are told by warnings and documentation.
-- ADR-031 External file ownership (REQ-009; user answer Q-B "Each consumer") — stored per consuming service, version and provider; `external_swaggers` keyed by (service, version, provider) — per provider writable by any team (breaks REQ-031 scope) — per provider writable by one owner team (needs an admin setting, not in the business rules) — the scope of REQ-031 is a service; the consumer's calls are what the file validates.
-- ADR-032 Publication version (REQ-032; user answer Q-C "Maven version as is") — the Maven project version as it is, `-SNAPSHOT` included, in publish, verify and deployments — strip `-SNAPSHOT` (a snapshot and its release would collide; loses the Maven identity) — matches the build identity; last publish wins makes repeated snapshot builds work; the version pattern accepts `-` and `.`; `+` is not accepted (Maven versions with `+` are refused with 422, a known limit).
-- ADR-033 External file declaration (technical, REQ-009/REQ-015) — the publish goal uploads the files declared in the POM (`externalSwaggers`: provider name to file path) after endpoints and clients — manual upload with curl (files outside the build, easy to forget) — the team declares its files with its build; a failed read or conversion fails the publish and uploads nothing of that file.
-- ADR-034 Verify reads declared external files first (user-approved, REQ-009, REQ-019, REQ-024) — for each external provider the build calls that has a file in `externalSwaggers`, verify reads and converts the file in the project before any broker call; the POM file wins over the broker's stored file; an unusable declared file (unreadable, unconvertible, over 10 MiB) gives a `brokenContract` finding for each call to that provider, its mode applies, and the stored file is not used instead (no fallback); the stored file is read only when no file is declared — broker file wins (the first build of a new version is unchecked; a stored file may be stale) — fallback to the stored file on an unusable declared file (hides a broken build) — the file of this build is the one that is true for this build; the check also runs when the broker is unreachable.
-- ADR-035 Fifth module `contract-annotations` (deviation from ADR-022) — analysed projects must depend on `@ContractProvider` without taking the analysis, ASM or the Swagger libraries — a separate jar holding only the annotation, no dependency — annotation in contract-analysis (pulls ASM and the analysis into the project's classpath), annotation in contract-core (pulls Jackson and the Swagger parser) — the smallest dependency a project can take.
-- ADR-036 One active write token per team (REQ-030 "one write token per team") — partial unique index `api_tokens_active` on `api_tokens(team_id) WHERE revoked_at IS NULL`: a second active token is refused by the database, also under concurrent issue — several active tokens per team (rotation without a gap) — a check in code only (race-prone) — rotation is revoke then issue, with a short gap. (0.1.0: the page replaces in one transaction, ADR-052.)
-- ADR-037 Dependency versions as built (technical, deviations from the shortlist) — testcontainers 0.27.3 through testcontainers-modules 0.15.0, which pins it (0.28.0 of the shortlist not used); swagger-models 2.2.55 transitive of swagger-parser-v3 2.1.49, not declared directly (ADR-019 amended); the Swagger 1.x reader (swagger-compat-spec-parser) excluded in contract-core — overriding the versions (diverges from what the parser and the module release pin) — the versions the libraries pin together; Swagger 1.x is not accepted and its tree is large.
-- ADR-038 Body limit in the handler, after the token check (technical) — a write's body must not cost memory before the client is known — `to_bytes` with the limit after `auth`; 413 only for authenticated writes; every accepted write still has the 10 MiB limit — a tower-http limit layer in front of the routes (413 before 401) — an unauthenticated client gets 401 with no body read.
-- ADR-039 Data model additions (technical, REQ-004, REQ-008) — `deployments.token_id` (who deployed the current row) and `service_versions.seq` (bigserial, insertion order) added in migration 0001 — a deployment history table (more code, not in the business rules) — the current row keeps its writer; the insertion order is stable.
-- ADR-040 Test jar of contract-analysis not deployed (technical, ADR-029) — the fixtures in `contract-analysis/src/fixtures/java` are added as test sources of analysis and plugin by build-helper 3.8.0 — a test-jar artefact with its own classifier (one more artefact to deploy and version) — no consumer outside the build needs the fixtures.
-- ADR-041 Accounts (REQ-033 to REQ-038) — the web page needs sign-in; local accounts in PostgreSQL, one role per account, four fixed roles with a CHECK constraint — external identity (OIDC) now, custom roles now — no new infrastructure; SSO and custom roles are business future work.
-- ADR-042 Password hash (REQ-034) — Argon2id through `argon2` 0.6.0 with its default parameters (19 MiB, 2 passes, 1 lane), 16-byte salt from the OS RNG, PHC string stored — bcrypt (72-byte input limit, not memory-hard), scrypt, PBKDF2 — memory-hard, OWASP minimum, RustCrypto maintained, MIT OR Apache-2.0, MSRV 1.85.
-- ADR-043 Sessions (REQ-035, REQ-030 revocation style) — opaque 256-bit random value with prefix `cbs_` in cookie `cb_session` (always `Secure`, ADR-062), SHA-256 hash in `sessions`, idle 30 min (touch at most once a minute), absolute 12 h; role and disabled flag read on each request — signed stateless token (JWT) or a session crate (`tower-sessions`) — a disabled user or changed role must take effect at once, which needs a lookup per request; no extra crate.
-- ADR-044 CSRF (technical; amended at 0.1.0 implementation) — defence in depth: `SameSite=Strict`; `Content-Type: application/json` required on session writes, sign-in, registration and sign-out included (sign-in and registration: 403 `csrf_failed` otherwise); `Origin` host equal to `Host` when present, on the same routes; the `X-CSRF-Token` is derived, not random: `base64url(SHA-256("contract-broker csrf:" + session token))`, returned by sign-in and `GET /api/v1/session`, only the session's digest stored, compared as digests with `==` — alternatives: a synchronizer token in forms (the API has no forms), `subtle` for constant-time compare (not needed: the compared value is a digest, so timing reveals nothing usable), a random token stored per session (not what was built: the derivation stores no second value); a cross-site page cannot send JSON without a CORS preflight, which the broker never grants.
-- ADR-045 Page script (REQ-039, supersedes ADR-014 for the login and configuration pages) — one vanilla JavaScript file `static/app.js`, embedded in the binary, calls the JSON API; CSP `script-src 'self'`; read pages stay without JavaScript — no-JS forms posting to web routes (second implementation of each action), an SPA framework (build chain, many dependencies) — the business asks for a page that calls the API; one API serves the page and operators; no build chain.
-- ADR-046 Administration API (REQ-039, supersedes ADR-006 for the page) — routes `/api/v1/session`, `/api/v1/accounts`, `/api/v1/admin/...`, session-protected, rights per route; the command line stays — command line only (the page would have no API) — one implementation for the page and tools; the larger surface is covered by sessions, rights, CSRF, body limits and the audit log lines.
-- ADR-047 Rights (REQ-036, REQ-040) — pure function `rights::allows(role, right)` used by every handler; the page hides only as a convenience — a rights table in the database — custom roles later can replace the function's table without touching the handlers.
-- ADR-048 Initial administrator (REQ-038; amended at 0.1.0 by the user decision "admin/password anywhere") — created at start-up under a transaction-level advisory lock if no administrator exists, as `admin` with the password `password`, the role `admin` and `must_change_password` set; usable from anywhere the broker is reachable (HTTPS, or plain HTTP on loopback, ADR-060); the password `password` is accepted only while this flag is set and is exempt from the 12-character policy until changed; the flag forces the change before any other action — alternatives: a setup token printed in the log, creation only by the command line (refused by the business wording); the risk that whoever reaches the broker first takes the account is accepted by the user and documented.
-- ADR-049 Forced change gate (REQ-038, REQ-040) — while `must_change_password` is set, every session route except reading the session, changing the password and signing out returns 403 `password_change_required` — allow all read routes — the business says "before any other action".
-- ADR-050 Administrator password reset (REQ-034) — the administrator sets a temporary password (same policy), the user must change it at the next sign-in, and the user's sessions end — a generated password shown once — both are fine; the chosen one needs no extra output channel.
-- ADR-051 Team removal (REQ-039) — soft removal of the team (token revoked, name reserved, grants deleted); its services: superseded by ADR-113 (deleted with the team, REQ-081). Alternatives of the time: hard delete (breaks the audit foreign keys, refused), refuse while tokens exist (refused).
-- ADR-052 Token replacement (REQ-030, amends ADR-036) — the page revokes the active token and issues the new one in one transaction; the partial unique index still refuses a second active token — two requests with a visible gap — inside one transaction no other request sees the gap.
-- ADR-053 Command-line recovery (REQ-035, REQ-037) — `contract_broker admin user list|role|enable|disable|set-password`, `admin team remove`; `set-password` reads standard input and sets a temporary password; the last-administrator rule applies — no recovery path (lock-out risk) — shell access to the host is the root of trust, as in ADR-006.
-- ADR-054 Container base images and listener (REQ-041, REQ-044; amended at 0.1.0 by ADR-061) — build stage `rust:1-bookworm` (latest stable Rust, glibc of bookworm), `cargo build --release --locked`; runtime `gcr.io/distroless/cc-debian12:nonroot`; `ENTRYPOINT` the binary, `CMD serve`, `CONTRACTBROKER_LISTEN=0.0.0.0:8443`, `EXPOSE 8443`, TLS paths set by ENV to the mounted directory, no certificate or key in the image — `debian:bookworm-slim` (shell and packages, larger), `scratch` with a static musl build (smallest, a second build target) — no shell, no package manager, non-root, glibc matched; without the mounted certificate and key the container stops at start-up (REQ-044).
-- ADR-055 Publication (REQ-042) — GitHub Container Registry, `docker/build-push-action` in a `container` job on tags `v*` only, tags `<version>` and `latest` (the newest pushed `v*` tag), `linux/amd64`, `packages: write` on that job only — Docker Hub (needs another account; the business refused it), publishing every push to `main` (cluttered registry) — the repository's own access, no extra account.
-- ADR-056 Body limits of the session routes (technical, amends ADR-038 for the new routes) — registration and sign-in read at most 4 KiB, administration at most 16 KiB, each read after the cheap checks that do not need the body — a tower-http layer in front of the routes (413 before 401) — unauthenticated routes need the small limit before any hashing; the body is still read only after the session check where there is one.
-- ADR-057 Hashing bounds (technical, NFR) — a semaphore of 4 permits around every Argon2 hash or verify, run on a blocking thread; passwords at most 1024 bytes — unbounded concurrency (about 19 MiB each, a memory denial of service) — bounded memory and no starvation of the async runtime.
-- ADR-058 Sign-in refusals and timing (REQ-033, REQ-035) — one 401 `invalid_credentials` for unknown, wrong and disabled accounts; one dummy Argon2 verification for unknown names; no login rate limit in 0.1.0 — a rate limit now (per-address counters are unreliable behind a proxy and need state) — uniform answers and timing; the hash cost is the brake; rate limit is future work.
-- ADR-059 (amended at 0.6.1: no start without a certificate, ADR-170) HTTPS served by the broker (REQ-043, REQ-045; user answer Q1, "The broker should be 100% secure, make it serving https if needed") — with a certificate and key the broker serves HTTPS itself on its one listener, TLS 1.3 only, through `tokio-rustls` 0.26.6 and `rustls` 0.23.46 with the `ring` provider; accept loop on `hyper-util` 0.1.21 (`server-auto`), handshake timeout 10 s, at most 1024 open connections, graceful stop on SIGINT or SIGTERM, `Strict-Transport-Security: max-age=31536000` in `serve`'s HTTPS mode only (the launcher sends none, ADR-083) — alternatives: a reverse proxy in front (the first plan's default, refused by the user: the broker must be secure on its own); `axum-server` (the same TLS library behind an extra layer; the accept loop, its timeouts and limits are not ours); `native-tls` or OpenSSL (a C library per platform, more dependencies); TLS 1.2 and 1.3 (more code and configurations for clients this project does not need, JDK 17 and current browsers speak 1.3) — reason: one process, one listener and one protocol keep the rule of REQ-043 checkable; TLS 1.3 only is the strictest set the project's clients support; consequence: a client without TLS 1.3 cannot connect (future work if asked). Amended at 0.1.0 implementation: the `rustls` build contains TLS 1.2 code because `sqlx` enables its `tls12` feature (not removable without dropping that feature); the server configuration offers TLS 1.3 only and a test checks a TLS 1.2-only client is refused. HTTP/1.1 only (no HTTP/2), with a 30 s header read timeout that also covers idle kept-alive connections (closes the earlier limitation).
-- ADR-060 (superseded at 0.6.1 by ADR-169 and ADR-170) Plain HTTP only on a loopback address (REQ-044, REQ-045; user decision "HTTP on localhost only" without a certificate) — without a certificate and key the broker listens in plain HTTP only when `CONTRACTBROKER_LISTEN` is a numeric loopback address (`127.0.0.0/8` or `::1`); any other address stops the start-up, before the database is contacted; the check parses the address (no DNS: `localhost` is refused with a message to use `127.0.0.1`); one listener, so no network request reaches a plain listener; no self-signed certificate is generated by `serve` and no option turns the rule off (REQ-044; the launcher is the one exception, ADR-082) — alternatives: a start-up warning and sign-in allowed over plain HTTP (refused by the user, it sends passwords in clear); sign-in refused unless a setting says TLS is in front (refused: a remote plain listener must not exist at all); a per-request peer check (redundant with the bind).
-- ADR-061 Certificate and key inputs (REQ-043, REQ-044; technical; amends ADR-054 for the container) — PEM files named by `CONTRACTBROKER_TLS_CERT` (certificate chain, leaf first) and `CONTRACTBROKER_TLS_KEY` (PKCS#8, PKCS#1 or SEC1), both or neither, read once at start-up with `rustls-pki-types` 1.16.0 (PEM parsing); the key must not be readable by group or others on Unix (refused otherwise, message gives the `chmod` fix); the key content is never logged, the file paths are; a key that does not match the certificate, an unreadable or invalid file stops the start-up; no reload, renewal means a restart; the container reads `tls.crt` and `tls.key` from the mounted directory `/run/contract-broker/tls`, the key owned by UID 65532 (the distroless `nonroot` user) — alternatives: key content in environment variables (visible to the process environment and host tools, large values); PKCS#12 (a password in the configuration, more parsing); a file watcher for hot reload (more states; restart is the accepted renewal path); the files are the standard form of certificates from any certificate authority.
-- ADR-062 Session cookie always `Secure` (REQ-045; amends ADR-043; supersedes the 0.1.0 setting `CONTRACTBROKER_SECURE_COOKIES`, removed) — `cb_session` carries `Secure` in every mode, so no deployment can send it without the flag — alternative: a setting that turns the flag on (the first plan's option, refused by the business rule); `Secure` only on HTTPS (the plain loopback mode would then store cookies without the flag) — consequence (assumption to verify at release): current Chrome and Firefox accept `Secure` cookies on `http://localhost` and `http://127.0.0.1`; Safari may not, so sign-in in the plain loopback mode of `serve` may fail there (the launcher is HTTPS, ADR-082); HSTS is sent only in HTTPS mode (ADR-059).
-- ADR-063 Account and session refinements at 0.1.0 implementation (technical; user accepted the engineer's deviations, REFINE 4) — (a) a new password must differ from the current one (422 `invalid`); (b) usernames, like every name, start with a letter or digit (`model::is_valid`, the reason is the `.`/`..` path segments); (c) disabling an account deletes its sessions at once (not on the next request); (d) data pages (`/`, `/services/{service}`) redirect an account that must change its password to `/config` (303) and send `no-store`; (e) the stylesheet moved from `/style.css` to `/static/style.css`; (f) `app::run` takes the input reader so `admin user set-password` is tested without a process. Reasons: the engineer's deviations, accepted by the user; (b) also matches the `.`/`..` path-segment reason in `model::is_valid`; (c) is the consequence of "a disabled user loses access at once" (REQ-035).
-- ADR-064 Double-click start (REQ-046) — no-command launcher in the same binary, loopback HTTPS with a local certificate on 127.0.0.1:8080 (amended by ADR-082), default browser opened with `open` 5.4.5 (MIT) — native window (refused by user: browser), tray app, separate GUI binary — one interface, no GUI toolkit.
-- ADR-065 Launcher port — default 127.0.0.1:8080, settings may change it; busy port stops with a message — random free port (address changes at each start) — stable address to bookmark, nothing chosen silently.
-- ADR-066 Console on Windows, Terminal on macOS (TECHNICAL) — keep console subsystem so CLI output works; closing the window stops the broker — `windows_subsystem` (hides CLI output), separate GUI artefact (doubles artefacts) — macOS: a plain executable, no bundle (Q1 answered, ADR-084).
-- ADR-067 No database is a state (REQ-049) — `store::backend::Backend` holds an optional PgStore behind a tokio RwLock; no store means `StoreError::NoDatabase` → 503 `no_database` on API and MCP (except status and set-up); the launcher starts also when the database is unreachable (reason shown to signed-in users only, ADR-085); `serve` still refuses without a database (containers fail fast, TECHNICAL) — serve starts without DB too (silent in containers).
-- ADR-068 Database set-up (REQ-047, REQ-051) — fields → `PgConnectOptions` (no URL string); test = connect with 5 s timeout and `SELECT 1`; save only after the test; then migrations, first administrator, swap of the store; takes effect at once — restart needed (worse UX, a double click again).
-- ADR-069 Settings file (REQ-051, REQ-052) — TOML `settings.toml` in the per-user config folder (`directories` 6.0.0, `CONTRACTBROKER_SETTINGS` overrides); precedence flag > env > file > default via clap value source; atomic write, mode 0600 on Unix; password write-only — JSON (no new crate, less readable), OS keyring (not portable), next to the executable (may be read-only).
-- ADR-070 Launch token (TECHNICAL, security) — 256-bit random per launcher start, in the opened URL fragment, header `X-Setup-Token` on set-up routes, only while no database is connected; not a cookie; no CORS — none (any local account or web page could point the broker at its own database).
-- ADR-071 Loopback Host check (TECHNICAL, security) — the launcher and plain HTTP mode refuse a Host other than the listen address, `localhost:<port>`, `[::1]:<port>` with 403 `forbidden_host`; HTTPS mode unchanged — none (DNS rebinding).
-- ADR-072 Start-up settings in the interface (REQ-051) — all except database, validated by the start-up checks before save, applied at next start, env-set values read-only with their source — restart from the interface (no process supervisor exists).
-- ADR-073 Administration parity (REQ-050) — `admin fault list|set|clear`, `config show`, `config database set|test` (password from stdin); API `GET/PUT /api/v1/admin/settings`, `PUT /api/v1/admin/settings/database`, set-up `POST /api/v1/setup/database/test`, `PUT /api/v1/setup/database`, `GET /api/v1/status`.
-- ADR-074 Service aliases (REQ-053, REQ-054) — `services.alias` (partial unique index); alias and service name share one namespace, checked under an advisory lock (409); `PUT /api/v1/services/{service}/alias` with team token; provider routes (`consumers`, `endpoints/resolve`) accept name or alias; `@ContractServiceName` CLASS retention on TYPE, one per build; publish sends `null` when the annotation is absent — alias in the POM (not the request), alias inside client definitions (schema change), separate alias table (extra joins).
-- ADR-075 Map data (REQ-055) — table `service_calls(service, version, provider, calls)` written in the clients publication transaction and backfilled by the migration; map uses the latest version with clients (ADR-008 order); provider matched by name or alias at read time; self-calls and unmatched providers not drawn — parse jsonb at each read (heavy), materialised view (refresh on alias change).
-- ADR-076 Map drawing (REQ-055) — `GET /api/v1/map` returns data only; `static/app.js` draws SVG on a circle layout sorted by name; each line two segments (yellow near caller, green near callee), reverse pairs offset; legend beside — server-side SVG (click still needs script), force layout (moving positions), canvas (not accessible).
-- ADR-077 Faulty state (REQ-056, REQ-058) — table `faults(service pk, set_by, set_at)`, current state only; set by team token (`PUT/DELETE /api/v1/services/{service}/fault`), session writer or admin (`/api/v1/admin/services/{service}/fault`, CSRF), CLI (`operator`); `set_by` text `team <name>` / `account <username>` / `operator`; delete idempotent 204 — history table (later, audit).
-- ADR-078 Notifications (REQ-057) — computed at read time: red for direct callers, yellow for direct callees; a service with both shows red — stored notifications (duplicated state, stale risk).
-- ADR-079 MCP (REQ-059) — `rmcp` 3.12.1 (Apache-2.0, MSRV 1.88), Streamable HTTP, stateless with JSON responses, mounted at `/mcp`; tools `broker_map`, `broker_faults` (open), `set_fault`, `clear_fault` (token in `Authorization` header, never an argument); Origin and Host checks — hand-written JSON-RPC subset (own protocol maintenance), stateful sessions (in-memory state breaks the stateless NFR).
-- ADR-080 Maven Central (REQ-060) — Sonatype Central Portal, `central-publishing-maven-plugin` 0.12.0 (Apache-2.0) in profile `central`, CI job on `refs/tags/v*` only, `maven-gpg-plugin` (primary key), sources and javadoc jars, `autoPublish` with `waitUntil` published; developers and scm added to the parent POM — manual publish in the portal (extra step), legacy OSSRH (not the documented path for new namespaces; not verified).
-- ADR-081 Example (REQ-061) — `example/producer` and `example/consumer` as separate Maven projects outside the `java/` reactor (no coverage gate on Spring Boot code), pinned to 0.2.0 and updated by `scripts/version.sh`; CI compiles them against installed reactor artefacts — inside the reactor (Spring Boot in the build and coverage).
-- ADR-082 Launcher serves HTTPS with a local certificate (REQ-046, REQ-044, REQ-045; user answer Q2 "Local HTTPS" after the warning "browsers show a warning" and the note that it changes the 0.1.0 rule; amends ADR-060 and ADR-064 for the launcher) — the no-command launcher serves HTTPS on its loopback listener (default `127.0.0.1:8080`), TLS 1.3 only, with the settings `[tls]` certificate and key when both are set, else the local certificate of ADR-083; `serve` unchanged (no certificate: plain HTTP on loopback, no generated certificate); the rule now reads "only the launcher generates a certificate, for its own loopback listener" (REQ-044 and REQ-045 wording to align by the product manager) — alternatives: plain loopback HTTP for the launcher (Safari may refuse the `Secure` cookie, sign-in fails there), a certificate installed in the system or browser trust store (changes what the whole account trusts, admin rights on some systems), a certificate from a certificate authority (no public name for loopback), `Secure` cookie off in the launcher (refused by REQ-045) — reason: `Secure` works on any https origin, the browser exception is one click, and the certificate names loopback only and is trusted by nobody but the user's browser after that click. Assumption to verify on a Mac and in Chrome and Firefox at release: Safari keeps a `Secure` cookie of an origin whose certificate the user accepted.
-- ADR-083 Local certificate of the launcher (REQ-046, technical; amends ADR-059 HSTS and ADR-071 for the launcher) — module `transport::local_cert` with `rcgen` 0.14.10 (`ring` backend, PEM; a runtime crate from 0.2.0): ECDSA P-256, self-signed end-entity, names `127.0.0.1`, `::1`, `localhost`, validity 365 days (below the 398-day limit of current browsers); files `launcher.crt` and `launcher.key` in a `tls` folder of the per-user configuration folder, key created with mode `0600` on Unix; reused while more than 30 days remain and the names match, else regenerated with a log line naming the path; never added to a trust store; no `Strict-Transport-Security` in launcher responses (browsers ignore it on IP addresses; on `localhost` it would outlive the certificate); the key is never logged, the paths are; TLS 1.3 only and the Host check on — alternatives: a new certificate at each start (a new browser exception each time), memory only (the same), the OS keyring (not portable) — reason: the browser keeps its accepted exception while the certificate is unchanged (assumption, to verify in Chrome, Firefox and Safari at release).
-- ADR-084 macOS and Windows executables (Q1 closed; user answer "Plain executable (Recommended)"; amends ADR-066) — one plain executable per platform, no app bundle, no code signing and no notarisation in 0.2.0 (no paid Apple Developer membership, no Windows signing certificate); on macOS a double click opens Terminal where the broker runs (assumption, to verify on a Mac at release); Gatekeeper may refuse an unsigned file downloaded through a browser on first run and SmartScreen may warn on Windows: the release notes give the one-time allow step (to verify on each platform); a signed and notarised `.app` later, when the owner has the membership, with the secrets in CI — alternatives: unsigned `.app` zip (Gatekeeper warning, right-click Open), signed and notarised `.app` (paid membership now) — reason: the user's choice, no extra cost.
-- ADR-085 Database visibility (REQ-048; REFINE 6, user decision "anonymous visitors see only whether a database is connected, signed-in users see the details"; amends ADR-067 reason and the 0.2.0 draft of the status route) — the banner on every page and `GET /api/v1/status` show an anonymous visitor only `{"database":{"connected":true|false}}`; host, port, database name, user and the reason of a missing connection only to a signed-in user (session); the password never; `setupRequired` is not in the anonymous view (the set-up page's state comes from the server, TECHNICAL, the Principal Engineer checks the page script) — alternatives: details to everyone (the first draft; exposes the database host to the public), no status for anonymous visitors (the banner would need a session) — reason: the user's decision; a public page must not reveal the database host or name, and yes or no is enough for a visitor.
-
-- ADR-086 Engine family and trait contract (0.3.0; REQ-062, REQ-063) — the three traits stay the contract; each engine implements them: SQL engines with their own SQL (`store::postgres`, `store::mysql`, `store::sqlite`), key-value engines through one generic `KvStore<B: KvBackend>` (`store::kv`) — one SQL text for all dialects (sqlx Any: placeholders, partial unique index, jsonb, advisory locks differ), an ORM (Diesel, SeaORM: no Cassandra, DynamoDB or Redis), KV for every engine including PostgreSQL (rewrites the 0.2.0 schema, needs a data migration, loses the database constraints REQ-004 and REQ-030 rely on) — reason: the business keeps existing PostgreSQL data working; each engine uses its strongest primitives; parity is checked by one conformance suite (ADR-098).
-- ADR-087 SQL engines (0.3.0; REQ-062) — PostgreSQL unchanged in behaviour (migrations moved to `migrations/postgres/`, content unchanged); MySQL via `sqlx` `mysql` (`migrations/mysql/`, `utf8mb4_bin` names for case-sensitive uniqueness, `DATETIME(6)` UTC (as built: BIGINT microseconds, ADR-099), generated column `active_team_id` with a unique index for one active token, since MySQL has no partial index); SQLite via `sqlx` `sqlite` (file, WAL, busy timeout, bundled SQLite, one writer). Migration 0004 per dialect adds `service_calls.severity` and `details` and table `fault_events`. Alternatives: MySQL or SQLite as "compatible PostgreSQL" (fails on partial index and jsonb), dropping MySQL (business asks for it) — reason: constraints stay in the database for every SQL engine.
-- ADR-088 Key-value engines (0.3.0; REQ-062) — Redis (`redis` 1.8.3: string keys, `SET NX`, Lua compare-and-set, set index, no `KEYS`), DynamoDB (`aws-sdk-dynamodb` 1.141.0 with `aws-config` 1.13.4: one table `<prefix>_kv`, partition `coll`, sort `key`, conditional writes, paged Query, on-demand billing), Cassandra (`scylla` 1.10.0, rustls feature, no OpenSSL: table `kv` with partition `coll`, `IF NOT EXISTS` and `IF version = ?`). Documents are JSON with a `version`; values over 300 KB are chunked (DynamoDB 400 KB item limit). Collections are scoped by service so scans are bounded. Alternatives: native schema per engine (three more schemas and three conformance paths), DynamoDB single-table design per entity (more key rules, same chunking) — reason: one generic store over three primitives keeps the logic tested once (on memory) and the adapters small. Consequence: scans are bounded by service scope, not indexed; the business volume is assumed (assumption).
-- ADR-089 Provisioning and identifiers (0.3.0; REQ-063, REQ-047) — `store::provision::ensure_database` per engine: PostgreSQL `CREATE DATABASE` through maintenance database `postgres`; MySQL `CREATE DATABASE IF NOT EXISTS`; SQLite creates the file (parent folder must exist); Cassandra `CREATE KEYSPACE IF NOT EXISTS` with replication from settings (default SimpleStrategy factor 1, TECHNICAL, development default); DynamoDB table prefix with a marker item; Redis namespace with a marker key (`SET NX`). One name rule for every engine, `^[A-Za-z][A-Za-z0-9_]{0,47}$` (`model::DatabaseName`), quoted per dialect, never joined unchecked. No creation right: refused with the missing right named, nothing saved, no-database state (REQ-049). Alternatives: a free name rule per engine (more checks, injection surface), creation by the operator only (refused by REQ-063) — reason: one check, safe for every engine.
-- ADR-090 Connection security (0.3.0; REQ-062, user answer 0.1.0 Q1 "100% secure"; amended at 0.3.0 REFINE 2: the rule covers addresses given by flag or environment too) — TLS by default for non-loopback hosts on every engine (PostgreSQL and MySQL TLS through rustls or the driver, Cassandra and Redis through rustls, DynamoDB as below); certificate verification always on, no "accept invalid" option. Addresses (`CONTRACTBROKER_DATABASE_URL`, the flag): PostgreSQL and MySQL force verified TLS with name check whatever `sslmode`/`ssl-mode` says; `redis://` and `rediss://...#insecure` are refused off loopback (use `rediss://`); DynamoDB refuses plain HTTP to another machine when the AWS environment or profile names the endpoint. Opt-out for addresses only: `--database-allow-unencrypted` / `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true|false` (only these values); the address is then used as written. Set-up form and settings file: checkbox `allowUnencrypted` (file key `allow_unencrypted`), default off, stored; a plain connection to a non-loopback host needs it. Loopback hosts and Unix sockets need no TLS. Passwords and keys only in the settings file (0600, ADR-069), never in logs, types holding them have no `Debug`; driver errors are filtered (password and connection string removed). Code: `DatabaseConfig::{Url, UnencryptedUrl}`, rules in `store/provision.rs`. Upgrade: an address of another machine whose server offers no TLS, or a certificate the system does not trust, no longer connects without the opt-out. Alternatives: no TLS option (simpler, a plain connection by default), TLS only when the operator types a URL with a TLS scheme (hidden default) — reason: the 0.1.0 security answer applies to the broker's own links too; the exception is explicit and recorded.
-- ADR-091 Memory engine (0.3.0; REQ-064; Q2 answered by the user) — `store::kv::memory` (`MemoryBackend`, a `HashMap` in a `RwLock`), nothing persisted, selectable on the set-up screen as "memory (no database server)" only when the listener is a loopback address; refused on any other listener address (user answer Q2; the set-up form does not offer it, and a settings file that selects it with a non-loopback listener stops the start with the reason in words; the loopback rule of ADR-060); the 0.1.0 bootstrap rule recreates the initial administrator at each start (consequence: the default password returns after a restart, on loopback only); start-up warning logged. Alternatives: allowed on any address with a warning (the first business wording, rejected by the user), SQLite in memory (`:memory:`, runs the SQL code but not the KV code; a second path to test), no memory engine (refused by the business) — reason: the memory backend runs the whole KV logic in unit tests without containers.
-- ADR-092 DynamoDB credentials (0.3.0; REQ-062; Q1 answered by the user) — the AWS default credential chain only (environment, profile, instance or container role), read by the AWS SDK at run time; the broker stores no AWS secret; the set-up form has region and optional endpoint URL only (endpoint for DynamoDB Local). Alternative refused by the user: access key and secret typed in the set-up form and stored in the settings file (0600). Consequence: a desktop operator sets the AWS environment or profile before the start; a missing credential is reported by its name, never a secret (TECHNICAL).
-- ADR-093 Settings format and compatibility (0.3.0; REQ-051, REQ-062) — `[database]` with `engine` and one table per engine (`[database.postgres]`, `[database.mysql]`, `[database.sqlite]`, `[database.cassandra]`, `[database.dynamodb]`, `[database.redis]`); a 0.2.0 file (flat PostgreSQL keys) is read as `engine = "postgres"` and rewritten in the new form at the next save; `CONTRACTBROKER_DATABASE_URL` is accepted for the schemes `postgres://`, `mysql://`, `sqlite:`, `redis://` only (parsed by the driver's option type, never joined by hand); the other engines by settings or the set-up form. Alternatives: one flat table with engine-specific keys (unclear), a URL for every engine (user name and password in a URL string, unclear validation) — reason: typed fields per engine, validated at the set-up test.
-- ADR-094 Atomicity and visibility (0.3.0; REQ-069, REQ-070, REQ-004) — SQL engines use transactions as in 0.2.0; KV engines use no multi-item transaction: a publication writes its documents under a new id first, then one conditional write on `head/<service>` makes them visible (readers follow only `head`); uniqueness is `create` on a reservation key; the first administrator is `create` on `meta/bootstrap` (as built: aggregates and the `locks` table, ADR-099); the publications log row is written after the commit (a crash between commit and log loses a log row, not data; accepted). Orphan documents are swept at start-up (TECHNICAL; not built, ADR-099). Alternatives: DynamoDB `TransactWriteItems` and Redis `MULTI` (the 4 MB and 100-item limits, cluster and Cassandra have no equivalent), Cassandra logged batches (atomic, not isolated, LWT not allowed across partitions) — reason: one rule for every KV engine, testable on memory.
-- ADR-095 Severity and client definitions (0.3.0; REQ-066, REQ-067, REQ-068) — `model::Severity` ordered `WARNING < HIGH < CRITICAL`, default `HIGH`; each client call carries `severity` (optional; absent means `HIGH`; schemaVersion stays 1, an additive field); the plugin takes the severity of the nearest `@ContractProvider` for each call (REQ-014 nearest-wins rule), `HIGH` when none; `service_calls` gets `severity` (the highest of the pair's calls) and `details` (`[{endpoint: "METHOD /path", severity}]`); rows without `details` (published before 0.3.0) are rebuilt once at start-up from the stored client definitions (idempotent; no SQL backfill, so every engine uses the same code) and count `HIGH`. Alternatives: a schemaVersion 2 (every client must change, older plugins refused), severity on the provider side (the business rule is caller side, Q1 answered), a SQL backfill from jsonb (differs per engine) — reason: additive, one code path.
-- ADR-096 Outage endpoint (0.3.0; REQ-065, REQ-066, REQ-067) — `POST /api/v1/services/{service}/outage`, team token covering the service (REQ-058 scope), body empty or `{}` (4 KiB limit, not used); the answer computed first from the latest version with clients of each service (ADR-075 order) by the pure function `map::affected`, then the fault is set (`set_by` team) and a `fault_events` row of kind `outage` is written; 200 with `{"affectedComponents": [...]}`; `name` is the canonical service name; `affectedFunctionality` entries `{type, endpoint}` with endpoint `METHOD /path`, sorted and unique; a component both ways once with the higher severity. MCP not extended (business decision). Alternatives: `PUT fault` returning the answer (mixes a 204 route with a body), a new fault route with a body (the same), a notification pushed to the down service's callers (no channel exists, REQ-057 has none) — reason: one explicit declaration route with the answer in its response.
-- ADR-097 History (0.3.0; REQ-069, REQ-070) — `fault_events(id UUIDv7, service, kind set|clear|outage, actor_type team|account|operator, actor, at, severity, affected)`, append only: every set or clear path writes it (REST, admin page, MCP, CLI); broken contracts are not copied: they are the existing failed `verification_runs` with their findings (ADR-024 keeps every run); reads `GET /api/v1/history/outages?service=` and `GET /api/v1/history/broken-contracts?service=`, open (REQ-006), newest first, `limit` default 100 and max 500, opaque `before` cursor; page `/history` for signed-in readers (REQ-069); no update or delete route, a test checks it. Alternatives: a second copy of failed runs (duplicated data, a sync risk), a generic event log for everything (more code, the business asks two lists), a time limit (business: none) — reason: no duplicate of verification data.
-- ADR-098 Conformance tests and the Docker rule (0.3.0; REQ-062 to REQ-064) — one test body (`tests/store_conformance/`) runs against memory, SQLite (file in a temporary folder), PostgreSQL, MySQL, Redis, Cassandra and DynamoDB Local (containers; `testcontainers-modules` where a module exists, else `GenericImage`); a container that cannot start fails the test, it is never skipped silently (a skipped engine would lower coverage without notice); the Rust coverage gate needs Docker on the machine that runs the suite; CI runs it on the Linux runner (Docker present). Alternatives: tests only on PostgreSQL and memory (the other engines unchecked), an opt-in environment variable to skip containers (silent gaps) — reason: parity is the business promise of "all the major databases".
-
-- ADR-099 Deviations of the 0.3.0 build from the plan (0.3.0 implementation, recorded at REFINE 2 from the implementation report; amends ADR-087, ADR-089, ADR-091, ADR-094) — (1) MySQL and SQLite store times as BIGINT microseconds, not `DATETIME(6)`; (2) locks are rows of a `locks` table (first administrator and the other exclusive steps), not the advisory lock, `GET_LOCK` or `BEGIN IMMEDIATE` of the plan; (3) session expiry uses the broker clock read from PostgreSQL; (4) key-value engines store aggregate records changed by compare-and-set (`meta/teams`, `meta/accounts`, `meta/names`, `services/<name>`), not one record per entity; a publication still writes its documents first and then one compare-and-set on the service record; (5) no start-up sweep of orphan documents or chunks (ADR-094 planned one): roadmap; (6) the set-up "test" creates the Cassandra keyspace and the DynamoDB table; (7) the settings page lists the memory engine also off loopback; the server refuses it, the start stops with the reason (ADR-091 planned that the form would not offer it). Alternatives and reasons: not recorded in the implementation report; (5) and (7) are open debt (roadmap).
-
-- ADR-100 (superseded at 0.6.1 by ADR-169 and ADR-170) Two listeners and plain token calls (REQ-043 to REQ-045, REQ-072; 0.4.0 user decision "publishing security is only the token; calls accepted over http and https") — main listener HTTPS with a certificate and key (every route), plain without them (without a certificate: plain on `server.listen`, any address, user answer Q2); optional token listener `server.http_listen` / `CONTRACTBROKER_HTTP_LISTEN`, plain, off by default — alternatives: one plain listener for everything (passwords on the network, refused), HTTPS-only calls (refused by the user) — the user's decision needs plain token calls next to HTTPS. Supersedes ADR-060 (loopback only).
-- ADR-101 (superseded at 0.6.1 by ADR-171) Peer rule for plain connections (REQ-044, REQ-045) — decided per connection by peer address: loopback peers get every route; any other peer gets `/api/v1/**` except `/api/v1/session*`, `/api/v1/accounts`, `/api/v1/admin/**`, plus `/mcp`; other routes 403 `https_required` — alternative: a header or path check (a client can set it, refused) — reason: passwords and cookies stay on loopback; the route set is one list in `transport` (amended by ADR-118: allow-list, Cookie dropped). User answer Q2 (REFINE 1): the rule also applies to the plain main listener without a certificate; login and web page answer 403 `https_required` to other peers.
-- ADR-102 Owner instead of grants (REQ-030, REQ-031, REQ-072; supersedes the grant part of ADR-036 and ADR-051) — `services.team_id` nullable; `team_services` dropped; write scope = owner = token team (the check runs in the store, ADR-115) — alternative: grants kept beside owners (two sources of truth, refused) — reason: one rule, one column. User answer Q1 (REFINE 1): a write needs the owning team; the registration route is the only creator of a service (ADR-103).
-- ADR-103 Registration route (REQ-072, REQ-031) — `PUT /api/v1/services/{service}/registration` with a team token, body `{alias?}`: 201 new or claimed, 204 owned by the token team, 403 another team, 409 alias taken or equal to a name, 422 invalid; the plugin calls it first in verify and publish — alternative: implicit creation on every write (hides the first registration; a verify would register silently, refused) — reason: explicit, one transaction.
-- ADR-104 Migration of grants (TECHNICAL, REQ-072) — owner = lowest team id among the former grants; a service without grant stays unowned; key-value engines read the old grants once at start-up — alternative: the earliest grant (no time column in `team_services`, not available) — reason: deterministic; the changelog says it.
-- ADR-105 Unowned services and removed teams (TECHNICAL, REQ-031, REQ-030) — an unowned service is claimed only through the registration route; a removed team keeps its services, unwritable (its token is revoked) — alternative: release the services on removal (another team could take them, refused); reassignment is future work.
-- ADR-106 Team reads and pages (REQ-073, REQ-006) — `GET /api/v1/teams` and `GET /api/v1/teams/{team}` are open reads (removed teams omitted, 404 for them); pages `/teams` and `/teams/{team}` need a reader session; the menu dropdown uses the same list — alternative: team pages on the admin API (refused: reads stay open).
-- ADR-107 Map grouping and filters on the client (REQ-074, REQ-075) — `GET /api/v1/map` adds `team` per service; grouping and filters are computed in `static/app.js` on the data already sent (ADR-076); one group circle per team — alternative: server-side filters (refused: the map is sent whole and filters are instant on the client).
-- ADR-108 Endpoint listing (REQ-076, REQ-077) — `GET /api/v1/endpoints?service&team&method&path&version`, open; latest version per service by default; at most 1000 rows, `truncated` flag; path filter a case-insensitive substring — alternative: client-side over every definition (refused: the set may be large and each definition is a document).
-- ADR-109 Configuration sections and settings routes (REQ-078, REQ-051, REQ-040) — `PUT /api/v1/admin/settings/running` and `PUT /api/v1/admin/settings/startup` (admin, CSRF) validate, write the settings file atomically and apply at the next start; the database section keeps its routes (ADR-068); each section shown by role — alternative: one settings route (refused: running and start-up validations differ).
-- ADR-110 Account page and forced change redirect (REQ-079, REQ-034, amends ADR-049) — `/account` open to every signed-in account, with the existing session routes (no new API); the forced password change redirects to `/account` — alternative: keep `/config` (refused: untrusted accounts have no configuration).
-- ADR-111 Admin creates accounts (REQ-039, REQ-038; "Create users" section) — `POST /api/v1/admin/users` `{username, password, role}` (admin, CSRF), 201; the password is temporary, changed at first sign-in; CLI `admin user add` for parity (ADR-073) — alternative: public registration only (refused: no role can be given).
-- ADR-112 (warning replaced at 0.6.1 by ADR-175) Plugin and dependencies (REQ-015, REQ-072, REQ-080) — the plugin calls the registration route first in verify and publish; no refusal of plain HTTP, warning kept; `contractbroker.allowInsecureHttp` ignored; example POMs without the skip setting (REQ-080); no new crate in Rust or Java for 0.4.0 — alternative: keep the refusal (refused: the user decided tokens over http).
-- ADR-113 Team removal deletes the team's services (REQ-081, REQ-036; user decision "when a team is removed, you can safely remove the services"; supersedes ADR-105 removed-team rule and the soft part of ADR-051) — one step per engine (ADR-117): token revoked, team marked removed, failed runs archived (ADR-116), services with their children deleted, names and aliases released, `teams.removed_at` and the name reservation kept, `fault_events` kept — alternatives: services kept unwritable (the 0.4.0 build; refused: dead data, names blocked), hard delete of the team row (refused: audit foreign keys), soft delete of the services (refused: more queries on every read path, and the user asked for removal).
-- ADR-114 Reassignment by an administrator (REQ-082, REQ-036) — `PUT /api/v1/admin/services/{service}/team` `{team}` (admin, CSRF) 204; CLI `admin service assign <service> <team>`; target team must exist and not be removed (404); owner changes atomically (ADR-115); the former token is refused at once (403); not written to the histories (assumption) — alternatives: a writer may reassign (refused: REQ-082 gives it to the administrator), reassignment by re-registration after removal only (refused by the user: "an admin can assign services to another team").
-- ADR-115 Owner check inside the write's atomic step (REQ-031, REQ-081, REQ-082; revisits the 0.4.0 owner check in `auth`, which ran before the write and was not in its transaction; as built) — `auth` resolves token to team (401) and refuses early a write to a service owned by another team (fast refusal, kept, ADR-119 item 3); every service write is one store operation taking team and token; the store checks team not removed, token is the team's active token, owner = team (403; 404 unknown service) and writes in the same step (SQL: row locks team, then token, then service; SQLite `BEGIN IMMEDIATE`; Redis: one Lua script; DynamoDB: `TransactWriteItems` with `ConditionCheckItem`; Cassandra: one conditional batch in partition `core`; memory: one lock) — alternative: keep the check in `auth` with a re-check after the write (refused: a write could land after the change), a time window closed by a timestamp (refused: clocks).
-- ADR-116 Histories across removal (REQ-069, REQ-070, REQ-081; amends ADR-097 "not copied"; as built) — removal copies the failed runs of the removed services to `broken_archive` (SQL, migration `0006_archive` PostgreSQL / `0003_archive` MySQL, SQLite) or to `archive/<service>` items keyed by run id (key-value); `GET /api/v1/history/broken-contracts` merges archive and live runs with the run id as its one cursor (ADR-119 item 12; planned: (time, run id)); the archived team name is stored and not exposed by any read (ADR-119 item 13); `fault_events` untouched (no foreign key) — alternatives: keep failed runs of a deleted service (relaxed foreign keys, orphan rows, refused), keep verification results (contradicts REQ-081 as written, refused).
-- ADR-117 Key-value realisation of removal and owner (REQ-081, REQ-082, ADR-094, ADR-099; as built, amended by ADR-119 item 4) — one primitive `KvBackend::transact(ops)`, all or nothing; every dependent write is one `transact` guarded by the versions of `meta/teams` and `meta/names` (token active, owner unchanged; this is the multi-item transaction that ADR-094 excluded, now available on every key-value engine: memory lock, Redis Lua, DynamoDB `TransactWriteItems`, Cassandra conditional batch in partition `core`); owner kept only in `meta/names` (name, aliases, owner), no copy in `services/<name>`; removal = one `transact` (`meta/teams`: removed, token revoked; `meta/names`: services marked `removing`; `meta/archived`: their names), then a sweep per service (copy failed runs to `archive/<service>` by run id, delete collections in batches of at most 100 items, each delete guarded by `removing`, delete the aggregate, release names and aliases), repeated at start-up until nothing is left (idempotent); reads treat `removing` as absent — alternatives: a background job without the flag (a crash leaves services visible: refused), a copy of the owner in the service record (two records to keep equal: refused).
-- ADR-118 (superseded at 0.6.1 by ADR-171) Allow-list for remote plain connections (REQ-044, REQ-045; amends ADR-101 as built; user answer 0.4.0 departure) — routes not on the list answer `403 https_required` on a plain connection from a non-loopback peer; the list: token writes under `/api/v1/services/**` and the registration route, reads under `/api/v1/**` except the session, account, admin and set-up routes, and `/mcp`; the `Cookie` header is dropped before routing; a test classifies every router route — alternative: keep the deny-list (new routes open by default, refused).
-- ADR-119 Accepted departures of the 0.4.0 build (REFINE 2; user list; REFINE 3 extended the list) — (1) History menu kept (`/history`, as 0.3.0); (2) Teams dropdown rendered by the server in each page (`templates/base.html`), `GET /api/v1/teams` kept for other clients; (3) owner check in `auth` kept as a fast refusal (401 unknown token, 403 another team's service); the store re-checks inside the write (ADR-115); (4) key-value engines keep the owner in `meta/names` only (no copy in `services/<name>`, no start-up repair of a copy) and backfill the former grants by first team name (byte order; SQL keeps lowest id, ADR-104; the same former data can give other owners per engine: risk, see open questions; the former grants hold team names, as the build reads them); (5) PostgreSQL owner migration is `0005_owners`, MySQL and SQLite `0002_owners` (planned `0004`); (6) remote plain allow-list, set-up routes refused and cookies dropped (ADR-118); (7) memory store refused when the token listener `--http-listen` is not loopback (ADR-091 extended); (8) Dockerfile plain HTTP through empty TLS variables (ADR-054 and ADR-061 relaxed for the image); (9) `admin team revoke` removed (token revoke stays `admin token revoke`); (10) map stays at `/map`; (11) fault marking in the map's side panel (REQ-056); (12) broken-contract cursor is the run id, not (time, run id) (ADR-116); (13) the archived team name is stored but not exposed by any read; (14) one "assign a service" form on the team page, shown to administrators only (ADR-120; the route stays admin-only, ADR-114); (15) the key-value atomic step is `KvBackend::transact` on every key-value engine (ADR-117 amends ADR-094).
-- ADR-120 Removal controls and rights (REQ-036, REQ-081, REQ-082) — writers and administrators remove a team (REQ-036, as written: residual risk); the page asks the team name typed again before removal (TECHNICAL control, no API change); administrators only reassign; the rights are decided in the one pure function (`rights.rs`) with one new right per action; the CLI has `admin team remove` and `admin service assign` (REQ-050 parity) — alternative: a confirmation flag on the API (refused: the page is the only human path and CSRF already protects it).
-- ADR-121 Login and registration limits (REQ-084, REQ-094) — counters must be shared by instances (REQ-101) — one record per key (window start, count, lock end) with one atomic step per engine; keys `login:<account>` (5 failures in 10 min, lock 15 min, cleared by a success) and `register:<peer>` (10 per hour) — in-process memory (not shared, lost at restart), reverse-proxy limit (no proxy by default), a rate-limit crate (no shared state) — business decided; the shared store is the only way to keep one limit across instances.
-- ADR-122 Client address for the registration limit (REQ-094) — no proxy header is trusted — the connection peer address — trusted proxy list, forwarded header — a forwarded header is spoofable and no trusted-proxy setting exists; behind one proxy all clients share one bucket (risk, future work).
-- ADR-123 Password entry for `admin user set-password` and `user add` (REQ-083) — no echo on a terminal, first line of standard input otherwise — `rpassword` 7.5.5 — hand-written termios (unsafe, platform code) — small maintained crate; piped input kept for scripts.
-- ADR-124 Audit of configuration changes (REQ-090) — one event per change in the store (SQL table `audit_events`, KV family `audit/<uuid v7>`), secrets recorded as "changed" only — log lines only (not queryable), a separate file (not shared by instances) — the history must be shared and queryable; secrets are never stored.
-- ADR-125 Certificate reload (REQ-091) — `ResolvesServerCert` over a lock-protected certified key, checked before the swap, triggered on the configuration page — listener restart (drops connections), SIGHUP (Unix only), a local control route — no restart needed; the command-line form is postponed (a separate process cannot reach the running listener without a new channel; future work).
-- ADR-126 Certificate expiry (REQ-092) — `x509-parser` on the leaf certificate at start-up and at each reload; warning below 30 days, error when expired; start continues — external monitoring only — no new crate, the check is local.
-- ADR-127 Host names (REQ-093) — running setting `server.allowedHosts`, validated host names, read per request; empty keeps the listener rule — start-up setting (restart needed), wildcard names — a running setting matches the administration API of 0.4.0 (ADR-109) and needs no restart.
-- ADR-128 Health (REQ-095, REQ-096) — `GET /health` outside `/api/v1`, no sign-in, `200 ok` / `503 unavailable`, reachable for any plain peer; the container check is the same binary (`contract_broker health`), which trusts the mounted certificate as the only root — curl in the image (distroless has no shell or tools), a TCP-only check (does not prove the store), a verification skip (not acceptable).
-- ADR-129 Base image digests (REQ-100) — digest in `FROM`, tag kept in a comment, digests read at coding time with the date — tag only (0.1.0), an automated updater (new service or account) — reproducible rebuilds; updates are deliberate.
-- ADR-130 Supply-chain gate (REQ-088) — `cargo-deny` (advisories `vulnerability = "deny"`, licence allow-list in `deny.toml`), `osv-scanner` on `java/pom.xml`, licence allow-list of the Java report (`java/licence-allowed.txt`, `scripts/licence-check.sh`) — `cargo-audit` (no licence check), OWASP dependency-check (needs an NVD key account, slow) — no account needed; stricter than high or critical because RustSec entries often lack a severity; accepted advisories need a reason in `deny.toml`.
-- ADR-131 Log colour (REQ-103) — ANSI only when stderr is a terminal (`std::io::IsTerminal`) — always off, a flag — std only, no flag needed.
-- ADR-132 Plugin relocation (REQ-104) — `maven-shade-plugin` 3.6.2 in `contract-maven-plugin` only, relocating every bundled package under `name.andrealorenzani.contractbroker.shaded`, Maven API stays provided — no shading (clash risk, status quo of ADR-037), jarjar — the standard tool; the reduced POM drops the bundled dependencies for consumers; the CI zip carries the shaded jar.
-- ADR-133 Plugin CA file (REQ-105) — option `contractbroker.caCertificate` / `CONTRACTBROKER_CA_CERTIFICATE`, PEM or DER, added to the JDK trust store used by the plugin's own `HttpClient` only — a JVM-wide trust store (users do it today, affects other code), a bundled trust store — JDK only, no crate, scoped to the plugin.
-- ADR-134 Spring Boot 4 fixture (REQ-102) — test-scope fixture with the Spring Boot 4 BOM, Jackson 3 databind (`tools.jackson`) and annotations of `com.fasterxml.jackson.annotation` — no test (the requirement needs a check), a Spring Boot 4 project in `example/` — the test checks the behaviour; a code change only if the fixture fails.
-- ADR-135 Browser checks (REQ-110) — Playwright (`@playwright/test`, Node, CI and local, not shipped) with headless Firefox, `pageerror` fails the run, named fields checked — Selenium (Firefox script errors not captured), a Firefox screenshot (no DOM check), a Java test (Firefox in `mvn verify`) — maintained, reports page errors; Node is added to CI only.
-- ADR-136 CI order and delivery (REQ-106 to REQ-109) — container job `needs` check and java; pulls retried by a shell loop (3 tries); actionlint through a pinned action; Maven cache key with the month — a retry action from a third party, a `needs` on the whole pipeline — no new service; the shell loop avoids a third-party action.
-- ADR-137 Measurement and concurrency (REQ-114, REQ-115) — `scripts/measure.sh` and `scripts/concurrency.sh` write `docs/architecture-measures.md` (generated, linked from the quality document), an ignored Rust test, a KV retry counter (`AtomicU64`) — in the quality suite (too slow and Docker-bound), a benchmark crate — the scripts keep the suite fast; the generated document is the quality record.
-- ADR-138 One TLS rule for database connections (REQ-085, REQ-086) — `connection_tls(engine, address, opt_out)` used by every engine and checked for Cassandra nodes; start-up warning when opted out — per-engine checks (drift, the state before 0.4.1) — one rule, one test per engine.
-- ADR-139 TLS test containers (REQ-112) — rcgen certificate in a temporary directory, mounted into the MySQL, Redis and Cassandra test containers; Cassandra may be postponed if unreliable — skipping TLS tests (not acceptable), a TLS proxy in front of plain containers (one more component) — tests the real driver path.
-- ADR-140 Camel scope (REQ-116, REQ-017) — Camel 4 routes in Java DSL in Spring Boot 3.x or later through `camel-spring-boot-starter`; plain Camel and XML/YAML DSL out — plain Camel without Spring (no bean context, REQ-017 kept), XML/YAML DSL (postponed) — business scope; the starter gives the beans the analysis reads.
-- ADR-141 Camel as models of the existing interpreter (REQ-117, REQ-118) — `CamelModel` on `Engine`/`Interpreter`, `configure()` evaluated like a method, REST DSL emitted through `EndpointExtractor` and `SchemaBuilder` — separate bytecode pass (duplicates the evaluator), Camel's model at run time (refused: ADR-016) — reuse of the OkHttp and RestTemplate path.
-- ADR-142 Camel URIs and placeholders (REQ-117, REQ-028) — only `http` and `https` URIs are calls; `{{key}}` read like `${key}` from the same files and rules (REQ-012); `${...}` simple language and runtime values unresolved; user information never published — Camel's properties component at run time (refused), publishing user information (refused).
-- ADR-143 Camel decoration and routes (REQ-119, REQ-117) — nearest annotated element enclosing the instruction (method, class, `@Bean` method, as REQ-014); `direct:` and `seda:` links not followed (each HTTP call is found where written); no response fields for Camel calls — annotate each route (more typing), follow route links across methods (not needed for detection), response types through the deserialiser (postponed, same limit as OkHttp).
-- ADR-144 Apache HttpClient 5 classic model (REQ-120) — request constructors and `ClassicRequestBuilder` with a constant URI, emitted at `execute`, `execute(HttpHost, ...)` with a constant host; async API, HttpClient 4 and response fields out — async and response types (postponed, scope and effort) — same limit as OkHttp (ADR-020 family).
-- ADR-145 Retrofit model (REQ-121) — interface proxy created by `Retrofit.create` as in `InterfaceClients`/`Proxies` (Feign and HttpExchange pattern); annotations read from class bytes; response type from the generic return `Call<T>`; base URL from the `Retrofit.Builder` chain in the same bean method, else the provider of the bean — annotations only without base URL (provider unknown for a bean) — reuse of the existing pattern.
-- ADR-146 Localhost over HTTP and HTTPS (REQ-123, technical; no broker behaviour change) — the existing listener, TLS 1.3, Host (plain mode only) and peer rules already serve both schemes on loopback; the usage steps make a certificate with `openssl` (SAN `localhost`, `127.0.0.1`; `CA:TRUE` if the JDK check needs it, the test decides); the plugin trusts it through `caCertificate` (ADR-133). The launcher certificate is used by the plugin only if the JDK accepts a non-CA leaf — broker-generated certificate (refused: REQ-046, ADR-060), JDK trust-store installation (affects every program of the account), a trust-all option (refused), changing the launcher certificate to `CA:TRUE` (refused: browser behaviour and product change).
-- ADR-147 Test certificates and TLS test server (REQ-123, technical) — `keytool -genkeypair` with SAN and `bc:c` into a temporary folder, `-exportcert -rfc` for the PEM, `com.sun.net.httpserver.HttpsServer` (JDK) for the plugin test; the Rust side keeps `rcgen` (ADR-083) — committed PEM test key (key in git, expiry), BouncyCastle (new dependency), `openssl` at test time (external tool, not portable to Windows CI runners).
-- ADR-148 Test-scope libraries of the analysis (REQ-116 to REQ-121, technical) — `org.apache.httpcomponents.client5:httpclient5` 5.6.5, `com.squareup.retrofit2:retrofit` 3.0.0 (2.12.0 if the 3.0 annotations differ), `org.apache.camel.springboot:camel-spring-boot-bom` 4.x on the Spring Boot 3.5 line (4.18.x expected, verify), `camel-spring-boot-starter`, `camel-http`; all Apache-2.0, all test scope, none shipped (no runtime dependency added to the plugin) — stub classes in the fixtures (fallback if the test classpath clashes with Spring 6.2, less faithful to signatures).
-- ADR-149 Camel examples (REQ-122, technical) — new folders `example/camel-producer` and `example/camel-consumer` outside the reactor, POMs as the Spring Boot example (REQ-080), Spring Boot 3.5 line — extend `example/producer` and `example/consumer` (mixes frameworks, changes existing examples), Camel 4.19+ on Spring Boot 4 and JDK 21 (the example would need JDK 21).
-- ADR-150 Documentation structure of 0.5.0 (documentation items of docs/business-usage.md) — README short (table of contents, what the project is, installation, usage steps with links), usage documents `docs/usage-*.md` indexed by `docs/usage.md`, example README with a Camel section; architecture sub-documents `architecture-libraries.md` and `architecture-localhost.md` — one long usage document (too long for a first read), the README with every detail (business: short).
-- ADR-151 Unresolved policy for the new libraries (REQ-028, REQ-024, ADR-017, ADR-027) — the existing unresolved entries and the strict default `fail`, no new mode — guessing constants (refused, ADR-017), a `warn` default for Camel (weakens ADR-027) — the new libraries have the same rules as the old ones.
-
-- ADR-152 Splash picture (REQ-132, 0.6.0) — the rectangle coordinates refer to the file as delivered — `include_bytes!` of `assets/images/splash_screen.png`, served at `/static/splash_screen.png` — file read at run time (breaks the single executable and the container), CDN, resized copy (coordinates change) — offline single binary; binary grows 1.2 MB.
-- ADR-153 Splash changes text (REQ-132, 0.6.0) — the list must survive the cleaning of the changelog at release — `build.rs` writes `OUT_DIR/splash_changes.rs` from `releases/<version> - */RELEASE_NOTES.md`, else the `## <version>` entry of `docs/changelog.md`; no list when no earlier version exists — runtime changelog read (no file in the container), text in code (drift), README (last three versions only) — build time, no runtime file, no drift.
-- ADR-154 Splash version text (REQ-132, 0.6.0) — text must stay on the rectangle at any width — HTML overlay, percentages 6.50, 88.75, 86.60, 7.15 of the image box with ratio 1015/1511; picture unchanged — text rendered into the PNG (font dependency), SVG wrapper — no crate; text selectable.
-- ADR-155 Splash display and memory (REQ-131, REQ-133, 0.6.0) — once per browser per version, a dialog inside the page, the same on every page — one partial in `base.html`, `<dialog data-version>`, script `static/splash.js`, local storage key `contract-broker.splash` written on close — server cookie set by a no-script route (sent with every request, more routes); inline script (CSP forbids; nonce adds per-response state) — the business chose local storage; one file.
-- ADR-156 Content policy of the HTML pages (REQ-131; amends ADR-014 and ADR-045 in part, 0.6.0) — every page loads the splash script and image — read pages: `script-src 'self'`, `img-src 'self'` added to `default-src 'none'`; no inline script; read pages still work without JavaScript — splash only on scripted pages (rejected: REQ-131 needs the first page) — smallest change that keeps the no-inline rule.
-- ADR-157 Splash storage failure and origin (REQ-131, 0.6.0) — storage may be disabled or private — no splash when storage throws; the memory is per origin, the splash may show once per listener — showing it every page (nags), a server record (state per browser) — no nagging, no server state; limit stated in the docs.
-- ADR-158 Splash changes list (REQ-132, 0.6.0) — short dialog text — top-level bullets of every section except `### Quality`; sub-bullets and headings dropped; text escaped by the template engine — full entry (long), a separate user text (not chosen: the user kept the changelog bullets, decided A) — the business asks for the changelog entry.
-- ADR-159 Plugin project acceptance (REQ-017, REQ-127, REQ-130, 0.6.0) — standalone Camel 4 accepted; Camel 3 and other projects refused with clear messages — accepted when `camel-api` 4.x is on the classpath; Camel 3 refused even with Spring Boot 3 (a behaviour change for such projects) — Camel 3 accepted silently (no calls found) — one table in the mojo; Spring Boot rule unchanged.
-- ADR-160 Camel XML reading (REQ-128, 0.6.0) — route files in the classes directory are read with the JDK DOM parser — DOCTYPE refused, external entities and XInclude off, file limit 1 MiB, records of the Java models reused — StAX (more code), the Camel runtime (runs code, refused by ADR-016), an XML binding library (new dependency) — no new dependency, no code run.
-- ADR-161 Provider of an XML route (REQ-129, 0.6.0) — the class that loads the file carries `@ContractProvider` — link by an `@ImportResource` value, or by a constant equal to the resource path plus a use of an `org/apache/camel/` type in the class; nearest decorated class wins; unlinked file = undeclared — a new annotation or key (business: no); linking by file name only (guesses) — as Java code.
-- ADR-162 Community files (REQ-124 to REQ-126, 0.6.0) — GitHub's standard files and forms; Covenant 2.1 text from its official source with attribution; contact through private reporting — own text (drift); an e-mail address (rejected by REQ-125) — GitHub shows them to visitors.
-- ADR-163 Project page form (REQ-134 to REQ-143, 0.6.0) — static HTML and CSS in `github_page/`, no JavaScript, CSS-only horizontal timeline — generator script, static-site framework (build chain) — no build step; nothing to run; page checks in Rust tests.
-- ADR-164 Project page deployment (REQ-134, 0.6.0) — `github_page/` deployed by the existing `.github/workflows/pages.yml` (artifact upload and deploy, on push to main) — Pages from a branch (`/` or `/docs` only), a `gh-pages` branch — the workflow exists; the owner sets Pages source to GitHub Actions once (external).
-- ADR-165 Project page pictures (REQ-144, 0.6.0) — PNG, transparent outside, at most 800 px wide, committed; originals stay in `assets/` — global white-to-alpha (holes in white interiors such as the paper), 1 MB originals (weight) — flood fill from the border through near-white opaque pixels (min channel >= 235, max-min <= 20); resize; checked with `png` 0.18.1 (dev-dependency, MIT OR Apache-2.0).
-- ADR-166 Project page facts (REQ-139, REQ-141, REQ-142, 0.6.0) — every fact comes from the changelog, the release notes, `cargo metadata` or the POM, never from memory; the copyright holder "not stated by the package" when absent — hand-written facts (drift) — tests compare timeline versions and the footer with the sources.
-- ADR-167 Build context for the splash (REQ-132, 0.6.0) — the container build copies `assets/images/splash_screen.png`, `docs/changelog.md` and `releases/*/RELEASE_NOTES.md` — `.dockerignore` exceptions and Dockerfile COPY lines — without them `build.rs` gives an empty list in the image — exceptions verified by an image build.
-- ADR-168 Splash release notes source (REQ-132, 0.6.0) — the list of a released version must not depend on the changelog, which is cleaned at release — the release notes folder is the first source (a tagged source keeps `releases/`) — changelog only (empty after the cleaning) — see ADR-153.
-
-- ADR-169 Plain HTTP only on 127.0.0.1, opt-in (REQ-044, REQ-123, REQ-145; user answer option B, 0.6.1) — the loopback plain listener (`CONTRACTBROKER_HTTP_LISTEN`, `--http-listen`) accepts only `127.0.0.1:<port>` and serves every route to this machine — plain HTTP for other machines (0.4.0 token listener, refused by the user's rule), no plain listener at all (local tools and the browser test keep plain) — remote machines get HTTPS only.
-- ADR-170 HTTPS main listener on every address; no start without a pair (REQ-043, REQ-147; user decision "encrypt everything", 0.6.1) — `serve` needs a certificate and key (flags, settings, environment, or the default pair) and serves HTTPS on any address — plain HTTP without a pair (0.1.0 to 0.6.0), a reverse proxy (refused, REQ-044 has no proxy mode).
-- ADR-171 Peer rule by connection, no route list (REQ-044, REQ-045; replaces ADR-101 and ADR-118) — a connection to the plain listener from another machine is closed at accept; a loopback peer gets every route with the Host check (ADR-071) — keep the 0.4.0 allow-list (it classifies routes no connection can reach) — the listener is bound to `127.0.0.1`, so the peer check is a second barrier (port forward, proxy).
-- ADR-172 Pair resolution and start-up checks (REQ-147; TECHNICAL) — explicit settings first (file, environment, flag), else `broker.crt` and `broker.key` of the settings `tls` folder when both exist; a certificate past its end stops the start, 30 days or less are logged; a plain address other than `127.0.0.1` (including an old remote value) stops the start — alternatives: keep logging the expiry (0.1.0 to 0.6.0; the business risk says the broker stops), a silent fallback to plain (refused, REQ-147).
-- ADR-173 (single CA-marked certificate superseded at 0.6.1 by ADR-180; the rest stands) Certificate command (REQ-146; TECHNICAL) — `contract_broker certificate` with `--name`, `--days`, `--certificate`, `--key`, `--force`; `transport::local_cert` generalised for it; rcgen ECDSA P-256 PKCS#8, CA flag on the server certificate, key usages digital signature, certificate signing, CRL signing, server authentication; SANs exactly the names; key created with mode `0600` before its first byte; no overwrite without `--force` — alternatives: the `openssl` CLI (extra tool on each machine), `mkcert` (installs a CA into the account's trust stores, refused), a native OpenSSL binding (new native dependency, refused), a separate CA and leaf (to revisit if a browser refuses the marked certificate).
-- ADR-174 Validity: 365 days by default, 1 to 825 days for the server certificate (authority: 3650 days, ADR-180) (REQ-146 default is an assumption; TECHNICAL) — 825 is the longest validity most browsers accept for a TLS certificate; longer refused by the command — no maximum (refused: browsers would reject the certificate).
-- ADR-175 One broker-URL rule in `contract-broker-client` (REQ-015, REQ-145; replaces the warning of ADR-112 and the plugin part of ADR-026) — `BrokerAddress.parse`: `https://` to any host; `http://` only to the literal `127.0.0.1`; any other `http://` (`localhost`, `[::1]`, LAN, names) refused with the rule's message; the plugin logs one note per build for `http://127.0.0.1`; `contractbroker.allowInsecureHttp` ignored with a warning — alternatives: a check only in the plugin (the decorations would differ), the 0.4.0 warning (refused by the user's rule).
-- ADR-176 The loopback plain listener is off unless set, with no default port (REQ-044; TECHNICAL, answers the business MINOR question on the port) — no `CONTRACTBROKER_HTTP_LISTEN` means no plain listener — alternative: a default port such as 8081 (a second listener that starts unasked).
-- ADR-177 Test harnesses use HTTPS with a pair made in the test; the browser run adds the loopback plain listener for Firefox (ADR-169, ADR-170; TECHNICAL) — every test broker gets a pair (rcgen in the test, the command in the browser script); plain-only harnesses no longer exist — the Firefox run keeps the `Secure`-cookie check over plain loopback.
-- ADR-178 Session cookie unchanged: `Secure` in every mode; Safari to verify over the plain loopback listener (ADR-062, REQ-045; TECHNICAL, risk) — keep `Secure` always (dropping it on loopback weakens the rule) — the launcher's HTTPS (ADR-082) — if Safari refuses, sign-in in Safari needs HTTPS (product decision).
-- ADR-179 Container: HTTPS only, no plain listener setting (REQ-041, REQ-147; amends ADR-054 and the 0.4.0 container part of ADR-119) — the image sets the main listener and the pair paths; no plain setting — the 0.4.0 plain option with empty TLS variables is removed.
-
-- ADR-180 Authority plus server certificate (REQ-146, REQ-015, REQ-123; user decision at 0.6.1 REFINE 1; supersedes the single CA-marked certificate of ADR-173) — the command writes `tls/ca.crt` and `tls/ca.key` (authority: CA true, critical; key certificate signing and CRL signing; no names; common name `contract_broker local CA`; ECDSA P-256; 3650 days, assumption) and `tls/broker.crt` and `tls/broker.key` (server: CA false, digital signature, server authentication, SANs exactly the names, default `localhost` and `127.0.0.1`; ECDSA P-256; `--days` 1 to 825, default 365; signed by the authority); `serve` loads the server pair only; clients (plugin `caCertificate`) trust `ca.crt`; `--force` replaces the server pair and reuses the authority while it stays valid longer than the new server certificate, otherwise a new authority is made and the report says clients must take the new file; both keys mode `0600` before any byte — reason: rustls and webpki refuse a CA certificate used as end-entity (CaUsedAsEndEntity, confirmed by the engineer with a test client), so the single marked certificate could not serve; a renewed server certificate needs no client change — alternatives: the single CA-marked certificate (refused, above), a new authority per renewal (clients must change their file each year), Let's Encrypt or a trusted authority (out of scope).
-
-## Component map
-
-See docs/architecture.md (diagram) and the sub-documents. Rust modules (0.1.0): config, transport (ADR-059 to ADR-062: listener mode, certificate loading, TLS accept loop, HSTS), model, store, auth, account, session, rights, api, definitions, resolve, web, ui, admin, app, error. Java modules: contract-annotations (ADR-035), contract-core (reads JSON/YAML OpenAPI and converts Swagger 2.0), contract-analysis, contract-broker-client, contract-maven-plugin.
-
-0.2.0 additions: Rust modules `launcher`, `settings`, `store::backend`, `map`, `mcp`; `transport::host_check`, `transport::local_cert`; `api` setup, status, map, faults, alias and settings routes; `web` map and set-up pages. Java: `@ContractServiceName` in contract-annotations, alias reading in contract-analysis, `putAlias` in contract-broker-client, alias publication in contract-maven-plugin. Example projects in `example/` (outside the reactor).
-
-0.3.0 additions: Rust `store::kv` (generic KV store, `KvBackend`), `store::kv::{memory,redis,dynamodb,cassandra}`, `store::mysql`, `store::sqlite`, `store::provision`, `model::{DatabaseName, Engine, Severity}`; `map::affected` (pure); API `outage` and `history` routes; pages `/history` and the engine fields of set-up. Java: `ContractProvider.severity`, `Severity` in contract-annotations, nearest severity in contract-analysis, the `severity` field of a call in contract-core and contract-maven-plugin. Human docs: architecture-storage, architecture-outage, architecture-history.
-
-0.5.0 additions (planned): `contract-analysis/clients` gets `CamelModel`, `HttpClient5Model`, `RetrofitModel`, `RouteBuilder` discovery, REST DSL endpoints in `EndpointExtractor`, `{{key}}` in `UrlResolver`; no change in `contract-core`, `contract-annotations`, `contract-broker-client` or the plugin goals; examples `example/camel-producer` and `example/camel-consumer`; the Rust broker is unchanged (tests of HTTPS on loopback added).
-
-0.6.1 additions (planned): Rust `transport` (`Mode` without the plain-without-pair case; the plain listener closes other peers at accept; `REMOTE_API`, `open_to_other_machines`, `token_calls_only` removed), `transport::local_cert` generalised for the command, `config` (`certificate` subcommand), `app` (dispatch, expiry refusal), `settings` (default pair, plain address check); Java `contract-broker-client` `BrokerAddress` (the one rule), `contract-maven-plugin` `AbstractContractMojo` (note once, `allowInsecureHttp` ignored). No new module, no new crate.
-
-## NFR targets
-
-- 0.0.1 targets: See docs/architecture-quality.md § Non-functional targets (not measured).
-- 0.1.0 targets (not measured): sign-in p95 under 300 ms on the reference 2-vCPU server; at most 4 concurrent hashes; one indexed query per session check, `last_seen_at` written at most once a minute; image target under 60 MB compressed (assumption); TLS handshake p95 under 20 ms on the reference server (assumption, ECDSA or RSA-2048 certificate); handshake timeout 10 s; at most 1024 open connections; start-up refusal of an unsafe listener before the database is contacted.
-
-## Crates
-
-See docs/architecture-quality.md § Crate and library shortlist (versions, licences, reasons for rejects). 0.1.0 adds `argon2` 0.6.0 (MIT OR Apache-2.0, MSRV 1.85) and, for HTTPS (ADR-059, ADR-061): `tokio-rustls` 0.26.6 (MIT OR Apache-2.0, MSRV 1.71), `rustls` 0.23.46 with features `ring` and `std` only (Apache-2.0 OR ISC OR MIT, MSRV 1.71; TLS 1.2 code present through `sqlx`'s `tls12`, not offered), `ring` 0.17.14 (already in the tree through sqlx, no new C build), `rustls-pki-types` 1.16.0 (MIT OR Apache-2.0, PEM parsing), `hyper-util` 0.1.21 (MIT, features `server-auto`, `tokio`; already in the tree through axum), `rcgen` 0.14.10 (MIT OR Apache-2.0, MSRV 1.88; test-only until 0.2.0, then a runtime crate for the launcher's local certificate, ADR-083, `ring` backend, PEM). Versions as built (testcontainers 0.27.3, swagger-models 2.2.55 transitive, Swagger 1.x reader excluded): ADR-037. Container images: `rust:1-bookworm`, `gcr.io/distroless/cc-debian12:nonroot` (pinned by tag).
-
-## NFR targets 0.2.0 (assumptions, not measured)
-
-- Launcher: browser opened within 3 s without a database, local certificate made or reused within 1 s (assumption); database test 5 s timeout; test+save+connect within 10 s.
-- Map read p95 under 300 ms for 500 services and 5,000 calls; map page 500 nodes under 1 s; fault visible on next read.
-- Atomic settings save; no background task added. Details: docs/architecture-start.md, docs/architecture-map.md.
-
-## NFR targets 0.3.0 (assumptions, not measured; detail in ai-docs/architecture-plan-0.3.0.md)
-
-- Outage answer p95 under 300 ms on PostgreSQL for 500 services and 5,000 calls; other engines under 1 s (assumption). Set-up test (connect, create or check, migrate) within 10 s. History: at most 500 entries per request, default 100.
-- Start-up re-derivation of pre-0.3.0 call rows under 5 s for 500 services (assumption). Container image 60 MB target at risk: measure at release (ADR in the release notes if changed).
-- One active token per team and one administrator under concurrency in every engine (conformance tests).
-
-## Crates 0.3.0 (added to the shortlist of docs/architecture-quality.md)
-
-- `sqlx` 0.9.1 gets the features `mysql` and `sqlite` (MIT OR Apache-2.0, MSRV 1.94; `libsqlite3-sys` 0.40.0 bundled, SQLite is public domain, MSRV 1.88).
-- `scylla` 1.10.0 (MIT OR Apache-2.0, MSRV 1.94), rustls feature, no OpenSSL. Cassandra adapter (ADR-088).
-- `redis` 1.8.3 (BSD-3-Clause, MSRV 1.88), tokio and rustls features. Redis adapter. The 2.0.0-rc.4 pre-release is not used.
-- `aws-sdk-dynamodb` 1.141.0 and `aws-config` 1.13.4 (Apache-2.0, MSRV 1.94.1). DynamoDB adapter; large transitive tree (licence check at coding time with `cargo tree`).
-- `uuid` 1.29.3 (Apache-2.0 OR MIT, MSRV 1.89), feature `v7`: time-ordered history ids (ADR-097).
-- Test only: `testcontainers-modules` 0.15.0 modules for MySQL, Redis and Cassandra where available (else `GenericImage`), `amazon/dynamodb-local` image for DynamoDB.
-- Rejected: Diesel and SeaORM (no key-value engines, ADR-086), `cassandra-cpp` (C++ driver build), hand-written SigV4 for DynamoDB (security and maintenance), memory SQLite as the memory engine (ADR-091). All checked licences are compatible with GPL-3.0-only (permissive); MSRV below the project's 1.100.
-
-## Crates 0.2.0 (added to the shortlist of docs/architecture-quality.md)
-
-- `rmcp` 3.12.1 (Apache-2.0, MSRV 1.88), `open` 5.4.5 (MIT), `toml` 1.2.3 (MIT or Apache-2.0), `directories` 6.0.0 (MIT or Apache-2.0). Maven: `central-publishing-maven-plugin` 0.12.0 (Apache-2.0); gpg, source and javadoc plugins at the latest 3.x (to fix at coding time). MSRV of toml, open and directories checked at coding time (`cargo check` on the local 1.100 toolchain is the floor used by the project).
-- Rejected: `webbrowser` 1.2.8 (MIT OR Apache-2.0, equivalent; `open` chosen for the simpler API), hand-written MCP (ADR-079), `keyring` (not portable for the first release), JSON settings file (ADR-069).
-
-## NFR targets 0.4.0 (assumptions, not measured; detail in ai-docs/architecture-plan-0.4.0.md)
-
-- Registration under 50 ms; endpoint listing under 300 ms for 10 000 rows, 1000-row cap; map of 500 services under 1 s; migration of 10 000 services under 5 s.
-- Security: per-connection peer rule (ADR-101); owner check in the write transaction; no credential other than a team token on plain HTTP from a non-loopback peer.
-
-## Crates 0.4.0
-
-- No new crate in Rust or Java (ADR-112). Existing: axum, tokio, sqlx and the engine crates, rustls (second listener), the Java HTTP client (registration call).
-
-## NFR targets 0.4.1 (assumptions unless measured; detail in ai-docs/architecture-plan-0.4.1.md)
-
-- Read p95 under 200 ms (1,000 services, 10 versions), map p95 under 300 ms (500 services, 5,000 calls), plugin analysis under 60 s (500 classes): measured by scripts/measure.sh (REQ-114) into docs/architecture-measures.md.
-- Login check: one store round trip; health route under 20 ms with PostgreSQL (assumptions, not measured).
-- Paged reads of Cassandra and DynamoDB: 500 items per store page (assumption).
-- Concurrent writes (Redis, DynamoDB Local): no threshold; retry count and response time recorded (REQ-115).
-
-## Crates 0.4.1
-
-- `rpassword` 7.5.5 (Apache-2.0, licence checked at coding time; ADR-123). No other new runtime crate. CI tools: cargo-deny 0.22.3, osv-scanner (pinned at coding time), raven-actions/actionlint (pinned by SHA). Test and build: maven-shade-plugin 3.6.2, license-maven-plugin 2.x, Spring Boot 4 BOM (test), @playwright/test 1.65.x (Node, not shipped). Full table in the plan.
-
-## NFR targets 0.5.0 (assumptions unless measured; detail in ai-docs/architecture-plan-0.5.0.md)
-
-- Plugin analysis: the three models add at most 20% to the 500-class measurement (60 s target kept); measured by scripts/measure.sh at release.
-- No new runtime dependency in any shipped artefact; shaded plugin jar grows by the new classes only.
-- Same bytecode, same client definition (sorted); no class loaded, no route or request executed.
-- README steps copy-pasteable on a clean machine (manual check, not in CI).
-
-## Crates 0.5.0 (test scope only, none shipped)
-
-- `org.apache.httpcomponents.client5:httpclient5` 5.6.5 (Apache-2.0); latest 5.7 is beta, not used.
-- `com.squareup.retrofit2:retrofit` 3.0.0 (Apache-2.0; 2.12.0 fallback, ADR-148).
-- `org.apache.camel.springboot:camel-spring-boot-bom` and `camel-spring-boot-starter`, `camel-http`: Camel 4 on the Spring Boot 3.5 line (4.18.x expected; latest Camel 4 is 4.24.0 and runs on Spring Boot 4 with JDK 21 from 4.19), Apache-2.0. Verify the chosen line and the dependency tree at coding time (ADR-148).
-- Rust: none new. Java runtime: none new.
-
-## NFR targets 0.6.0 (assumptions unless measured; detail in ai-docs/architecture-plan-0.6.0.md)
-
-- Binary growth at most 1.3 MB (splash picture as delivered); no runtime crate added; MSRV 1.100 and Java 17 bytecode unchanged.
-- Project page: no script; each picture at most 300 KB, all at most 1.5 MB (measured at the principal engineer's step).
-- Broker pages: one extra script and the splash image only when the dialog opens.
-
-## Crates 0.6.0
-
-- `png` 0.18.1, MIT OR Apache-2.0, rust-version 1.73: dev-dependency only (page picture test, ADR-165).
-- No other crate: `include_bytes!`, `build.rs` with std, JDK DOM parser for Camel XML, Covenant text by copy.
-
-## NFR targets 0.6.1 (assumptions unless measured; detail in ai-docs/architecture-plan-0.6.1.md)
-
-- Start-up with the default pair under 0.5 s; certificate command under 1 s (assumptions, not measured).
-- HTTPS keep-alive throughput not more than 10 % below the 0.6.0 figure in docs/architecture-measures.md (assumption; compare at release with `tests/measure.rs`; not a gate).
-- TLS handshake: one ECDSA P-256 signature per new connection (assumption: a few milliseconds; to measure); the 10 s handshake timeout and the 1024-connection limit unchanged.
-
-## Crates 0.6.1
-
-- No new crate. Used by the command: `rcgen` 0.14.10 (`crypto`, `pem`, `ring`; MIT or Apache-2.0), `x509-parser` 0.18.1 (MIT or Apache-2.0), `time` 0.3, `clap`. Java: none new.
-
-## Status of the 0.4.1 batches
-
-- Batch 1 (security and data), batch 2 (robustness), batch 3 (quality, CI and usability): not started at PLAN time.
+- Broker runtime: argon2 0.6.0, askama 0.16.1, aws-config 1.13.4, aws-sdk-dynamodb 1.141.0, axum 0.8.9, base64 0.23.1, chrono 0.4.45, clap 4.6.10, directories 6, futures-util 0.3, http-body-util 0.1.5, hyper-util 0.1.21, open 5.4, rand 0.10.4, rcgen 0.14.11 (crypto, pem, ring), redis 1.8.4, rmcp 3.12.1, rpassword 7.5.5, rustls 0.23.48 (ring, std), rustls-native-certs 0.8.5, rustls-pki-types 1.16.0, scylla 1.10.0 (rustls-023), serde 1.0.229, serde_json 1.0.156, sha2 0.11.3, sqlx 0.9.1 (mysql, postgres, sqlite, tls-rustls-ring-native-roots), thiserror 2.0.21, time 0.3, tokio 1.54.1, tokio-rustls 0.26.6 (ring), toml 1, tower 0.5, tower-http 0.7.1, tracing 0.1.44, tracing-subscriber 0.3.23, url 2.5.9, uuid 1.29.3 (v7), x509-parser 0.18.1.
+- Transitive, relevant to TLS: `ring` 0.17.14 (rustls, sqlx, rcgen); `aws-lc-rs` 1.19.0 (through `aws-smithy-http-client` and rustls, ADR-181).
+- Dev: `png` 0.18.1 (ADR-165), testcontainers and rcgen for tests (ADR-037, ADR-098).
+- Java: no new runtime library at 0.6.1; the versions are in `docs/architecture-quality.md`.
+- Rust toolchain: `rust-version = "1.100"` in `Cargo.toml`.
 
 ## Risks (for future work)
 
-- 0.6.1: breaking change in a patch version (user's target): plain HTTP from other machines stops (container without mounts, `http://` pipelines, example run, README steps); release notes must say so. Safari may refuse the `Secure` cookie over `127.0.0.1` plain HTTP (ADR-178; verify on a Mac; a product decision if it fails). A browser may refuse the server certificate signed by the authority (ADR-180; verify Chrome, Firefox, Safari exception acceptance). The authority key is the trust root: its loss or leak needs a new authority and new client trust (ADR-180). Windows: owner-only key not enforced (default ACL assumed). Expiry at 365 days stops the broker at start (ADR-172): release notes say to renew with `--force`. Docs drift of 0.4.0 to 0.6.0 (plain HTTP to remote) handled by the Documenter.
+- 0.6.1 breaking change in a patch version (chosen by the user): plain HTTP from other machines stops; the release notes say so (containers without mounts, `http://` pipelines, example run and README steps need the pair).
+- Safari may refuse the `Secure` cookie over `127.0.0.1` plain HTTP (ADR-178); browsers may refuse the authority-signed server certificate (ADR-180). Both need the platform check above.
+- The authority key is the trust root: its loss or leak needs a new authority and new client trust (ADR-180). Windows: the owner-only key is not enforced (default ACL assumed).
+- Expiry at 365 days stops the broker at start (ADR-172): renew with `--force`.
+- 0.5.0: Camel 4.19+ needs Spring Boot 4 and JDK 21 for the starter (example kept on Spring Boot 3.5); `localhost` may resolve to `::1` while `serve` listens on `127.0.0.1`; JDK path validation of a non-CA self-signed leaf; Camel and HttpClient 5 response fields not checked for breaking changes (ADR-143, ADR-144).
+- 0.4.0: migration owner choice (ADR-104) to announce; plain token calls expose the token on a network by user decision (ADR-100, superseded for 0.6.1).
+- 0.3.0: scope size; Docker needed for the coverage run; Cassandra and DynamoDB limits (partition by service scope, 300 KB chunks, on-demand cost is the owner's); Redis durability is the server's configuration; container image size (AWS SDK).
+- 0.2.0: macOS Gatekeeper and Windows SmartScreen for unsigned executables (ADR-084); database password in clear in the settings file (business accepted); `rmcp` build time; Maven Central first real publish only at the first tag and versions immutable.
+- Shallow constant propagation: some URLs unresolved (ADR-017). Spring Boot 4 Jackson 3 packages: assumption, verified by the fixture only. Plugin dependency clashes with Maven libraries (shading since 0.4.1, ADR-132).
+- Swagger 2.0 conversion may change types or names; only fixture tests check it (ADR-030). Maven versions with `+` are refused (ADR-032). Verify with no fallback (ADR-034).
+- 0.1.0: no login rate limit in 0.1.0 (ADR-058, shared limit since 0.4.1 ADR-121); HSTS stays in browsers after a switch to plain HTTP; a Java client trusts only what its JDK trusts (ADR-133 gives the CA file); the initial `admin`/`password` account is open to the first visitor until its password changes (accepted by the user, REQ-038).
+- 0.1.0: JavaScript page has no automated test beyond the browser run (ADR-135); GHCR package visibility is the owner's setting.
 
-- 0.5.0: Camel 4.19+ needs Spring Boot 4 and JDK 21 for the starter (example kept on Spring Boot 3.5); `localhost` may resolve to `::1` while `serve` listens on `127.0.0.1`; JDK path validation of a non-CA self-signed leaf; Camel and HttpClient 5 response fields not checked for breaking changes (ADR-143, ADR-144); copy-paste README steps not in CI; scope size (three libraries, README rewrite, seven usage documents, two examples).
+## Future work (from the 0.6.1 release consolidation)
 
-- 0.4.0: client-side filter logic has no JavaScript test runner (covered by served-asset checks only); migration owner choice (ADR-104) to announce in the changelog; removed teams' services unwritable (ADR-105); plain token calls expose the token on a network by user decision (ADR-100).
+- Correct `docs/code-architecture.md` (Principal Engineer): add `health` → `transport` and `store` → `transport` to the module graph and the table; check `store` → `settings` and `store` → `map` (no import found in `src/store`); check the multi-line `use crate::{...}` imports.
+- Verify on platforms before the next release that uses them: Safari with the plain loopback listener and the launcher (ADR-062, ADR-082, ADR-178); browser acceptance of the authority-signed certificate (ADR-180); macOS and Windows warnings (ADR-084).
+- Measure the 0.6.1 figures not measured yet (start-up with the default pair, certificate command, handshake, keep-alive throughput against 0.6.0) in `tests/measure.rs` and `docs/architecture-measures.md`.
+- Consider the switch to `aws-lc-rs` as the rustls provider in a dedicated release with handshake tests (ADR-181).
+- Key-value backfill of former grants uses the first team name, SQL the lowest id (ADR-119 item 4, ADR-104): align later by team ids.
+- Open debt from 0.3.0 (ADR-099): start-up sweep of orphan documents; the memory engine offered in the set-up form only on loopback (the server refuses it off loopback).
+- Reload of the certificate from the command line is postponed (ADR-125).
+- Per-address login and registration limits behind a proxy need a trusted-proxy setting (ADR-122).
+- Maven Central and the container image size remain to measure at each release (ADR-080, ADR-054).
 
-- 0.3.0: scope size (six engines, three client libraries, outage, history): batches at release; the conformance suite is the gate. Docker needed for the coverage run. Cassandra and DynamoDB limits (partition by service scope, 300 KB chunks, on-demand cost is the owner's). Redis durability is the server's configuration; no cluster. Container image size (AWS SDK). Memory engine: the 0.1.0 administrator bootstrap returns after each restart (Q2). A component can declare only its own outage (token scope): consumers cannot report a provider down with their own token (tell users).
-- 0.2.0: Safari cookie on `serve`'s plain loopback and on the launcher's certificate (to verify on a Mac, ADR-082); macOS Gatekeeper and Windows SmartScreen for unsigned executables (ADR-084); Windows console (ADR-066); database password in clear in the settings file (business accepted); fault history absent; `rmcp` dependency count and build time; Maven Central first real publish only at the first tag and versions immutable; example end-to-end run manual; REQ-051 wording to align (ADR-068); Maven 4 not supported by the Central publishing plugin (keep Maven 3.9.x in the release job).
+## Component map (see docs/code-architecture.md for the verified graph)
 
-- Shallow constant propagation: some URLs unresolved (ADR-017).
-- Spring Boot 4 Jackson 3 packages: assumption, verify on a fixture.
-- Plugin dependency clashes with Maven libraries (no shading), now including the Swagger converter.
-- Large first version (business risk), batches set at release.
-- Rust MSRV 1.100 vs crate MSRV: verify with `cargo check` (PE). Argon2 needs 1.85.
-- Swagger 2.0 conversion may change types or names; only fixture tests check it (ADR-030).
-- Raw REST callers must convert Swagger 2.0 themselves (ADR-030); broker-side conversion postponed.
-- Maven versions with `+` are refused (ADR-032).
-- Swagger converter brings the Swagger 2.0 model dependency: check the tree at coding time (possible clash, ADR-030); the build is not recorded as checked for clashes.
-- Verify with no fallback (ADR-034): an unusable declared file fails every call to its provider until the file is fixed (by design; the mode can lower it).
-- Plugin Java artefacts are not measured against the Maven runtime of user projects (no shading, ADR-037 context).
-- 0.1.0: no login rate limit (ADR-058).
-- 0.1.0 transport: the session cookie is `Secure` always (ADR-062); Safari may refuse it over plain loopback HTTP of `serve` (verify at release; if so, that plain mode is unusable in Safari, a business decision; the launcher is HTTPS, ADR-082).
-- 0.1.0 transport: a certificate renewal needs a restart (ADR-061); no automatic issuance; TLS 1.3 only (ADR-059), so clients without it cannot connect; the TLS 1.2 code in the binary (through sqlx's `tls12`) is inactive by configuration and tested, not removed.
-- 0.1.0 transport: a Java client trusts only certificates its JDK trusts: an internal certificate authority must be added to the JDK truststore (a plugin property for a CA file is future work).
-- 0.1.0 transport: the key-permission rule (ADR-061) refuses bind-mounted keys with group or other access; some Docker Desktop mounts show other modes: the operator fixes the owner and mode (documented).
-- 0.1.0 transport: the initial `admin`/`password` account is open to the first visitor until its password changes (accepted by the user, REQ-038).
-- 0.1.0 transport: HSTS (one year, no subdomains) stays in browsers after a switch back to plain HTTP; a switch off TLS needs the browsers' HSTS entry cleared.
-- 0.1.0: JavaScript page has no automated test; API tested. Manual browser check at release.
-- 0.1.0: GHCR package visibility (assumption: private by default; the owner sets it public once). `latest` moves with each `v*` tag.
-- 0.1.0: base images pinned by tag, not digest (roadmap).
-- 0.1.0: the business text "REST API stays open" for reads is kept; the administration API is session-protected only (no bearer token).
+Rust: `src/` modules account, admin, api (`api/`: account, endpoints, history, map, setup, teams), app, auth, config, control, definitions, error, health, launcher, map, mcp, model, resolve, rights, session, settings (`settings/`), splash (`splash/`), store (`store/`: backend, engine, postgres, mysql, sqlite, sql_common, provision, accounts, history, map, security, kv with memory, redis, dynamodb, cassandra), throttle, transport (`transport/`: certificate, hosts, issue, local_cert), ui, web; `lib.rs` and `main.rs` only wire them. Java: contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-maven-plugin (plus the examples in `example/`, outside the reactor).
+
+Main flows: a publication (`api::publish`, the body read after the token check, `definitions::check_openapi` or `check_clients`, `Store::publish`); a read (`resolve`, `map`, `endpoints`); a write in one atomic step (`store` checks the owner, ADR-115); the plugin's publish and verify (`PublishRunner`, `VerifyRunner`, `ProjectAnalyzer`, `ClientAnalyzer`, `BrokerClient`, `ContractValidator`).

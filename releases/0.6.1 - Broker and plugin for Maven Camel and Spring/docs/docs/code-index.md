@@ -1,0 +1,64 @@
+# Code index
+
+Where each part of the code lives: area — module and main symbols — tests — requirements.
+Rust paths are under `src/` and `tests/`; Java classes under
+`java/<module>/src/main/java/name/andrealorenzani/contractbroker/`. The module graph and the
+data flows are in [Code: module architecture](code-architecture.md).
+
+## Broker (Rust)
+
+| Area | Code | Tests | Requirements |
+|---|---|---|---|
+| Entry and commands | `main.rs:main` (wiring only), `app.rs:run`, `app.rs:run_with`, `app.rs:run_service`, `app.rs:bootstrap`, `config.rs:Cli`, `config.rs:Command` | `app.rs` unit, `config.rs` unit, `tests/broker/main.rs` | REQ-039, REQ-083, REQ-103 |
+| Settings file and sources | `settings.rs:Context`, `settings.rs:Effective`, `settings.rs:resolve`, `settings.rs:Context::use_default_pair`, `settings/database.rs:DatabaseConfig` | `settings/tests.rs`, `tests/broker/setup.rs` | REQ-047, REQ-051, REQ-052, REQ-071, REQ-147 |
+| Launcher (double-click start) | `launcher.rs:run`, `launcher.rs:Opener`, `transport/local_cert.rs:ensure` | `tests/broker/setup.rs` | REQ-046, REQ-089 |
+| Set-up and settings changes | `control.rs:Control`, `control.rs:open_database`, `control.rs:clean`, `api/setup.rs:routes` | `tests/broker/setup.rs`, `tests/broker/outage.rs` | REQ-047 to REQ-050, REQ-090, REQ-097 |
+| HTTPS, plain loopback, limits | `transport.rs:serve_with`, `transport.rs:prepare_reloadable`, `transport.rs:check_plain_address`, `transport.rs:plain_router`, `transport.rs:Limits`, `transport.rs:Mode` | `transport.rs` unit, `tests/broker/transport.rs` | REQ-043 to REQ-045, REQ-111, REQ-123, REQ-145, REQ-147 |
+| Certificates | `transport/certificate.rs:Certificates` (reload, expiry), `transport/issue.rs:run` (the `certificate` command), `transport/local_cert.rs:generate_authority`, `generate_signed`, `generate` | `certificate.rs` unit, `local_cert.rs` unit, `tests/broker/certificate.rs` | REQ-046, REQ-091, REQ-092, REQ-146 |
+| Host names | `transport/hosts.rs:HostNames`, `parse_host_names` | `hosts.rs` unit, `tests/broker/security.rs` | REQ-093 |
+| Health | `health.rs:route` (`/health`), `health.rs:probe` (the `health` command) | `health.rs` unit, `tests/broker/health.rs` | REQ-095, REQ-096 |
+| Router and REST API | `api.rs:router`, `api.rs:publish`, `api.rs:read_body`, `api.rs:require_database`, `api/{teams,endpoints,history,map}.rs:routes` | `tests/broker/api.rs`, `teams.rs`, `map.rs`, `outage.rs` | REQ-001 to REQ-009, REQ-026, REQ-053 to REQ-059, REQ-065 to REQ-070, REQ-073, REQ-076, REQ-077 |
+| Documents | `definitions.rs:parse`, `check_openapi`, `check_clients` | `definitions.rs` unit, `tests/broker/store.rs` | REQ-001, REQ-002, REQ-068 |
+| Resolve and consumers | `resolve.rs:endpoints`, `resolve.rs:consumers` | `tests/broker/api.rs` | REQ-020 to REQ-022 |
+| Map and impact | `map.rs:build`, `map.rs:affected`, `map.rs:summarize`, `store/map.rs:MapStore` | `map.rs` unit, `tests/broker/map.rs` | REQ-054 to REQ-059, REQ-065 to REQ-067 |
+| Tokens and teams | `auth.rs:authorize`, `auth.rs:registrant`, `auth.rs:hash`, `api/teams.rs:register` | `tests/broker/teams.rs`, `admin.rs` | REQ-004, REQ-030, REQ-031, REQ-072, REQ-073, REQ-081, REQ-082 |
+| Accounts and sessions | `account.rs:Passwords`, `account.rs:check_password`, `session.rs:authenticate`, `session.rs:Session::require`, `session.rs:csrf_token`, `rights.rs:allows`, `api/account.rs:routes` | `account.rs`, `session.rs`, `rights.rs` unit, `tests/broker/accounts.rs` | REQ-033 to REQ-040 |
+| Sign-in and registration limits, audit | `throttle.rs:Throttle`, `store/security.rs:SecurityStore`, `control.rs:audit` | `throttle.rs` unit, `tests/broker/security.rs`, `store_conformance/behaviour.rs` | REQ-084, REQ-090, REQ-094 |
+| Administration CLI | `admin.rs:execute`, `admin.rs:configure`, `config.rs:AdminCommand` | `admin.rs` unit, `tests/broker/admin.rs` | REQ-030, REQ-031, REQ-034, REQ-050 |
+| Web pages | `web.rs:routes`, `web.rs:security_headers`, `ui.rs` (login, configuration, set-up, map, API pages), `templates/`, `static/app.js` | `web.rs`, `ui.rs` unit, `tests/broker/{web,config_page}.rs`, `tests/browser/` | REQ-007, REQ-039, REQ-040, REQ-048, REQ-074 to REQ-079, REQ-098 |
+| Splash screen | `splash.rs:changes`, `splash/changes.rs` (shared with `build.rs`), `static/splash.js` | `splash.rs`, `ui.rs` unit, `tests/broker/web.rs` | REQ-131 to REQ-133 |
+| MCP | `mcp.rs:service`, `mcp.rs:Tools`, `mcp.rs:check_origin` | `tests/broker/map.rs` | REQ-058 |
+| Errors | `error.rs:ApiError` | every API test | — |
+| Names and roles | `model.rs:Username`, `Role`, `Engine`, `DatabaseName`, `Severity`, `name_type!` | `model.rs` unit | REQ-032, REQ-033, REQ-035, REQ-062, REQ-067 |
+
+## Storage (Rust)
+
+| Area | Code | Tests | Requirements |
+|---|---|---|---|
+| Store traits | `store/mod.rs:Store`, `AdminStore`, `Broker`, `store/accounts.rs:AccountStore`, `store/history.rs:HistoryStore` | `tests/store_conformance/behaviour.rs` | REQ-003, REQ-005, REQ-062, REQ-069, REQ-070 |
+| Engine choice and opening | `store/provision.rs:open`, `provision.rs:test`, `provision.rs:short_reason`, `store/engine.rs:AnyStore`, `store/backend.rs:Backend` | `provision.rs` unit, `store_conformance/engines.rs`, `tls.rs` | REQ-062, REQ-071, REQ-085, REQ-086, REQ-097, REQ-112 |
+| PostgreSQL | `store/postgres/{mod,accounts,history,map,security}.rs:PgStore`, `migrations/postgres/` | `tests/broker/*` (all on PostgreSQL) | REQ-062 |
+| MySQL and SQLite | `store/mysql.rs:MySqlStore`, `store/sqlite.rs:SqliteStore`, `store/sql_common.rs` (included by both), `migrations/{mysql,sqlite}/` | `store_conformance/engines.rs`, `migration.rs` | REQ-062, REQ-072 |
+| Key-value engines | `store/kv/store.rs:KvStore`, `store/kv/mod.rs:KvBackend`, `kv/{memory,redis,dynamodb,cassandra}.rs`, `kv/security.rs:remove_orphans` | `kv/tests.rs`, `store_conformance/{engines,transactions}.rs` | REQ-062, REQ-081, REQ-087, REQ-099 |
+
+## Maven plugin (Java)
+
+| Area | Code | Tests | Requirements |
+|---|---|---|---|
+| Goals and settings | `maven/AbstractContractMojo`, `PublishMojo`, `VerifyMojo`, `Settings`, `BranchDetector`, `ExternalFile` | `ConfigurationTest`, `PublishMojoTest`, `VerifyMojoTest`, `ShadedJarIT` | REQ-015 to REQ-017, REQ-024, REQ-030, REQ-104, REQ-116, REQ-127, REQ-130 |
+| Publish and verify | `maven/PublishRunner`, `maven/VerifyRunner`, `maven/Build` | `PublishMojoTest`, `VerifyMojoTest` | REQ-004, REQ-009 to REQ-011, REQ-018 to REQ-027, REQ-053, REQ-054, REQ-068, REQ-072 |
+| Broker client | `client/BrokerClient`, `client/BrokerAddress`, `client/TrustedCertificates` | `BrokerClientTest`, `BrokerAddressTest`, `TrustedCertificatesTest` | REQ-015, REQ-045, REQ-105, REQ-123, REQ-145, REQ-146 |
+| Contracts and checks | `core/check/ContractValidator`, `SchemaCompatibility`, `Report`, `core/openapi/OpenApiReader`, `core/model/*` | `ContractValidatorTest`, `ReportTest`, `OpenApiReaderTest`, `ClientDefinitionJsonTest`, `QualityGateTest` | REQ-002, REQ-009, REQ-020, REQ-021, REQ-024 to REQ-026, REQ-029 |
+| Endpoint analysis | `analysis/ProjectAnalyzer`, `EndpointExtractor`, `SchemaBuilder`, `ApplicationConfig` | `EndpointExtractorTest`, `ServiceNameAnalysisTest`, `SpringBoot4AnalysisTest` | REQ-011, REQ-053, REQ-102 |
+| Client analysis | `analysis/clients/ClientAnalyzer`, `Engine`, `Interpreter`, `Observations`, `Injection`, `Proxies`, `InterfaceClients`, the `*Model` classes | `RestTemplateAnalysisTest`, `FluentClientAnalysisTest`, `OtherLibrariesAnalysisTest`, `HttpClient5AnalysisTest`, `RetrofitAnalysisTest`, `SeverityAnalysisTest` | REQ-012 to REQ-014, REQ-027, REQ-028, REQ-067, REQ-068, REQ-120, REQ-121 |
+| Camel | `analysis/clients/CamelModel`, `analysis/clients/XmlRoutes` | `CamelAnalysisTest`, `CamelStandaloneTest`, `CamelXmlTest`, `CamelXmlProviderTest`, `CamelExampleTest` | REQ-116 to REQ-119, REQ-122, REQ-127 to REQ-129 |
+| Annotations | `ContractProvider`, `ContractServiceName` (package root of `contract-annotations`) | analysis tests | REQ-053, REQ-067 |
+| Analysis time | — | `AnalysisTimeTest` (`-Dmeasure=true`), `tests/measure.rs`, `tests/concurrency.rs` (ignored, run by scripts) | REQ-114, REQ-115 |
+
+## Delivery and project files
+
+| Area | Code | Tests | Requirements |
+|---|---|---|---|
+| Container, CI, supply chain | `Dockerfile`, `.dockerignore`, `.github/workflows/build.yml`, `deny.toml`, `java/ci-settings.xml` | `tests/broker/delivery.rs`, `tests/broker/instances.rs` | REQ-041, REQ-042, REQ-060, REQ-061, REQ-080, REQ-088, REQ-100, REQ-101, REQ-106 to REQ-110, REQ-113 |
+| Project page | `github_page/index.html`, `github_page/style.css`, `github_page/images/` | `tests/project_page.rs`, `tests/page_pictures.rs` | REQ-134 to REQ-144 |
+| Community files and usage steps | `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `README.md`, `docs/usage-*.md` | `tests/community_files.rs`, `tests/usage_steps.rs` | REQ-123 to REQ-126, REQ-148 |

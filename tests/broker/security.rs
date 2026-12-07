@@ -24,7 +24,7 @@ use contract_broker::{
     store::{AuditKind, SecurityStore, backend::Backend},
     transport::{self, HostNames, Limits, Mode, Peer},
 };
-use rustls::{ClientConfig, RootCertStore, crypto::ring, pki_types::ServerName, version::TLS13};
+use rustls::{ClientConfig, RootCertStore, pki_types::ServerName, version::TLS13};
 use serde_json::json;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -167,7 +167,7 @@ fn pair(folder: &Path) -> TlsConnector {
         .unwrap();
     let mut roots = RootCertStore::empty();
     roots.add(pair.cert.der().clone()).unwrap();
-    let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let config = ClientConfig::builder_with_provider(Arc::new(transport::crypto_provider()))
         .with_protocol_versions(&[&TLS13])
         .unwrap()
         .with_root_certificates(roots)

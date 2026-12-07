@@ -12,7 +12,7 @@ use contract_broker::{
     config::Cli,
     transport::{self, Limits},
 };
-use rustls::{ClientConfig, crypto::ring, pki_types::ServerName, version::TLS13};
+use rustls::{ClientConfig, pki_types::ServerName, version::TLS13};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -333,7 +333,7 @@ async fn nothing_is_overwritten_without_force_and_force_keeps_a_valid_authority(
 fn client_trusting(ca: &Path) -> TlsConnector {
     let mut roots = rustls::RootCertStore::empty();
     roots.add(parsed(ca).into()).unwrap();
-    let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let config = ClientConfig::builder_with_provider(Arc::new(transport::crypto_provider()))
         .with_protocol_versions(&[&TLS13])
         .unwrap()
         .with_root_certificates(roots)

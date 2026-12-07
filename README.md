@@ -28,14 +28,14 @@ contract_broker keeps the API contracts of Spring Boot services in one place. It
 It has three parts:
 
 - **Broker** (Rust): keeps the contracts of each service, per version, and the version deployed in each environment; it offers a REST API and a web page that shows who calls whom and which services are down.
-- **Maven plugin** (Java): added to a Spring Boot 3.x or later project, it publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
+- **Maven plugin** (Java): added to a Spring Boot 3.x or 4.x project or to an Apache Camel 4 project, it publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
 - **Annotations library** (Java, `contract-annotations`): two annotations that name a service and the provider of its HTTP calls, so that the plugin knows where each call goes.
 
 Teams get a single view of their callers and providers, and the build fails before a breaking change is merged.
 
 ## Installation
 
-No GitHub Release is published yet: until one is, build from source, or build the container image.
+Prebuilt executables for Linux, macOS and Windows, and the Java artefacts zip, are published on the [GitHub Releases page](https://github.com/andrealorenzani/contract_broker/releases) with each release. Building from source, as described below, is the alternative.
 
 - **Container image** (broker): `docker build -t contract_broker .` in the repository root. Once a version is released, the image is published to `ghcr.io/andrealorenzani/contract_broker`.
 - **Broker** (Rust): install the latest stable Rust, clone the repository and run `cargo build --release`. The executable is `target/release/contract_broker`.

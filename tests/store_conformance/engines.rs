@@ -24,6 +24,19 @@ use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection};
 
 use crate::{behaviour, containers, transactions};
 
+/// The settings of a one-node Cassandra of the tests.
+pub const CASSANDRA_ENV: [(&str, &str); 4] = [
+    ("MAX_HEAP_SIZE", "512M"),
+    ("HEAP_NEWSIZE", "128M"),
+    // The node tells its clients where to find it: at the address of this machine.
+    ("CASSANDRA_BROADCAST_RPC_ADDRESS", "127.0.0.1"),
+    // A single node has no ring to wait for: it listens after about 6 s instead of 60 s.
+    (
+        "JVM_EXTRA_OPTS",
+        "-Dcassandra.skip_wait_for_gossip_to_settle=0 -Dcassandra.ring_delay_ms=0",
+    ),
+];
+
 fn pool() -> PoolSettings {
     PoolSettings {
         max_connections: 4,
@@ -302,17 +315,7 @@ async fn dynamodb_creates_its_table_and_behaves() {
 // covers: REQ-062, REQ-063, REQ-069, REQ-070
 #[tokio::test]
 async fn cassandra_creates_its_keyspace_and_behaves() {
-    let server = containers::start(
-        "cassandra",
-        "5.0",
-        9042,
-        &[
-            ("MAX_HEAP_SIZE", "512M"),
-            ("HEAP_NEWSIZE", "128M"),
-            // The node tells its clients where to find it: at the address of this machine.
-            ("CASSANDRA_BROADCAST_RPC_ADDRESS", "127.0.0.1"),
-        ],
-    );
+    let server = containers::start("cassandra", "5.0", 9042, &CASSANDRA_ENV);
     let fields = config(json!({"engine": "cassandra", "name": "contracts",
         "contact_points": format!("{}:{}", server.host, server.port)}));
     conforms(&fields).await;

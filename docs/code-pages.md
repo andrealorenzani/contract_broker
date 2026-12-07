@@ -1,4 +1,4 @@
-# Code: splash screen, project page and community files (0.6.0)
+# Code: splash screen, project page and community files
 
 Design: [splash](architecture-splash.md), [page and community](architecture-page.md). Requirements: REQ-124 to REQ-126, REQ-131 to REQ-133, REQ-134 to REQ-144.
 
@@ -17,7 +17,8 @@ Design: [splash](architecture-splash.md), [page and community](architecture-page
 
 - `github_page/`: `index.html`, `style.css`, `images/*.png`, `.nojekyll`. No script, no external resource; a `<meta>` CSP. `.github/workflows/pages.yml` uploads the folder (the owner must set Pages to the GitHub Actions source).
 - Pictures: converted once from `assets/images` (the originals stay): flood fill from the border through transparent or near-white pixels (min channel at least 235, spread at most 20) to alpha 0, resize to 800 px wide, quantised to 200 colours, fill again, PNG. Sizes 84 to 180 KB.
-- Libraries table: the direct dependencies of `Cargo.toml` with the version of `Cargo.lock`, description and licence from `cargo metadata`, holder from the package's licence file (`not stated by the package` when it has no copyright line); the Maven plugin's shipped libraries from their POMs and jars. Regenerate it at each release.
+- Libraries table: the main libraries only (REQ-141): 15 direct dependencies of the broker, listed in `BROKER_LIBRARIES` of `tests/project_page.rs` (web server, TLS and certificates, database drivers, password hashing, MCP, pages, command line, JSON), with the version of `Cargo.lock`, description and licence from `cargo metadata`, holder from the first `Copyright` line of the package's licence files, the MIT file first (`not stated by the package` when there is none; e-mail addresses left out); and the 6 libraries the Maven plugin ships, from their POMs and jars. Regenerate it at each release.
+- Security section (REQ-138): the measures only; the remaining risks are linked (`docs/usage-limitations.md`, `docs/architecture-security.md`), never listed on the page.
 - Before the first release the page says that no release exists and links no download. `tests/project_page.rs` switches to the released checks (`/releases/download/v...` links, `for release <version>`) once the text `No release exists yet` is gone.
 - Tests: `tests/project_page.rs` (REQ-134 to REQ-143), `tests/page_pictures.rs` (REQ-144, with the `png` dev-dependency).
 

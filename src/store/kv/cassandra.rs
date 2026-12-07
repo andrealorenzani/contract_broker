@@ -98,7 +98,7 @@ fn tls_config() -> Result<Arc<ClientConfig>> {
         // A certificate that cannot be read is simply not trusted.
         let _ = roots.add(certificate);
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::transport::crypto_provider());
     let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(failure)?

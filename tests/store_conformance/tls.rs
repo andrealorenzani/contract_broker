@@ -26,7 +26,7 @@ use contract_broker::{
 };
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 
-use crate::containers;
+use crate::{containers, engines::CASSANDRA_ENV};
 
 const SERVER: &str = "CB_TLS_SERVER";
 
@@ -242,11 +242,7 @@ async fn cassandra_is_reached_over_verified_tls() {
         "cassandra",
         "5.0",
         9042,
-        &[
-            ("MAX_HEAP_SIZE", "512M"),
-            ("HEAP_NEWSIZE", "128M"),
-            ("CASSANDRA_BROADCAST_RPC_ADDRESS", "127.0.0.1"),
-        ],
+        &CASSANDRA_ENV,
         &[("/certs/keystore.pem", keystore.as_bytes())],
         &["bash", "-c", CASSANDRA],
     );

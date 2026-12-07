@@ -59,11 +59,11 @@ Rust (versions from the crates.io index on 2026-11-26; the exact versions are ch
 | tower | 0.5.x | MIT | dev: calling the router in tests |
 | argon2 | 0.6.0 | MIT or Apache-2.0 | password hashing, Argon2id (0.1.0; MSRV 1.85; see [accounts](architecture-accounts.md)) |
 | tokio-rustls | 0.26.6 | MIT or Apache-2.0 | TLS streams on tokio, HTTPS mode (0.1.0; MSRV 1.71; see [transport](architecture-transport.md)) |
-| rustls | 0.23.46 | Apache-2.0 OR ISC OR MIT | TLS 1.3 server configuration, features `ring` and `std` only (0.1.0; MSRV 1.71); its TLS 1.2 code is compiled in through `sqlx`'s `tls12` feature and not offered by the server |
-| ring | 0.17.14 | Apache-2.0 AND ISC | cryptographic provider of rustls, already in the tree through sqlx (0.1.0; MSRV 1.66) |
+| rustls | 0.23.48 | Apache-2.0 OR ISC OR MIT | TLS 1.3 server configuration, features `ring` and `std` only (0.1.0; MSRV 1.71); its TLS 1.2 code is compiled in through `sqlx`'s `tls12` feature and not offered by the server |
+| ring | 0.17.14 | Apache-2.0 AND ISC | cryptographic provider of rustls, already in the tree through sqlx (0.1.0; MSRV 1.66); the rustls provider stays `ring`, see ADR-181 in the architecture notes (0.6.1) |
 | rustls-pki-types | 1.16.0 | MIT or Apache-2.0 | certificate and key types, PEM parsing (0.1.0; MSRV 1.60) |
 | hyper-util | 0.1.21 | MIT | connection serving for the TLS accept loop, features `server-auto` and `tokio` (0.1.0; MSRV 1.85; already in the tree through axum) |
-| rcgen | 0.14.10 | MIT or Apache-2.0 | generates the launcher's local certificate (0.2.0, ADR-083, `ring` backend) and the command's certificate (0.6.1, ADR-173) and the test certificates of the transport tests; `serve` never generates one (MSRV 1.88) |
+| rcgen | 0.14.11 | MIT or Apache-2.0 | generates the launcher's local certificate (0.2.0, ADR-083, `ring` backend) and the command's certificate (0.6.1, ADR-173) and the test certificates of the transport tests; `serve` never generates one (MSRV 1.88) |
 | container: `rust:1-bookworm`, `gcr.io/distroless/cc-debian12:nonroot` | tags | build image, Apache-2.0 runtime image | container build and runtime (0.1.0; see [container image](architecture-container.md)) |
 
 Java (latest stable on Maven Central on 2026-11-26):
@@ -85,7 +85,7 @@ Java (latest stable on Maven Central on 2026-11-26):
 | maven-gpg-plugin, maven-source-plugin, maven-javadoc-plugin | latest 3.x (to fix at coding time) | Apache-2.0 | signing, sources and javadoc jars for Maven Central, `central` profile only (0.2.0) |
 | sqlx (features `mysql`, `sqlite`) | 0.9.1 | MIT OR Apache-2.0 | MySQL and SQLite engines (0.3.0); `libsqlite3-sys` bundles SQLite (public domain) |
 | scylla | 1.10.0 | MIT OR Apache-2.0 | Cassandra engine, rustls feature, no OpenSSL (0.3.0) |
-| redis | 1.8.3 | BSD-3-Clause | Redis engine, tokio and rustls features (0.3.0); 2.0 pre-release not used |
+| redis | 1.8.4 | BSD-3-Clause | Redis engine, tokio and rustls features (0.3.0); 2.0 pre-release not used |
 | aws-sdk-dynamodb, aws-config | 1.141.0, 1.13.4 | Apache-2.0 | DynamoDB engine and the default credential chain (0.3.0) |
 | uuid | 1.29.3 | Apache-2.0 OR MIT | time-ordered history identifiers, feature `v7` (0.3.0) |
 

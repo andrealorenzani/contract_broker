@@ -25,10 +25,10 @@ use contract_broker::{
     model::Role,
     settings::{Context, DATABASE_URL_ENV, load},
     store::{AccountStore, MapStore, SecurityStore, backend::Backend},
+    transport,
 };
 use rustls::{
     ClientConfig, RootCertStore,
-    crypto::ring,
     pki_types::{CertificateDer, ServerName, pem::PemObject},
     version,
 };
@@ -536,11 +536,12 @@ async fn without_a_command_the_broker_serves_https_on_loopback_and_opens_the_bro
             .add(CertificateDer::from_pem_file(certificate).unwrap())
             .unwrap();
         let client = |protocol| {
-            let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
-                .with_protocol_versions(&[protocol])
-                .unwrap()
-                .with_root_certificates(roots.clone())
-                .with_no_client_auth();
+            let config =
+                ClientConfig::builder_with_provider(Arc::new(transport::crypto_provider()))
+                    .with_protocol_versions(&[protocol])
+                    .unwrap()
+                    .with_root_certificates(roots.clone())
+                    .with_no_client_auth();
             TlsConnector::from(Arc::new(config))
         };
         let name = ServerName::try_from("localhost").unwrap();

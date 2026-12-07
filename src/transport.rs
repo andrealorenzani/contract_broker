@@ -30,7 +30,7 @@ use hyper_util::{
     },
     service::TowerToHyperService,
 };
-use rustls::{ServerConfig, crypto::ring, version::TLS13};
+use rustls::{ServerConfig, crypto::CryptoProvider, version::TLS13};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream},
@@ -246,10 +246,21 @@ pub fn prepare_reloadable(
     }
 }
 
+/// The cryptography of every TLS connection of the broker: its listeners, the health probe and
+/// the database clients. It is *ring*, the provider the broker always used.
+///
+/// rustls 0.23.48 deprecates this function because *ring* offers no post-quantum key exchange;
+/// the replacement (the aws-lc-rs provider) changes the key exchange of every connection and is
+/// a decision of its own, so the deprecation is allowed here, in this one place.
+#[allow(deprecated)]
+pub fn crypto_provider() -> CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// A TLS 1.3 server that asks `certificates` for its certificate at each handshake.
 fn server_config(certificates: Arc<Certificates>) -> Result<Arc<ServerConfig>, rustls::Error> {
     Ok(Arc::new(
-        ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        ServerConfig::builder_with_provider(Arc::new(crypto_provider()))
             .with_protocol_versions(&[&TLS13])?
             .with_no_client_auth()
             .with_cert_resolver(certificates),
