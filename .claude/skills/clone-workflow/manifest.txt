@@ -16,21 +16,23 @@ copy .claude/commands/analysis.md
 copy .claude/commands/change-workflow.md
 copy .github/workflows/pages.yml
 copy scripts/doc-replace.sh
+copy scripts/limited.sh
+copy scripts/memory-guard.sh
 copy scripts/doc-index.sh
 copy scripts/doc-section.sh
 copy scripts/release-guard.sh
 copy scripts/reqs-status.sh
 copy LICENSE
-template AGENTS.md cb3608f3260b7fb9
+template AGENTS.md 359f8d5368ac6f5e
 template .claude/agents/analyst.md dcbf2f85ccf56087
-template .claude/agents/documenter.md e798f80e215c2236
-template .claude/agents/principal-engineer.md 95a37e3f15ae9eeb
-template .claude/commands/release.md 86958b5e834180dd
-template docs/workflow.md 45df9ec78b2ab4c8
-template .github/workflows/build.yml 4b1044663950ecac
+template .claude/agents/documenter.md 0064865b88efa0c5
+template .claude/agents/principal-engineer.md 824e5c0965c7ece2
+template .claude/commands/release.md 1242fcf9916c7849
+template docs/workflow.md 921ca870a32539b8
+template .github/workflows/build.yml 526ad90d775a186d
 template scripts/code-map.sh ceaf6c441e328d6b
 template scripts/collect-release.sh 04e31c11bf8883e2
-template scripts/coverage.sh d2454a4e5cef83d1
+template scripts/coverage.sh 59f7fb0832bfb85d
 template scripts/docs-check.sh aa49ce5019059056
 template scripts/feature-coverage.sh 98b994510f1b4a96
 template scripts/module-deps.sh 7e910f4d1f499238
@@ -38,9 +40,17 @@ template scripts/req-code.sh b2b93b8ef6089e23
 template scripts/req.sh a135aaee7593594b
 template scripts/symbol.sh 5162021f7c8b0f98
 template scripts/test-annotations.sh b213d73306798c3e
-template scripts/version.sh 03ed0bb1787054d4
+template scripts/version.sh 97ee332dc11843ac
 skip scripts/java-coverage.sh
 skip scripts/pom-version.py
+skip .github/ISSUE_TEMPLATE
+skip .github/PULL_REQUEST_TEMPLATE.md
+skip scripts/concurrency.sh
+skip scripts/example-run.sh
+skip scripts/licence-check.sh
+skip scripts/measures-doc.sh
+skip scripts/measure.sh
+skip scripts/pull-images.sh
 ignore target/
 link CLAUDE.md AGENTS.md
 ignore github_page/after release.md

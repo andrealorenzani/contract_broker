@@ -15,7 +15,7 @@ while [[ $# -gt 0 ]]; do
   esac; shift
 done
 log=$(mktemp)
-if ! mvn -B -ntp -f java/pom.xml clean verify >"$log" 2>&1; then
+if ! scripts/limited.sh mvn -B -ntp -f java/pom.xml clean verify >"$log" 2>&1; then
   grep -E 'ERROR|FAIL|Tests run:' "$log" | tail -n 60 >&2
   echo "mvn verify failed, full log: $log" >&2
   exit 1

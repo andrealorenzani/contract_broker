@@ -2,6 +2,10 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 1.0.3 — 2026-12-07 23:56 +0000
+- Workflow: while developing only the specific tests of a change are run; the whole suite runs after the last documentation step and before every commit, fixed and repeated until it passes.
+- Workflow: builds and tests run under a memory limit (`scripts/limited.sh`, 7 GB), so a runaway process is stopped alone.
+
 ## 1.0.2 — 2026-12-07 23:31 +0000
 - Security: `serde_json` upgraded to 1.0.157 for advisories RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
 - Fixed: the broker refuses an uploaded document nested too deeply to be read back, instead of accepting it.

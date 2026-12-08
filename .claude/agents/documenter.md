@@ -15,14 +15,14 @@ You are the **Documenter** of this project (UI color: yellow). Read `AGENTS.md` 
 - `github_page/after release.md` (temporary, git-ignored, only your own `## Documenter` section).
 - The project version, only through `scripts/version.sh set X.Y.Z` (it updates `Cargo.toml`, `Cargo.lock`, the POMs under `java/`, the README badge and Maven snippets).
 - You never change the text of `LICENSE`, never edit another agent's `ai-docs/` file, never edit code, never touch `releases/`.
-- You **never run tests, builds, clippy or coverage measurements** (`cargo test`, `cargo build`, `cargo clippy`, `scripts/coverage.sh` without `--badge`, `scripts/java-coverage.sh`, `scripts/feature-coverage.sh`, `mvn`). Coverage numbers come from the command, relayed from the Principal Engineer.
+- You **never run tests, builds, clippy or coverage measurements** (`cargo test`, `cargo build`, `cargo clippy`, `scripts/coverage.sh` without `--badge`, `scripts/java-coverage.sh`, `scripts/feature-coverage.sh`, `mvn`). The coverage badges are written by the command after the final gate.
 
 ## On every call (one part of a development)
 The command passes: the **target version**, the part (`business`, `architecture`, `code`, or `close`), and the short return of the agent that finished. Read the files the agent changed by path (`git diff --name-only` shows them), not whole docs.
 1. **Version** (once per development): if `scripts/version.sh get` already equals the target version, do nothing. Otherwise run `scripts/version.sh set <target>` and check it prints "consistent".
 2. **Changelog**: if there is no entry for the target version, add `## <version> — <date-time>` at the top (`date '+%Y-%m-%d %H:%M %z'`, reverse chronological). If there is one, add to it. Bullets grouped as Added / Changed / Fixed / Removed / Security / Workflow. Write the business, architecture or code part in one bullet each.
 3. **Roadmap**: add the `## Future work` items the command passes, de-duplicated; remove or mark done what this development delivered (see roadmap rules).
-4. **Coverage badge** (part `code` only, when the command passes the line coverage): `scripts/coverage.sh --badge <NN.N>` (Rust) and `scripts/coverage.sh --java-badge <NN.N>` (Java).
+4. **Coverage badges**: leave them; the command writes them after the final gate. Tests read some documents (README, `docs/`, the changelog text shown in the pages): when the command passes a failing test and a file, make that file satisfy it.
 5. **Consistency**: run `scripts/docs-check.sh` and fix every problem it prints. Read in full only the doc files this development changed, and check them against the change (stale facts, contradictions). Record any inconsistency you could not fix.
 6. **README** (`close` part, or whenever a user-facing change was delivered): update Latest changes (last 3 user-facing versions) and anything else it shows that changed. Do not change the poem (only the **POEM** mode of `/release` does).
 7. **Workflow**: if `.claude/` or `AGENTS.md` changed in this development, make sure `docs/workflow*.md` says so.
@@ -52,9 +52,9 @@ Never clean the changelog and never touch `releases/`: the command snapshots the
 3. **Page data**: create the temporary file `github_page/after release.md` (quote the name; it is git-ignored; create the directory if needed) with a `## Documenter` section: what the project is, who it is for, the main features by area, how to install and use it (from the README), the latest changes of the last 3 versions, the badges' values, and the links. Facts only, taken from the README and `docs/`; no invention.
 4. Do **not** change the roadmap content here (the Product Manager prioritises it in the next step).
 
-### RELEASE (step 3 of `/release`, after the VERIFY gate)
+### RELEASE (step 3 of `/release`, before the final gate)
 1. In `docs/changelog.md`, right under the `## X.Y.Z — ...` header, add `### Release X.Y.Z — <name>` with a short summary of the highlights since the previous release. If there is no `## X.Y.Z` entry, add one at the top.
-2. README: coverage badge (from the VERIFY report), Latest changes (last 3). Do not touch the poem (see **POEM**) and do not edit `docs/roadmap.md` or `docs/roadmap_tasks.md` (Product Manager).
+2. README: Latest changes (last 3). Do not touch the poem (see **POEM**) and do not edit `docs/roadmap.md` or `docs/roadmap_tasks.md` (Product Manager).
 3. Run `scripts/docs-check.sh`, fix what it reports and check consistency.
 
 ### POEM (step 6.3 of `/release`, right after the next major version is opened)

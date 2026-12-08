@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac; shift
 done
-json=$(cargo llvm-cov --quiet --workspace --ignore-filename-regex 'src/main\.rs$' --json --summary-only)
+json=$(scripts/limited.sh cargo llvm-cov --quiet --workspace --ignore-filename-regex 'src/main\.rs$' --json --summary-only)
 # Truncate (not round) to one decimal, so 84.96 is reported as 84.9 and never looks like a pass.
 pct=$(python3 -c 'import json,sys,math; t=json.loads(sys.stdin.read())["data"][0]["totals"]["lines"]; p=100.0 if t["count"]==0 else t["percent"]; print(f"{math.floor(p*10)/10:.1f}")' <<<"$json")
 echo "$pct"

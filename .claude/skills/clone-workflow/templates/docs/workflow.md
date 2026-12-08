@@ -24,7 +24,7 @@ How AI agents build this project: who does what, which commands exist, which rul
 | Command | File | What it does |
 |---|---|---|
 | `/add-feature <text>` | `.claude/commands/add-feature.md` | Feature pipeline (below). |
-| `/change-workflow <text>` | `.claude/commands/change-workflow.md` | Changes agents/commands/rules/skills/guardrails. Calls no project agent; may consult an advisor. Updates this file. |
+| `/change-workflow <text>` | `.claude/commands/change-workflow.md` | Changes agents/commands/rules/skills/guardrails. Calls no project agent except the Principal Engineer for the final gate before its commit; may consult an advisor. Updates this file. |
 | `/clone-workflow <dir>` | `.claude/skills/clone-workflow/SKILL.md` | Exports the workflow to another directory (see **Cloning the workflow**). |
 | `/analysis <question>` | `.claude/commands/analysis.md` | Asks the read-only Analyst (haiku; `Read`, `Glob`, `Grep` only) to answer a question about the project from all the documents and the code. Nothing is written by the agent or by the command. |
 | `/release [name]` | `.claude/commands/release.md` | Releases the **current** version (below). |
@@ -38,11 +38,12 @@ target version (named by the user, else next-patch)
   -> architect PLAN         reads the business notes by path; writes ai-docs/architecture.md + docs/architecture*.md; returns [SEVERE] questions only
        [SEVERE?] -> command asks the user -> architect REFINE
   -> documenter (part architecture)
-  -> principal-engineer     implements, runs the suite, loops until green; writes ai-docs/code.md + docs/code*.md; returns results, coverage, implemented REQs
+  -> principal-engineer     implements, runs only specific tests; writes ai-docs/code.md + docs/code*.md; returns deviations and implemented REQs
   -> product-manager STATUS  marks the implemented REQs
-  -> documenter (part code: changelog, roadmap from all Future work, coverage badge)
+  -> documenter (part code: changelog, roadmap from all Future work)
   -> documenter (part close: README latest changes, consistency, version check)
-  -> commit, report to the user
+  -> principal-engineer VERIFY  final gate: whole suite, fix and rerun until one unfiltered run passes (document failures go to their owner)
+  -> command writes the coverage badges -> commit, report to the user
 ```
 - Agents hand work over through files, not through the command: the command passes paths, the user's answers and short counts only.
 - Claude Code subagents cannot start other subagents, so the command makes each call. The documenter is called right after each part, as the agent's last step, and only updates docs.
@@ -55,14 +56,14 @@ target version (named by the user, else next-patch)
     documenter RELEASE-CLEAN  -> cleans docs/, cleans README Known limitations -> hand-off in ai-docs/notes.md
     product-manager RELEASE   -> prioritised docs/roadmap.md + docs/roadmap_tasks.md (versions and batches); cleans its docs
     principal-engineer RELEASE (always opus) -> optimises code, tests (faster, fewer, same feature coverage), libraries (+ estimates);
-                                docs/code-index.md + docs/code-architecture.md (mermaid); cleans its docs; suite green
+                                docs/code-index.md + docs/code-architecture.md (mermaid); cleans its docs; specific tests only
     architect RELEASE         -> verifies and stores the module architecture; cleans its docs
-3 gate: principal-engineer VERIFY -> documenter RELEASE (release summary, README badge/latest) -> scripts/collect-release.sh (docs incl. plans, sources.zip, RELEASE_NOTES.md)
+3 documenter RELEASE (release summary, README latest) -> final gate: principal-engineer VERIFY -> badges -> scripts/collect-release.sh (docs incl. plans, sources.zip, RELEASE_NOTES.md)
 4 plans ai-docs/architecture-plan-*.md git rm'd (they live in the snapshot); changelog cleaned
-5 commit "Release <V> <name>" -> tag v<V> -> push -> watch CI (artefacts exist)
+5 final gate again -> commit "Release <V> <name>" -> tag v<V> -> push -> watch CI (artefacts exist)
 6 scripts/version.sh set <next major> -> changelog entry -> documenter POEM (new poem) -> principal-engineer PAGE (always opus):
   regenerates github_page/ from github_page/after release.md, pointing to the last release and its artefacts, "Download" link right after the project name; deletes the temporary file
-  -> commit "Start version <N>" -> push -> watch CI and Pages
+  -> final gate -> commit "Start version <N>" -> push -> watch CI and Pages
 ```
 - The code and test optimisation happens **before** the gate and `sources.zip`, so the tag, the snapshot and the VERIFY report describe the same code.
 - If a step fails the consolidation stays uncommitted in the working tree; after the fix `/release` can be run again (every call is idempotent).
@@ -77,7 +78,7 @@ target version (named by the user, else next-patch)
 4d. **Project page** (`github_page/`, Principal Engineer): every regeneration points to the last release and its artefacts, with a "Download" link right after the project name (`AGENTS.md` rule 4e).
 5. README is for users: no reference to AI/agents/workflow; "Latest changes" shows only the last 3 versions, by version, never by date. The **poem** at the end of the README is replaced by a new one only by `/release`, when the next major version is opened (Documenter, POEM mode); verses 1-9 end with `\` so GitHub shows one verse per line.
 6. Workflow changes only via `/change-workflow`, which also keeps the clone skill complete (`check.sh` must pass).
-7. **Only the Principal Engineer runs tests**, once, at the end of all the code of the development (not after each step), looping (fix code, rerun) until the suite passes; it reports line coverage and feature coverage, which the Documenter writes into the badge with `scripts/coverage.sh --badge`. No other agent or command runs tests, builds or coverage; `/release` asks the Principal Engineer for a VERIFY run. CI reruns everything independently. Code passes `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; line coverage ≥ 85% and feature coverage 100% (`REQ-NNN (implemented)` in `docs/business*.md` ↔ `// covers: REQ-NNN` in tests).
+7. **Only the Principal Engineer runs tests.** While developing, only the specific tests of what it changes. The whole suite is the **final gate** (VERIFY), after the last documentation step and immediately before every commit (`/add-feature`, `/change-workflow`, `/release`): fix and rerun until one unfiltered run passes, never skipping a test; documents are fixed by their owner. The command writes the coverage badges afterwards. Every build and test runs under a memory limit (`scripts/limited.sh`, enforced by the hook `scripts/memory-guard.sh`; not on CI). CI reruns everything independently. Code passes `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; line coverage ≥ 85% and feature coverage 100% (`REQ-NNN (implemented)` in `docs/business*.md` ↔ `// covers: REQ-NNN` in tests).
 8. Every development ends with a commit with one human-readable line (no prefixes or body) plus the `Co-Authored-By:` trailer as the only other line. Push only on request.
 9. `LICENSE` is the unmodified GPL-3.0 text; {{AUTHOR}}'s copyright is in the README and in the header of each `.rs` file.
 10. **Token economy** (`AGENTS.md` rule 12): agents read their index first and grep only the paragraphs they need. The Documenter checks all of `docs/` with `scripts/docs-check.sh` and reads in full only the files a development changed; on `/release` (step 2) it compacts every `docs/` file (not `ai-docs/`, not the changelog) and every other agent cleans and compacts what it owns, removing only useless data.
@@ -109,7 +110,9 @@ Project skills go in `.claude/skills/<name>/SKILL.md`.
 | `scripts/version.sh` | `get`, `next-patch`, `next-major`, `set X.Y.Z` (all locations, all-or-nothing: restored if any step fails; no build needed), `check` |
 | `scripts/doc-replace.sh` | replace a requirement (`req`), an ADR (`adr`), any id line (`line`) or a literal text such as a library or badge version (`text [--all]`) without reading the old text; prints file and line range and `+N lines`; refuses `releases/` |
 | `scripts/docs-check.sh` | mechanical docs consistency (Documenter): dead links, sub-documents missing from their index, forbidden AI/agent terms in README and human docs, changelog headers, README latest changes (max 3) and poem (10 verses) |
-| `scripts/coverage.sh` | line coverage with one decimal (`cargo llvm-cov`), `--update-readme`, `--fail-under N` (Principal Engineer and CI only); `--badge NN.N` writes the README badge without running tests (Documenter) |
+| `scripts/limited.sh` | `<command>`: runs a build or test in its own control group with a memory limit (7G, no swap, `BUILD_MEMORY_MAX`); runs it as it is on CI or when already limited; runs nothing where it cannot limit |
+| `scripts/memory-guard.sh` | `PreToolUse` hook: refuses a build or test command without `limited.sh` |
+| `scripts/coverage.sh` | line coverage with one decimal (`cargo llvm-cov`), `--update-readme`, `--fail-under N` (Principal Engineer and CI only); `--badge NN.N` writes the README badge without running tests (the command, after the final gate) |
 | `scripts/feature-coverage.sh` | every implemented `REQ-NNN` (in `docs/business*.md`) has a `covers:` test |
 | `scripts/collect-release.sh` | `<version> "<name>"`: create `releases/<version> - <name>/` with `docs/` (README, docs, ai-docs unchanged), `sources.zip` (tracked + new files, without `releases/`) and `RELEASE_NOTES.md` (changelog entries) |
 | `scripts/release-guard.sh` | fail if a file under `releases/` was modified/renamed |
@@ -119,7 +122,7 @@ Project skills go in `.claude/skills/<name>/SKILL.md`.
 Local coverage needs `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`.
 
 ## Hooks and settings
-`.claude/settings.json`: `permissions.deny: ["Edit(releases/**)", "Write(releases/**)"]` — no agent can edit frozen release snapshots.
+`.claude/settings.json`: `permissions.deny: ["Edit(releases/**)", "Write(releases/**)"]` — no agent can edit frozen release snapshots. A `PreToolUse` hook on `Bash` runs `scripts/memory-guard.sh`, which blocks builds and tests started without the memory limit.
 
 ## Repository
 - Remote `origin`: `https://github.com/{{REPO_SLUG}}`, default branch `main`.
@@ -154,3 +157,4 @@ Everything is in `.claude/skills/clone-workflow/`, which is copied too, so a clo
 Never cloned: sources, `Cargo.*`, `README.md`, release snapshots, sub-documents, `github_page/`, `.git/`.
 
 ## Workflow history
+- 2026-12-07 — the whole suite runs only as the final gate after the last documentation step (fixed and rerun until it passes), specific tests before; every build and test runs under a memory limit
