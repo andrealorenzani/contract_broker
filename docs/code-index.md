@@ -71,5 +71,6 @@ data flows are in [Code: module architecture](code-architecture.md).
 | Area | Code | Tests | Requirements |
 |---|---|---|---|
 | Container, CI, supply chain | `Dockerfile`, `.dockerignore`, `.github/workflows/build.yml`, `deny.toml`, `tests/fixtures/yanked/`, `java/ci-settings.xml`, `example/`, `scripts/example-run.sh` | `tests/broker/delivery.rs`, `tests/broker/instances.rs` | REQ-041, REQ-042, REQ-060, REQ-061, REQ-080, REQ-088, REQ-100, REQ-101, REQ-106 to REQ-110, REQ-113, REQ-173, REQ-176 |
+| Test suite and its JDKs | `scripts/coverage.sh`, `scripts/java-coverage.sh` (`jdk21`), `[profile.dev]` in `Cargo.toml`, the surefire executions of `java/contract-gradle-plugin/pom.xml` | `tests/broker/delivery.rs`, `GradleBuildIT` | REQ-194, REQ-195 |
 | Project page | `github_page/index.html`, `github_page/style.css`, `github_page/images/` | `tests/project_page.rs`, `tests/page_pictures.rs` | REQ-134 to REQ-144 |
 | Community files and usage steps | `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `README.md`, `docs/usage-*.md` | `tests/community_files.rs`, `tests/usage_steps.rs` | REQ-123 to REQ-126, REQ-148 |

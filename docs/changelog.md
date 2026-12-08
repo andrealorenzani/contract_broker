@@ -2,6 +2,11 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 1.2.1 — 2026-12-08 21:59 +0000
+- Changed: requirements REQ-194 (Java tests pass on the default JDK, including JDK 26 early access, with Java 17 bytecode) and REQ-195 (faster full test suite, no test removed or weakened) are built; the Gradle 8.11.1 test uses JDK 21 only when the default JDK is 24 or later. The final gate is faster with no test removed or skipped: the 1.2.0 steps summed to about 763 s; the 1.2.1 steps summed to about 353 s when timed one by one, and a whole run took 555 s on a busy machine. The stale "planned" wording of REQ-179 is fixed (it stays postponed).
+- Changed: architecture of 1.2.1 (ADR-238 to ADR-241): the Gradle 8.11.1 test build runs on JDK 21 (`CONTRACTBROKER_TEST_JDK21_HOME`) only when the default JDK is 24 or later, nothing is skipped; the Java suite runs on the default JDK; the Rust suite runs once in the final gate (the duplicate `cargo test` run is dropped); test speed changes are kept only with measured gains, and no test is removed.
+- Workflow: the final test suite runs the Rust tests once, inside the coverage run; the Java step needs an installed JDK 21 only when the default JDK is 24 or later; the workflow clone check passes again.
+
 ## 1.2.0 — 2026-12-08 19:21 +0000
 - Changed: requirements REQ-182 to REQ-193 are built: the service page clean-up, the API reference buttons, external providers declared in bulk or treated as external, `Add external API` in the API menu, retention and list paging.
 - Added: the service page clean-up: a test badge (grey for "No test results"), report a service as faulty, the last five runs and the full run list in grouped sections; the API reference buttons; `Add external API` in the API menu; external providers declared in bulk or treated as external; any writer can import definitions in the UI.

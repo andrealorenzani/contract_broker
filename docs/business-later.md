@@ -45,7 +45,7 @@ Roadmap items that are not in version 0.4.1. Each one needs either an owner deci
 
 ## New scope, not asked for yet
 
-- Spring Boot 2.x support (not chosen by the owner for 1.2.0); other protocols (gRPC, GraphQL, messaging). Gradle, Kotlin and Camel 3 are planned for 1.0.1 (see [Gradle and Kotlin](business-build-tools.md)).
+- Spring Boot 2.x support (not chosen by the owner for 1.2.0); other protocols (gRPC, GraphQL, messaging). Gradle, Kotlin and Camel 3 were delivered in 1.0.1 (see [Gradle and Kotlin](business-build-tools.md)).
 - Editing contract definitions in the web page.
 - Annotations used as meta-annotations, calls through interface dispatch, typed bodies of OkHttp and WebClient, list and map configuration properties, `@ConfigurationProperties` on `@Bean` methods.
 - Shallow constant propagation deeper than 3 (first measure the unresolved calls on a real project); calls computed at runtime.

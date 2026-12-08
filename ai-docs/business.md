@@ -103,6 +103,8 @@
 - docs/business-hardening.md § Known limitations (after 0.4.1 is built) — L65-71 (7 lines)
 - docs/business-hardening.md § Requirements (1.1.0) — L72-77 (6 lines)
 - docs/business-hardening.md § Decisions (1.1.0) — L78-81 (4 lines)
+- docs/business-hardening.md § Requirements (1.2.1, maintenance) — L83-87 (5 lines)
+- docs/business-hardening.md § Decisions (PLAN 1.2.1, maintenance; MINOR) — L88-93 (6 lines)
 - docs/business-later.md § Business: left for later — L1-4 (4 lines)
 - docs/business-later.md § Needs an owner decision — L5-24 (20 lines)
 - docs/business-later.md § Needs an external account or service — L25-35 (11 lines)
@@ -220,7 +222,8 @@ Index refreshed by hand at STATUS 1.2.0 (no shell in this run: the Edit tool was
 - REQ-193 `Add external API` button in the API menu, browser import of one, many or a folder of Swagger 2.0 (converted by the broker) or OpenAPI 3.0/3.1 files (JSON or YAML), replacing the stored definition in the chosen version; any writer or administrator, into any service (1.2.0, implemented; owner's third answer). File: docs/business-map.md.
 - REQ-078 (implemented, text changed at STATUS 1.2.0): seven configuration areas, Retention added. File: docs/business-ui.md.
 - REQ-054 (implemented, text changed at STATUS 1.2.0, MINOR): a name matching nothing is an undeclared provider (REQ-188), no longer a failed build. File: docs/business-map.md.
-- Next free ID: REQ-194.
+- REQ-194 (Java tests on the default JDK), REQ-195 (full test suite faster) (1.2.1, implemented at STATUS 1.2.1, maintenance). File: docs/business-hardening.md.
+- Next free ID: REQ-196.
 
 ## Decisions (PLAN 1.1.0, MINOR unless stated; the owner is asleep, defaults taken)
 
@@ -286,6 +289,21 @@ Index refreshed by hand at STATUS 1.2.0 (no shell in this run: the Edit tool was
 - 1.0.1 (STATUS): implemented REQ-044, 045, 089, 091, 123, 138, 145, 148, 149, 150, 152..166. REQ-151 unused. Planned: REQ-088, REQ-108 (0.6.2, not in 1.0.1).
 - 1.1.0 (STATUS): implemented REQ-078, 088, 108, 167, 168, 169, 170, 171, 173, 174, 175, 176, 177, 178, 180, 181. REQ-179 planned, postponed (Cassandra driver adds a second TLS provider).
 - 1.2.0 (STATUS, target 1.2.0): implemented REQ-182 to REQ-193 (all twelve). REQ-078 text now seven areas. REQ-018 and REQ-024 superseded in part by REQ-188 (notes added, status unchanged). Next free ID REQ-194.
+- 1.2.1 (PLAN, maintenance, target 1.2.1): planned REQ-194, REQ-195 (docs/business-hardening.md). REQ-179 checked against the build: not delivered, stays planned (postponed). Stale "planned" wording for delivered items fixed in docs/business.md, business-camel.md, business-later.md, business-hardening.md. Next free ID REQ-196.
+- 1.2.1 (STATUS): implemented REQ-194, REQ-195 (docs/business-hardening.md). REQ-179 still planned (postponed). Next free ID REQ-196.
+
+## Decisions (STATUS 1.2.1, maintenance)
+
+- Implemented: REQ-194, REQ-195 (Principal Engineer, docs/code.md). REQ-179 stays planned (postponed).
+- REQ-194 wording adjusted at STATUS (owner's later decision, MINOR wording): the Gradle 8.11.1 test runs on JDK 21 only when the default JDK is 25 or newer, otherwise on the default JDK. Nothing skipped.
+- REQ-195 evidence (final-gate time, summed per step, Principal Engineer): about 763 s at 1.2.0, about 353 s at 1.2.1; no test removed or skipped. Accepted: 1.2.1 time lower.
+
+## Decisions (PLAN 1.2.1, maintenance)
+
+- Scope: the leftover JDK item (Java tests on the default early-access JDK) and the test suite speed-up, both as requirements so that the final gate can check them. No business feature.
+- MINOR: no numeric test-time target (owner gave none); compared with 1.2.0.
+- MINOR: REQ-194 keeps Java 17 bytecode and states any tool limit in the code document, never by removing a test.
+- Open for the Architect (not business): docs/architecture-page.md § Security section (line 70) still says "planned" for the 1.0.1 loopback change; the Architect or Documenter must change it. The sentence "The Java tests fail on your default JDK (26 early access)" was not found verbatim in any docs/*.md; the Documenter checks the roadmap.
 
 ## Decisions (STATUS 1.1.0, owner's course corrections applied)
 

@@ -23,13 +23,13 @@ copy scripts/doc-section.sh
 copy scripts/release-guard.sh
 copy scripts/reqs-status.sh
 copy LICENSE
-template AGENTS.md 359f8d5368ac6f5e
+template AGENTS.md ac37bdd94b71fc1f
 template .claude/agents/analyst.md dcbf2f85ccf56087
 template .claude/agents/documenter.md 0064865b88efa0c5
-template .claude/agents/principal-engineer.md 824e5c0965c7ece2
+template .claude/agents/principal-engineer.md 8261ac3ba690c34a
 template .claude/commands/release.md 1242fcf9916c7849
-template docs/workflow.md 921ca870a32539b8
-template .github/workflows/build.yml 526ad90d775a186d
+template docs/workflow.md 081bd4340495c2d2
+template .github/workflows/build.yml d1cea76df1ca4d7a
 template scripts/code-map.sh ceaf6c441e328d6b
 template scripts/collect-release.sh 04e31c11bf8883e2
 template scripts/coverage.sh 59f7fb0832bfb85d
@@ -42,6 +42,7 @@ template scripts/symbol.sh 5162021f7c8b0f98
 template scripts/test-annotations.sh b213d73306798c3e
 template scripts/version.sh 97ee332dc11843ac
 skip scripts/java-coverage.sh
+skip scripts/page-data.py
 skip scripts/pom-version.py
 skip .github/ISSUE_TEMPLATE
 skip .github/PULL_REQUEST_TEMPLATE.md

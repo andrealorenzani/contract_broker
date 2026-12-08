@@ -136,6 +136,9 @@ Reason: the checks that prove the product works on a clean machine and in real b
 - **Compact the architecture design notes at release** — the design notes, about 530 lines, are compacted at each release. *Waits: a real project, measurement or release.* (source: 0.6.0, architecture).
 - **Compact the superseded 0.4.0 page sections at release** — the page sections superseded by the 1.1.0 interface are removed at the next release, when the snapshot is taken. (source: 1.1.0, documentation clean-up).
 - **Snap and Flatpak browsers** — a browser installed as a Snap or Flatpak package may not open `setup-open.html` in the hidden settings folder; check the set-up page with those browsers. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, known limitation)
+- **Gradle 8 leg without a second JDK** — the Gradle plugin test runs the Gradle 8.11.1 build on JDK 21 (`CONTRACTBROKER_TEST_JDK21_HOME`), because Gradle 8.x does not run on JDK 25 or 26; CI does not exercise this JDK 21 path yet. Raising the Gradle floor to 9.4.1 would remove the need, but it drops the Gradle 8 range. *Waits: owner decision.* (source: 1.2.1, ADR-238).
+- **Faster Rust test runner** — cargo-nextest could save about 20 s of the Rust suite; it is a new tool, so it is still to be adopted. *Waits: a decision on a new tool.* (source: 1.2.1, ADR-239 alternative, measured in the 1.2.1 gate).
+- **Faster Rust test compilation** — the `broker` test binary dominates the compile time of the Rust suite; splitting it would shorten the gate further. (source: 1.2.1, timed final gate).
 - **Measurements of import, paging and retention** — the import time, the paging cost and the retention pass time are assumptions until they are measured on a real catalogue. *Waits: a real project, measurement or release.* (source: 1.2.0, architecture assumptions).
 
 ## Accepted limitations

@@ -28,7 +28,7 @@ Measured results: [measures](architecture-measures.md).
 
 ## Continuous integration
 
-Existing `.github/workflows/build.yml`: Rust fmt, clippy, tests, coverage gate, feature coverage; the Java job on Temurin 17 with `scripts/java-coverage.sh --fail-under 85` and `mvn deploy` into a local staging repository for the artefacts; release executables for Linux, macOS and Windows on pushes to `main`. The PostgreSQL tests need Docker on the runner (GitHub-hosted Ubuntu runners provide it). From 0.1.0 a `container` job runs on tags `v*` only: it builds the image and pushes it to the GitHub Container Registry with the version and `latest` tags (ADR-055).
+Existing `.github/workflows/build.yml`: Rust fmt, clippy, tests, coverage gate, feature coverage; the Java job on Temurin 17 (no JDK 21 is installed; the Gradle 8.11.1 tests run on JDK 17 there, ADR-238) with `scripts/java-coverage.sh --fail-under 85` and `mvn deploy` into a local staging repository for the artefacts; release executables for Linux, macOS and Windows on pushes to `main`. The PostgreSQL tests need Docker on the runner (GitHub-hosted Ubuntu runners provide it). From 0.1.0 a `container` job runs on tags `v*` only: it builds the image and pushes it to the GitHub Container Registry with the version and `latest` tags (ADR-055).
 
 ## Crate and library shortlist
 
@@ -98,9 +98,15 @@ Not chosen, with reason: a Rust Swagger 2.0 converter (conversion stays on the p
 ## MSRV and toolchain
 
 - Rust: edition 2024, `rust-version = "1.100"` in `Cargo.toml` (the project's stated floor); each chosen crate is checked to build on that version (`cargo check` with the pinned lockfile).
-- Java: `maven.compiler.release` 17; the build runs with JDK 17 in CI and with JDK 21 locally (the default JDK 26 early-access is not used for the build).
+- Java: `maven.compiler.release` 17; the build runs with JDK 17 in CI and on the default JDK of the machine locally (JDK 26 early-access on the owner's machine, REQ-194); bytecode stays 17.
 
 ## Test determinism and Java coverage (1.1.0)
 
 - Tests that depended on timing (the first sign-in password change of an account, the concurrent replacements of the Cassandra conformance test) use fixed rounds, joins and barriers instead of sleeps (ADR-218).
 - Java coverage is one aggregate JaCoCo report over all modules, in the unpublished module `java/contract-coverage` (`report-aggregate`); `scripts/java-coverage.sh` reads it. The 85% gate is unchanged; the figure may fall to the true value, and tests are added to restore it.
+
+## Test suite speed and the default JDK (1.2.1)
+
+- The Java suite runs on the default JDK of the machine (26 early-access on the owner's machine), in the final gate, with bytecode 17 (REQ-194, ADR-241). The Gradle plugin's tests run on the default JDK: the Gradle 9.8.2 leg always, the Gradle 8.11.1 leg too when the default JDK is 23 or earlier (Gradle 8.11.1 runs on JDK 23 at most). On JDK 24 or later the whole test JVM of the 8.11.1 tests runs on JDK 21 (`CONTRACTBROKER_TEST_JDK21_HOME`); without that variable the test fails with a message naming it. Nothing is skipped (ADR-238).
+- The Rust suite runs once in the gate, through the instrumented run `scripts/coverage.sh` (as CI does), instead of twice (ADR-239). Every test stays in the gate (owner's answer at REFINE 1.2.1).
+- Speed changes are kept only with a measured gain: the gate's steps and each test binary are timed before and after; no test is removed, skipped or filtered, and no threshold changes (REQ-195, ADR-240).

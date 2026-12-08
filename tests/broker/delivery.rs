@@ -635,3 +635,117 @@ fn the_workflow_compiles_each_engine_alone_before_anything_is_published() {
     }
     assert!(workflow.contains("needs: [check, engines, workflow-lint, advisories]"));
 }
+
+// covers: REQ-194
+#[test]
+fn only_a_default_jdk_too_new_for_the_oldest_gradle_takes_a_jdk_21() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = crate::support::TempDir::new("jdk21");
+    // Stand-ins for installed JDKs: their java only tells its version.
+    let jdk = |folder: &str, feature: u32| {
+        let jdk = home.path().join(folder);
+        std::fs::create_dir_all(jdk.join("bin")).unwrap();
+        let script = format!("#!/bin/sh\necho '    java.specification.version = {feature}' >&2\n");
+        for tool in ["java", "javac"] {
+            let file = jdk.join("bin").join(tool);
+            std::fs::write(&file, &script).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let release = format!("JAVA_VERSION=\"{feature}.0.1\"\n");
+        std::fs::write(jdk.join("release"), release).unwrap();
+        jdk
+    };
+    let installed = jdk(".sdkman/candidates/java/21-test", 21);
+    // Only prints the choice: neither Maven nor a JDK runs.
+    let choose = |default: &Path, variable: Option<&Path>| {
+        let mut command = std::process::Command::new("bash");
+        command
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/java-coverage.sh"))
+            .arg("--jdk21")
+            .env_clear()
+            .env("PATH", std::env::var("PATH").unwrap())
+            .env("HOME", home.path())
+            .env("JAVA_HOME", default);
+        if let Some(variable) = variable {
+            command.env("CONTRACTBROKER_TEST_JDK21_HOME", variable);
+        }
+        let output = command.output().unwrap();
+        (
+            output.status.success(),
+            String::from_utf8(output.stdout).unwrap().trim().to_owned(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    // Up to 23 the default JDK serves, and the variable is not even looked at.
+    for feature in [17, 21, 23] {
+        let default = jdk(&format!("default-{feature}"), feature);
+        for variable in [None, Some(home.path())] {
+            assert_eq!(
+                choose(&default, variable),
+                (true, String::new(), String::new())
+            );
+        }
+    }
+    let found = installed.display().to_string();
+    for feature in [24, 26] {
+        let default = jdk(&format!("default-{feature}"), feature);
+        for variable in [None, Some(installed.as_path())] {
+            assert_eq!(
+                choose(&default, variable),
+                (true, found.clone(), String::new())
+            );
+        }
+        // A variable that names something else is refused, not replaced by what is installed.
+        let (ok, _, error) = choose(&default, Some(home.path()));
+        assert!(
+            !ok && error.contains("CONTRACTBROKER_TEST_JDK21_HOME"),
+            "{error}"
+        );
+    }
+
+    assert!(read("java/pom.xml").contains("<maven.compiler.release>17</maven.compiler.release>"));
+    // Maven applies the same limit, and CI runs every Gradle test on Java 17.
+    let gradle = read("java/contract-gradle-plugin/pom.xml");
+    assert_eq!(gradle.matches("<jdk>[24,)</jdk>").count(), 2);
+    let workflow = read(".github/workflows/build.yml");
+    let (_, rest) = workflow.split_once("\n  java:\n").expect("a java job");
+    let (job, _) = rest.split_once("\n  container:\n").expect("a next job");
+    assert!(job.contains("java-version: \"17\""));
+    assert!(!job.contains("CONTRACTBROKER_TEST_JDK21_HOME"));
+}
+
+// covers: REQ-195
+#[test]
+fn the_gate_runs_each_suite_once_without_leaving_a_test_or_lowering_a_threshold() {
+    let workflow = read(".github/workflows/build.yml");
+    let (_, rest) = workflow.split_once("\n  check:\n").expect("a check job");
+    let (job, _) = rest.split_once("\n  windows-keys:\n").expect("a next job");
+    // The instrumented run is the only run of the Rust tests.
+    assert_eq!(
+        job.matches("cargo llvm-cov --locked --workspace").count(),
+        1
+    );
+    assert!(!job.contains("run: cargo test"));
+    assert!(job.contains("--fail-under-lines 85"));
+    let rust = instructions(&read("scripts/coverage.sh")).join("\n");
+    let java = instructions(&read("scripts/java-coverage.sh")).join("\n");
+    assert!(rust.contains("cargo llvm-cov --quiet --workspace"));
+    assert!(java.contains("mvn -B -ntp -T 1C -f java/pom.xml clean verify"));
+    // Nothing leaves a test out of either run.
+    for left_out in [
+        "--skip",
+        "--exclude",
+        "-Dtest=",
+        "skipTests",
+        "--lib",
+        "--test ",
+    ] {
+        assert!(!rust.contains(left_out), "coverage.sh: {left_out}");
+        assert!(!java.contains(left_out), "java-coverage.sh: {left_out}");
+    }
+    assert!(!read("Cargo.toml").contains("test = false"));
+    // The two executions of the Gradle tests share them out: what one excludes the other runs.
+    let gradle = read("java/contract-gradle-plugin/pom.xml");
+    assert!(gradle.contains("<excludedGroups>gradle-next</excludedGroups>"));
+    assert!(gradle.contains("<groups>gradle-next</groups>"));
+}

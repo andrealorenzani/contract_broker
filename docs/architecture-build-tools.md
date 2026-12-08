@@ -30,7 +30,7 @@ Dependencies: the Gradle plugin to runner, analysis, broker-client and core; the
 
 ## Tests
 
-- Gradle TestKit fixtures with Groovy and with Kotlin build scripts; publish and verify against a local HTTP stub of the broker; the same findings as the Maven fixture of the same project.
+- Gradle TestKit fixtures with Groovy and with Kotlin build scripts; publish and verify against a local HTTP stub of the broker; the same findings as the Maven fixture of the same project. Two Gradle legs, none skipped: 9.8.2 on the default JDK; 8.11.1 on the default JDK, or on JDK 21 (`CONTRACTBROKER_TEST_JDK21_HOME`) when the default JDK is 24 or later (ADR-238).
 - Configuration-cache run twice; no token in `.gradle` files.
 - Kotlin fixture: a `suspend` controller returns a typed body; a data class DTO gives the same schema as the Java DTO; a companion `const val` path is resolved.
 - The shared runner keeps the Maven plugin tests as the regression.

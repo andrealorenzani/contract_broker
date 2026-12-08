@@ -13,7 +13,7 @@ Sub-documents:
 - [Example and Maven Central](business-distribution.md): the example producer and consumer, publication of the Java artefacts at release (0.2.0).
 - [Database engines](business-storage.md): six database engines and an in-memory store, database created when missing, TLS for a remote database (0.3.0).
 - [Audit history](business-history.md): declared outages and broken contracts kept in histories (0.3.0).
-- [Hardening and quality](business-hardening.md): security, robustness, CI and quality items planned for 0.4.1.
+- [Hardening and quality](business-hardening.md): security, robustness, CI and quality items of 0.4.1 (some built later, see the file).
 - [Apache Camel and more HTTP libraries](business-camel.md): Camel 4 routes, Apache HttpClient 5 and Retrofit calls, a Camel example (0.5.0); standalone Camel and XML routes (0.6.0).
 - [Usage documents and local use](business-usage.md): the README steps, the usage documents, HTTP and HTTPS on localhost (0.5.0).
 - [Community documents](business-community.md): code of conduct, contributing guide, security policy, support, issue and pull request forms (0.6.0).

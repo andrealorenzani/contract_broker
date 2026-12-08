@@ -66,7 +66,7 @@ Version 0.4.1 closes the roadmap items that need no owner decision and no extern
 
 - Login and registration limits do not stop an attacker who changes the address; the account limit can delay the administrator too, for 15 minutes.
 - The history of configuration changes is kept without a time limit, like the other histories.
-- Not built in 0.4.1 (still planned): REQ-088 (dependency advisory and licence check in continuous integration), REQ-089 (set-up token kept off the launcher's command line), REQ-091 (certificate reload), REQ-108 (workflow lint). See the [roadmap](roadmap.md).
+- Not built in 0.4.1 (built later: REQ-089 and REQ-091 in 1.0.1, REQ-088 and REQ-108 in 1.1.0): REQ-088 (dependency advisory and licence check in continuous integration), REQ-089 (set-up token kept off the launcher's command line), REQ-091 (certificate reload), REQ-108 (workflow lint). See the [roadmap](roadmap.md).
 - Continuous-integration requirements REQ-106, REQ-107 and REQ-109 are verified only from the workflow text and on local stand-ins, not yet by a run of the workflow on GitHub.
 
 ## Requirements (1.1.0)
@@ -79,3 +79,15 @@ Version 0.4.1 closes the roadmap items that need no owner decision and no extern
 
 - REQ-088 and REQ-108 are in scope for 1.1.0 and implemented in it; the advisory-class gate and the owner's choice of blocking classes stay out (MINOR).
 - The yanked-version check is part of the REQ-088 gate (MINOR).
+
+## Requirements (1.2.1, maintenance)
+
+- REQ-194 (implemented): The Java tests pass on the default JDK of the developer's machine, including an early-access JDK (JDK 26 early access today), without changing `JAVA_HOME`; the Java build still produces Java 17 bytecode. The Gradle 8.11.1 test runs on JDK 21 only when the default JDK is 25 or newer, otherwise on the default JDK. Accepted when the Java suite passes on that JDK and on JDK 17 or 21 in the final gate. If a test tool cannot run on one JDK, the limit is stated in the code document, and no test is removed.
+- REQ-195 (implemented): The full test suite is simpler to run and finishes faster: the final gate takes less time than in 1.2.0, as the Principal Engineer reports it. No test is removed, skipped or weakened to get there. Accepted when the 1.2.0 and 1.2.1 final-gate times are both recorded and the 1.2.1 time is lower.
+
+## Decisions (PLAN 1.2.1, maintenance; MINOR)
+
+- REQ-179 checked against the build: not delivered (the Cassandra driver still brings a second TLS crypto provider), so it stays `(planned)` with "postponed".
+- Stale "planned" wording fixed in the human documents for things delivered: REQ-088, REQ-089, REQ-091, REQ-108 (built in 1.0.1 and 1.1.0), Camel YAML DSL, Camel 3 and camel-ahc (1.0.1), Gradle and Kotlin (1.0.1). `docs/architecture-page.md` (owned by the Architect) still says "planned" for the 1.0.1 loopback change: reported as future work.
+- REQ-195 has no numeric target: the owner did not give one; the comparison is with 1.2.0.
+- REQ-194 target: the default JDK of the machine; the bytecode stays Java 17 (REQ-029 unchanged).

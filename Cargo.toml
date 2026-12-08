@@ -1,6 +1,6 @@
 [package]
 name = "contract_broker"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
@@ -75,6 +75,11 @@ sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "r
 testcontainers-modules = { version = "0.15.0", features = ["blocking", "postgres"] }
 tokio = { version = "1.54.1", features = ["io-util"] }
 tower = { version = "0.5.3", features = ["util"] }
+
+# File and line in backtraces, without the rest of the debug information: the test binaries
+# compile and link much faster. For a debugger, set debug = true while you use it.
+[profile.dev]
+debug = "line-tables-only"
 
 # Password hashing is far too slow without optimisation: keep the tests fast.
 [profile.dev.package.argon2]

@@ -7,7 +7,7 @@
   <parent>
     <groupId>name.andrealorenzani.contractbroker</groupId>
     <artifactId>contract-broker-parent</artifactId>
-    <version>1.2.0</version>
+    <version>1.2.1</version>
   </parent>
 
   <artifactId>contract-gradle-plugin</artifactId>
@@ -20,6 +20,10 @@
     <!-- The API the plugin is compiled against, and the releases the tests run it on. -->
     <gradle.version>8.11.1</gradle.version>
     <gradle.next.version>9.8.2</gradle.next.version>
+    <!-- The JVM of the tests that run gradle.version. Empty: the JDK of Maven. That Gradle does
+         not start on JDK 24 or later: there the profiles take the JDK 21 named by
+         CONTRACTBROKER_TEST_JDK21_HOME, and without one those tests fail. -->
+    <jdk21.jvm/>
   </properties>
 
   <dependencies>
@@ -196,14 +200,18 @@
           <useManifestOnlyJar>false</useManifestOnlyJar>
         </configuration>
         <executions>
+          <!-- Gradle builds, which need the packaged plugin and its classpath. Every test of the
+               IT classes runs in exactly one of these two executions: those tagged gradle-next on
+               the JDK of Maven, all the others on jdk21.jvm. -->
           <execution>
-            <!-- Gradle builds, which need the packaged plugin and its classpath. -->
             <id>gradle-builds</id>
             <phase>integration-test</phase>
             <goals>
               <goal>test</goal>
             </goals>
             <configuration>
+              <jvm>${jdk21.jvm}</jvm>
+              <excludedGroups>gradle-next</excludedGroups>
               <includes>
                 <include>**/*IT.java</include>
               </includes>
@@ -217,8 +225,58 @@
               </systemPropertyVariables>
             </configuration>
           </execution>
+          <execution>
+            <id>gradle-next-builds</id>
+            <phase>integration-test</phase>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <groups>gradle-next</groups>
+              <!-- A report folder of its own: the same class runs in both executions. -->
+              <reportsDirectory>${project.build.directory}/surefire-reports-gradle-next</reportsDirectory>
+              <includes>
+                <include>**/*IT.java</include>
+              </includes>
+              <systemPropertyVariables>
+                <shaded.jar>${project.build.directory}/${project.build.finalName}.jar</shaded.jar>
+                <testkit.directory>${user.home}/.gradle/contract-broker-testkit</testkit.directory>
+                <gradle.version>${gradle.version}</gradle.version>
+                <gradle.next.version>${gradle.next.version}</gradle.next.version>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
         </executions>
       </plugin>
     </plugins>
   </build>
+
+  <!-- Active only on a Maven JDK of 24 or later, when the variable names a folder that holds a
+       java executable. -->
+  <profiles>
+    <profile>
+      <id>jdk21-tests</id>
+      <activation>
+        <jdk>[24,)</jdk>
+        <file>
+          <exists>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java</exists>
+        </file>
+      </activation>
+      <properties>
+        <jdk21.jvm>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java</jdk21.jvm>
+      </properties>
+    </profile>
+    <profile>
+      <id>jdk21-tests-windows</id>
+      <activation>
+        <jdk>[24,)</jdk>
+        <file>
+          <exists>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java.exe</exists>
+        </file>
+      </activation>
+      <properties>
+        <jdk21.jvm>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java.exe</jdk21.jvm>
+      </properties>
+    </profile>
+  </profiles>
 </project>

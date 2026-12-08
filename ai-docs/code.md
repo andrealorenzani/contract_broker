@@ -24,7 +24,7 @@
 - docs/code-index.md § Broker (Rust) — L8-42 (35 lines)
 - docs/code-index.md § Storage (Rust) — L43-52 (10 lines)
 - docs/code-index.md § Maven and Gradle plugins (Java) — L53-68 (16 lines)
-- docs/code-index.md § Delivery and project files — L69-75 (7 lines)
+- docs/code-index.md § Delivery and project files — L69-76 (8 lines)
 - docs/code-libraries.md § Code: Camel, HttpClient 5, Retrofit and local HTTPS — L1-4 (4 lines)
 - docs/code-libraries.md § Where each model is registered — L5-16 (12 lines)
 - docs/code-libraries.md § Camel — L17-28 (12 lines)
@@ -36,6 +36,14 @@
 - docs/code-libraries.md § Skip switches of the goals (confirmed from the plugin sources) — L64-78 (15 lines)
 - docs/code-libraries.md § HTTP and HTTPS on localhost — L79-87 (9 lines)
 - docs/code-libraries.md § Tests — L88-106 (19 lines)
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-16 (12 lines)
+- docs/code.md § Layout — L17-35 (19 lines)
+- docs/code.md § Requirements to build and test — L36-43 (8 lines)
+- docs/code.md § Commands — L44-67 (24 lines)
+- docs/code.md § Maven downloads in CI — L68-77 (10 lines)
+- docs/code.md § Conventions — L78-85 (8 lines)
+- docs/code.md § Testing approach — L86-97 (12 lines)
 - docs/code-pages.md § Code: interface, splash screen, project page and community files — L1-4 (4 lines)
 - docs/code-pages.md § Interface — L5-14 (10 lines)
 - docs/code-pages.md § API reference — L15-23 (9 lines)
@@ -82,14 +90,6 @@
 - docs/code-storage.md § Retention and the latest results — L99-103 (5 lines)
 - docs/code-storage.md § Imported definitions — L104-107 (4 lines)
 - docs/code-storage.md § Tests — L108-110 (3 lines)
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-16 (12 lines)
-- docs/code.md § Layout — L17-35 (19 lines)
-- docs/code.md § Requirements to build and test — L36-42 (7 lines)
-- docs/code.md § Commands — L43-66 (24 lines)
-- docs/code.md § Maven downloads in CI — L67-76 (10 lines)
-- docs/code.md § Conventions — L77-84 (8 lines)
-- docs/code.md § Testing approach — L85-95 (11 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
@@ -98,7 +98,17 @@ Refresh with `scripts/doc-index.sh docs/code*.md`.
 - ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`).
 - ai-docs/code-history.md — decisions, deviations and proofs per version (0.1.1 .. 0.6.1 release).
 
-## State (1.2.0, implemented; full suite not yet run)
+## State (1.2.1: REQ-194, REQ-195 implemented; final gate not yet run)
+
+Gate times, this machine (8 cpus, 15 GB, desktop in use, load 6-8), seconds, before -> after:
+fmt 0.4 -> 0.4; clippy 27 -> 27 (unchanged; 4 s when only lib.rs is touched); `cargo test` 277 -> dropped from the gate (ADR-239); `coverage.sh` 317 (second run 277) -> 219 (build 192 -> 148, test run 70-85 both); `java-coverage.sh` 140 on JDK 21 (failed on 26) -> 105 on JDK 26; feature 1.8 -> 1.8. Total 763 -> about 353.
+- Kept: one Rust run; `[profile.dev] debug = "line-tables-only"` (clean project-crate build 215 -> 147 s); Maven `-T 1C` (128 -> 117 s, same coverage 94.0).
+- Rejected by measurement: merging small test binaries (they build in parallel off the critical path: `lib` 34 s then `broker` test 112 s); sharing containers (each engine already starts one per differently configured test: nothing to share); `llvm-cov --no-clean` (stale profraw would inflate coverage).
+- Remaining: compile of the `broker` test binary (generic handlers monomorphised; `bin` 59 s and `measure` 61 s in parallel), `store_conformance` ~47 s (container starts), `GradleBuildIT` ~60 s of the Java run.
+- Per-unit times: `cargo clean -p contract_broker` then `cargo test --no-run --timings`.
+- JDK 26 cause: Groovy of Gradle 8.11.1, "Unsupported class file major version 70". User decision: JDK 21 only when the default JDK is 24+ (8.11.1 runs up to 23) (CI stays on 17, Gradle 8 tested there; ADR-238's CI install of 21 is superseded). `jdk21.jvm` (profiles activated by `<jdk>[24,)</jdk>` AND file existence) runs surefire `gradle-builds` on 21, else on Maven's JDK; script and `GradleBuildIT.oldest` use the same limit. `@Tag("gradle-next")` tests run in `gradle-next-builds` on Maven's JDK (reports in `surefire-reports-gradle-next`). A new test of `gradle.version` goes through `oldest()`/`here()`; one of the next Gradle carries the tag.
+
+## State (1.2.0, implemented)
 
 Plan `ai-docs/architecture-plan-1.2.0.md`, all eight batches done (REQ-182 to REQ-193). Open points:
 
@@ -174,7 +184,7 @@ SPDX header on every .rs/.java (also build.rs, static/*.js, Dockerfile). `// cov
 - Windows code cannot be cross-checked as a whole (ring and aws-lc need MSVC tools): `windows_acl.rs` was type-checked in a scratch crate with `--target x86_64-pc-windows-msvc`; its tests run only in CI (`windows-keys`).
 - Several sign-ins failing from one test peer lock the address for all accounts (5 in 10 minutes).
 - Kotlin fixtures: kotlin-maven-plugin test-compile needs `<testOutput>`.
-- Local Java: JAVA_HOME = ~/.sdkman/candidates/java/21-tem (default JDK 26-ea). `scripts/java-coverage.sh` runs `clean verify`.
+- Local Java: default JDK 26-ea, JDK 21 at ~/.sdkman/candidates/java/21-tem (found by `scripts/java-coverage.sh`, which runs `-T 1C clean verify`; do not set JAVA_HOME).
 - Disk: `target/` can reach 36+ GB; use `CARGO_INCREMENTAL=0`, `cargo clean` when short. Docker here is a snap: bind mounts from /tmp are invisible (use volumes or `with_copy_to`).
 - Next free migration: postgres 0012, mysql and sqlite 0009. Migrations: 0001 must never change (sqlx checksums). SQL engines: never use the pool while a transaction is held (SQLite has one connection). MySQL/SQLite times are BIGINT microseconds.
 - A new compiled-in directory must be added to the Dockerfile, .dockerignore and delivery.rs. Base image digests: Dockerfile and delivery.rs together.
@@ -214,7 +224,7 @@ SPDX header on every .rs/.java (also build.rs, static/*.js, Dockerfile). `// cov
 - Updated (Cargo.lock): 30 packages, among them rustls 0.23.46 -> 0.23.48, rcgen 0.14.10 -> 0.14.11, redis 1.8.3 -> 1.8.4, serde_json 1.0.154 -> 1.0.156, sha2 0.11.2 -> 0.11.3 and pin-project-lite 0.2.18 -> 0.2.19 (both yanked versions gone; `cargo deny check`: advisories, bans, licenses, sources ok), http 1.5.0 -> 1.6.0, cc 1.11.3 -> 1.13.0. Manifest minimums raised for rcgen, redis, rustls (both tables), serde_json, sha2. Every other direct dependency is already at its newest release.
 - Cost: rustls 0.23.48 deprecates `ring::default_provider` -> `transport::crypto_provider` (one allow, 9 call sites now one). No other code change.
 - Java: junit 5.14.4 -> 5.14.5, maven-plugin-tools 3.15.2 -> 3.16.0 (versions-maven-plugin 2.18.0 display-property-updates); every build plugin is at its newest version; jackson 2.23.0 newest.
-- Estimates (not adopted): rustls aws-lc-rs provider (already linked, adds X25519MLKEM768; changes the key exchange -> decision); `cargo-nextest` for CI (runs test binaries in parallel: the broker binary ~40 s and conformance would overlap; tool only, no code change; adopt when CI time matters); splitting sql_common.rs (no new crate). No new runtime library is worth adding now.
+- Estimates (not adopted): rustls aws-lc-rs provider (already linked, adds X25519MLKEM768; changes the key exchange -> decision); `cargo-nextest` (runs test binaries in parallel: broker ~22 s would overlap conformance ~47 s, about 20 s of the gate; tool only; not now, ADR-239); splitting sql_common.rs (no new crate). No new runtime library is worth adding now.
 
 ## Suite (1.1.0)
 

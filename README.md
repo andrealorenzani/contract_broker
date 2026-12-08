@@ -1,7 +1,7 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-1.2.0-blue)
-![coverage](https://img.shields.io/badge/coverage-96.2%25-brightgreen)
+![version](https://img.shields.io/badge/version-1.2.1-blue)
+![coverage](https://img.shields.io/badge/coverage-96.3%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-94.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
@@ -88,13 +88,13 @@ The steps below run a broker on your machine over HTTPS and publish one service 
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>1.2.0</version>
+     <version>1.2.1</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>1.2.0</version>
+     <version>1.2.1</version>
      <configuration>
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
@@ -123,7 +123,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
    ```groovy
    plugins {
-     id 'name.andrealorenzani.contractbroker' version '1.2.0'
+     id 'name.andrealorenzani.contractbroker' version '1.2.1'
    }
    ```
 
@@ -157,7 +157,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
 ## Latest changes
 
-- **1.2.0** — the service page is cleaned up: a test badge (grey for "No test results"), report a service as faulty, the last five runs and the full run list; the API reference buttons; `Add external API` and external providers declared in bulk; retention of verification runs and audit history, off by default; any writer can import definitions in the interface; lists are paged; retention of verification runs and audit history is off by default and, when on, also deletes old failed runs. Changed: the `undeclaredProvider` build option is retired (ignored with a warning), and a misspelled provider name now passes.
+- **1.2.0** — the service page is cleaned up: a test badge (grey for "No test results"), report a service as faulty, the last five runs and the full run list; the API reference buttons; `Add external API` and external providers declared in bulk; any writer can import definitions in the interface; lists are paged; retention of verification runs and audit history, off by default (when on, it also deletes old failed runs). Changed: the `undeclaredProvider` build option is retired (ignored with a warning), and a misspelled provider name now passes.
 - **1.1.0** — a new interface: a side menu for each top-menu entry, six Configuration areas, History areas with their own addresses, a service page with a fault form (severity and a description) and the verification results, and a view-only API reference; fault severity and description in REST, MCP and the command line; response fields checked for HttpClient 5 and Camel calls; the examples use HTTPS; one cargo feature per database engine. Breaking: MCP clients need an accepted host name, and a DynamoDB endpoint that is not loopback must use HTTPS; see [upgrading to 1.1.0](docs/usage-upgrade.md#upgrading-to-110).
 - **1.0.2** — a document uploaded with too many nested levels is refused instead of being accepted; a security update of a JSON library.
 

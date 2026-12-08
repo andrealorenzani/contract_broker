@@ -1,12 +1,13 @@
 # Architecture notes (AI, owner: architect)
 
-Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1.2.0.md`, decisions ADR-221 to ADR-237; Q1 to Q4 answered; built as planned except the deviations recorded in ADR-226, ADR-229 and ADR-235; two decisions amended at the 1.2.0 build (REFINE 2): import rights (ADR-233, any writer and administrators) and failed runs under history_months (ADR-230)). Earlier: 1.1.0 (ADR-202 to ADR-220, plan archived at release), 1.0.1 to 1.0.3 (ADR-182 to ADR-201). Private notes: this file is the index; the decisions are in `ai-docs/architecture-adr.md` (ADR-001 to ADR-237, one line each for superseded ones). Next free ADR: ADR-238.
+Version 1.2.1 in development (PLAN, REFINE 1 applied: `ai-docs/architecture-plan-1.2.1.md`, decisions ADR-238 to ADR-241, REFINE 1 answers applied, no open question). 1.2.0 (decisions ADR-221 to ADR-237; Q1 to Q4 answered; built as planned except the deviations recorded in ADR-226, ADR-229 and ADR-235; two decisions amended at the 1.2.0 build (REFINE 2): import rights (ADR-233, any writer and administrators) and failed runs under history_months (ADR-230)). Earlier: 1.1.0 (ADR-202 to ADR-220, plan archived at release), 1.0.1 to 1.0.3 (ADR-182 to ADR-201). Private notes: this file is the index; the decisions are in `ai-docs/architecture-adr.md` (ADR-001 to ADR-241, one line each for superseded ones). Next free ADR: ADR-242.
 
 ## Index
 
 ### Sub-documents (ai-docs)
 
-- ai-docs/architecture-adr.md — ADR-001 to ADR-237 (context, choice, alternatives, reason; superseded ADRs as one line with the replacement); grep `^- ADR-NNN`.
+- ai-docs/architecture-adr.md — ADR-001 to ADR-241 (context, choice, alternatives, reason; superseded ADRs as one line with the replacement); grep `^- ADR-NNN`.
+- ai-docs/architecture-plan-1.2.1.md — the plan of 1.2.1: test-suite speed (ADR-240: measure first, one Rust run ADR-239, every test kept); JDK: Gradle 8.11.1 tests on the default JDK, on JDK 21 via CONTRACTBROKER_TEST_JDK21_HOME only when the default JDK is 24 or later; nothing skipped; CI unchanged (ADR-238, ADR-241); no open question.
 - ai-docs/architecture-plan-1.2.0.md — the plan of 1.2.0: batches 1 paging, 2 verification summary and retention, 3 service page, 4 reference buttons, 5 plugin bulk declaration, 6 Swagger 2.0 converter, 7 browser import, 8 documents; components, NFR, security, risks, crates, ordered steps, decisions recorded at REFINE; no open question; Q2 (import rights) and the failed-run retention are superseded by ADR-233 and ADR-230.
 - ai-docs/architecture-plan-0.0.1.md to ai-docs/architecture-plan-0.6.1.md — the plans of 0.0.1 to 0.6.1 (ordered steps, tests per REQ, NFR, risks). They are archived at release in the latest `releases/<version> - <name>/docs/ai-docs/` (not indexed per plan; the command moves them after the snapshot).
 - ai-docs/architecture-plan-1.0.1.md — the plan of 1.0.1 (archived at its release in the snapshot, to be removed at 1.1.0 release).
@@ -14,10 +15,6 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 
 ### Human docs (managed; `scripts/doc-index.sh`)
 
-- docs/architecture.md § Architecture — L1-9 (9 lines)
-- docs/architecture.md § Component map — L10-32 (23 lines)
-- docs/architecture.md § Sub-documents — L33-67 (35 lines)
-- docs/architecture.md § Main technical decisions — L68-100 (33 lines)
 - docs/architecture-accounts.md § Architecture: accounts and sign-in (0.1.0) — L1-4 (4 lines)
 - docs/architecture-accounts.md § Components — L5-14 (10 lines)
 - docs/architecture-accounts.md § Users and roles — L15-21 (7 lines)
@@ -38,7 +35,7 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-broker.md § Administration (command line, kept) — L79-86 (8 lines)
 - docs/architecture-broker.md § Non-functional points of the broker — L87-95 (9 lines)
 - docs/architecture-broker.md § Decisions — L96-108 (13 lines)
-- docs/architecture-build-tools.md § Architecture: Gradle plugin and Kotlin (1.0.1, planned) — L1-4 (4 lines)
+- docs/architecture-build-tools.md § Architecture: Gradle plugin and Kotlin (1.0.1) — L1-4 (4 lines)
 - docs/architecture-build-tools.md § Modules (in `java/`, built by Maven) — L5-14 (10 lines)
 - docs/architecture-build-tools.md § Gradle (REQ-164) — L15-24 (10 lines)
 - docs/architecture-build-tools.md § Kotlin (REQ-165) — L25-30 (6 lines)
@@ -51,13 +48,13 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-camel.md § Provider of an XML route (REQ-129) — L35-43 (9 lines)
 - docs/architecture-camel.md § Decisions (0.6.0) — L44-49 (6 lines)
 - docs/architecture-camel.md § Limits — L50-55 (6 lines)
-- docs/architecture-camel.md § 1.0.1 (planned): YAML, Camel 3 and camel-ahc — L56-64 (9 lines)
-- docs/architecture-camel.md § Response types of the HTTP libraries (1.1.0, planned) — L65-67 (3 lines)
+- docs/architecture-camel.md § 1.0.1: YAML, Camel 3 and camel-ahc — L56-64 (9 lines)
+- docs/architecture-camel.md § Response types of the HTTP libraries (1.1.0) — L65-67 (3 lines)
 - docs/architecture-certificate.md § Architecture: local certificate command (0.6.1) — L1-4 (4 lines)
 - docs/architecture-certificate.md § What the command makes — L5-17 (13 lines)
 - docs/architecture-certificate.md § The command — L18-35 (18 lines)
 - docs/architecture-certificate.md § Renewal (`--force`) — L36-41 (6 lines)
-- docs/architecture-certificate.md § 1.0.1 (planned): the configuration page — L42-49 (8 lines)
+- docs/architecture-certificate.md § 1.0.1: the configuration page — L42-49 (8 lines)
 - docs/architecture-certificate.md § The certificates — L50-58 (9 lines)
 - docs/architecture-certificate.md § Use by `serve` — L59-65 (7 lines)
 - docs/architecture-certificate.md § Components — L66-73 (8 lines)
@@ -86,7 +83,13 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-distribution.md § Pipeline (ADR-080) — L36-41 (6 lines)
 - docs/architecture-distribution.md § Decisions — L42-48 (7 lines)
 - docs/architecture-distribution.md § Known limitations — L49-54 (6 lines)
-- docs/architecture-distribution.md § Examples and image (1.1.0, planned) — L55-58 (4 lines)
+- docs/architecture-distribution.md § Examples and image (1.1.0) — L55-58 (4 lines)
+- docs/architecture-external.md § Architecture: external APIs in bulk (1.2.0) — L1-4 (4 lines)
+- docs/architecture-external.md § Build side: undeclared providers and folders (REQ-188) — L5-17 (13 lines)
+- docs/architecture-external.md § Browser side: `Add external API` (REQ-193) — L18-31 (14 lines)
+- docs/architecture-external.md § Swagger 2.0 converter (ADR-236) — L32-38 (7 lines)
+- docs/architecture-external.md § Security — L39-46 (8 lines)
+- docs/architecture-external.md § Limits (1.2.0, assumptions) — L47-51 (5 lines)
 - docs/architecture-hardening.md § Architecture: hardening and quality (0.4.1) — L1-4 (4 lines)
 - docs/architecture-hardening.md § Approach — L5-12 (8 lines)
 - docs/architecture-hardening.md § Components — L13-28 (16 lines)
@@ -97,8 +100,8 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-hardening.md § Dependencies added in 0.4.1 — L66-80 (15 lines)
 - docs/architecture-hardening.md § Postponed and deviations — L81-86 (6 lines)
 - docs/architecture-hardening.md § Known limits after 0.4.1 — L87-93 (7 lines)
-- docs/architecture-hardening.md § 1.0.1 (planned): sign-in limits, trusted proxies, set-up token — L94-103 (10 lines)
-- docs/architecture-hardening.md § Security checks (1.1.0, planned) — L104-112 (9 lines)
+- docs/architecture-hardening.md § 1.0.1: sign-in limits, trusted proxies, set-up token — L94-103 (10 lines)
+- docs/architecture-hardening.md § Security checks (1.1.0) — L104-112 (9 lines)
 - docs/architecture-history.md § Architecture: audit history (0.3.0) — L1-4 (4 lines)
 - docs/architecture-history.md § Outage history (REQ-069) — L5-12 (8 lines)
 - docs/architecture-history.md § Broken contracts (REQ-070) — L13-18 (6 lines)
@@ -139,7 +142,11 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-map.md § Components — L79-90 (12 lines)
 - docs/architecture-map.md § Tests (for feature coverage) — L91-100 (10 lines)
 - docs/architecture-map.md § Known limitations — L101-107 (7 lines)
-- docs/architecture-map.md § 1.0.1 (planned): outage over MCP (REQ-166) — L108-112 (5 lines)
+- docs/architecture-map.md § 1.0.1: outage over MCP (REQ-166) — L108-112 (5 lines)
+- docs/architecture.md § Architecture — L1-9 (9 lines)
+- docs/architecture.md § Component map — L10-32 (23 lines)
+- docs/architecture.md § Sub-documents — L33-67 (35 lines)
+- docs/architecture.md § Main technical decisions — L68-100 (33 lines)
 - docs/architecture-measures.md § Architecture: measured results — L1-4 (4 lines)
 - docs/architecture-measures.md § Quality targets — L5-18 (14 lines)
 - docs/architecture-measures.md § Concurrent writes — L19-28 (10 lines)
@@ -158,9 +165,14 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-page.md § Pages workflow — L50-56 (7 lines)
 - docs/architecture-page.md § Tests — L57-62 (6 lines)
 - docs/architecture-page.md § Decisions (0.6.0) — L63-69 (7 lines)
-- docs/architecture-page.md § Security section (0.6.1, REQ-138; wording rewritten at 1.0.1, planned: plain loopback HTTP off by default, ADR-190) — L70-74 (5 lines)
+- docs/architecture-page.md § Security section (0.6.1, REQ-138; wording rewritten at 1.0.1: plain loopback HTTP off by default, ADR-190) — L70-74 (5 lines)
 - docs/architecture-page.md § Limits — L75-80 (6 lines)
-- docs/architecture-page.md § Generated tables (1.1.0, planned) — L81-83 (3 lines)
+- docs/architecture-page.md § Generated tables (1.1.0) — L81-83 (3 lines)
+- docs/architecture-paging.md § Architecture: paging of lists (1.2.0) — L1-4 (4 lines)
+- docs/architecture-paging.md § REST lists (REQ-191) — L5-16 (12 lines)
+- docs/architecture-paging.md § Lists of the configuration page (REQ-192) — L17-22 (6 lines)
+- docs/architecture-paging.md § Limits and NFR (1.2.0, assumptions) — L23-28 (6 lines)
+- docs/architecture-paging.md § Security — L29-32 (4 lines)
 - docs/architecture-plugin.md § Architecture: Maven plugin — L1-4 (4 lines)
 - docs/architecture-plugin.md § Modules — L5-16 (12 lines)
 - docs/architecture-plugin.md § Analysis approach (bytecode, static) — L17-33 (17 lines)
@@ -174,14 +186,15 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-plugin.md § Service alias (0.2.0; REQ-053, REQ-054) — L83-88 (6 lines)
 - docs/architecture-plugin.md § Severity (0.3.0; REQ-068) — L89-96 (8 lines)
 - docs/architecture-plugin.md § Risks and limits (for the roadmap) — L97-103 (7 lines)
-- docs/architecture-plugin.md § 1.0.1 (planned): shared runner, trust files, Gradle — L104-108 (5 lines)
+- docs/architecture-plugin.md § 1.0.1: shared runner, trust files, Gradle — L104-108 (5 lines)
 - docs/architecture-quality.md § Architecture: quality and dependencies — L1-2 (2 lines)
 - docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-21 (19 lines)
 - docs/architecture-quality.md § Testing approach — L22-28 (7 lines)
 - docs/architecture-quality.md § Continuous integration — L29-32 (4 lines)
 - docs/architecture-quality.md § Crate and library shortlist — L33-97 (65 lines)
 - docs/architecture-quality.md § MSRV and toolchain — L98-102 (5 lines)
-- docs/architecture-quality.md § Test determinism and Java coverage (1.1.0, planned) — L103-106 (4 lines)
+- docs/architecture-quality.md § Test determinism and Java coverage (1.1.0) — L103-107 (5 lines)
+- docs/architecture-quality.md § Test suite speed and the default JDK (1.2.1) — L108-112 (5 lines)
 - docs/architecture-removal.md § Architecture: team removal, reassignment and owner checks (0.4.0) — L1-4 (4 lines)
 - docs/architecture-removal.md § Removing a team (REQ-081) — L5-15 (11 lines)
 - docs/architecture-removal.md § Reassigning a service (REQ-082) — L16-22 (7 lines)
@@ -191,6 +204,12 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-removal.md § Histories across removal (ADR-116) — L49-56 (8 lines)
 - docs/architecture-removal.md § Limits, risks and NFR targets — L57-65 (9 lines)
 - docs/architecture-removal.md § Departures from the first design (ADR-119, as built) — L66-72 (7 lines)
+- docs/architecture-retention.md § Architecture: retention of verification runs and audit history (1.2.0) — L1-4 (4 lines)
+- docs/architecture-retention.md § The summary of latest runs — L5-12 (8 lines)
+- docs/architecture-retention.md § Settings — L13-18 (6 lines)
+- docs/architecture-retention.md § The pass (REQ-189, REQ-190) — L19-26 (8 lines)
+- docs/architecture-retention.md § Engines — L27-32 (6 lines)
+- docs/architecture-retention.md § Limits and NFR (1.2.0, assumptions) — L33-37 (5 lines)
 - docs/architecture-security.md § Architecture: security — L1-2 (2 lines)
 - docs/architecture-security.md § Assets — L3-13 (11 lines)
 - docs/architecture-security.md § Threat model (summary, STRIDE) — L14-42 (29 lines)
@@ -202,6 +221,12 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-security.md § Additions in 0.6.0 — L101-108 (8 lines)
 - docs/architecture-security.md § Additions in 0.6.1 — L109-118 (10 lines)
 - docs/architecture-security.md § Residual risks — L119-131 (13 lines)
+- docs/architecture-service-page.md § Architecture: service page, verification runs and reference buttons (1.2.0) — L1-4 (4 lines)
+- docs/architecture-service-page.md § Header badges (REQ-182) — L5-10 (6 lines)
+- docs/architecture-service-page.md § Sections of the page (REQ-183 to REQ-186) — L11-19 (9 lines)
+- docs/architecture-service-page.md § The runs page — L20-25 (6 lines)
+- docs/architecture-service-page.md § API reference buttons (REQ-187) — L26-30 (5 lines)
+- docs/architecture-service-page.md § Limits and NFR (1.2.0, assumptions) — L31-36 (6 lines)
 - docs/architecture-splash.md § Architecture: splash screen (0.6.0) — L1-4 (4 lines)
 - docs/architecture-splash.md § Assets embedded in the binary — L5-11 (7 lines)
 - docs/architecture-splash.md § Changes text (build time) — L12-19 (8 lines)
@@ -234,31 +259,8 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-storage.md § Deviations as built (0.3.0, ADR-099) — L71-82 (12 lines)
 - docs/architecture-storage.md § Decided questions — L83-87 (5 lines)
 - docs/architecture-storage.md § Decisions — L88-94 (7 lines)
-- docs/architecture-storage.md § Fault details and engine features (1.1.0, planned) — L95-100 (6 lines)
-- docs/architecture-storage.md § Verification summary, retention and paging (1.2.0, planned) — L101-104 (4 lines)
-- docs/architecture-service-page.md § Architecture: service page, verification runs and reference buttons (1.2.0, planned) — L1-4 (4 lines)
-- docs/architecture-service-page.md § Header badges (REQ-182) — L5-10 (6 lines)
-- docs/architecture-service-page.md § Sections of the page (REQ-183 to REQ-186) — L11-19 (9 lines)
-- docs/architecture-service-page.md § The runs page — L20-25 (6 lines)
-- docs/architecture-service-page.md § API reference buttons (REQ-187) — L26-30 (5 lines)
-- docs/architecture-service-page.md § Limits and NFR (1.2.0, assumptions) — L31-36 (6 lines)
-- docs/architecture-retention.md § Architecture: retention of verification runs and audit history (1.2.0, planned) — L1-4 (4 lines)
-- docs/architecture-retention.md § The summary of latest runs — L5-12 (8 lines)
-- docs/architecture-retention.md § Settings — L13-18 (6 lines)
-- docs/architecture-retention.md § The pass (REQ-189, REQ-190) — L19-26 (8 lines)
-- docs/architecture-retention.md § Engines — L27-32 (6 lines)
-- docs/architecture-retention.md § Limits and NFR (1.2.0, assumptions) — L33-37 (5 lines)
-- docs/architecture-paging.md § Architecture: paging of lists (1.2.0, planned) — L1-4 (4 lines)
-- docs/architecture-paging.md § REST lists (REQ-191) — L5-16 (12 lines)
-- docs/architecture-paging.md § Lists of the configuration page (REQ-192) — L17-22 (6 lines)
-- docs/architecture-paging.md § Limits and NFR (1.2.0, assumptions) — L23-28 (6 lines)
-- docs/architecture-paging.md § Security — L29-32 (4 lines)
-- docs/architecture-external.md § Architecture: external APIs in bulk (1.2.0, planned) — L1-4 (4 lines)
-- docs/architecture-external.md § Build side: undeclared providers and folders (REQ-188) — L5-17 (13 lines)
-- docs/architecture-external.md § Browser side: `Add external API` (REQ-193) — L18-31 (14 lines)
-- docs/architecture-external.md § Swagger 2.0 converter (ADR-236) — L32-38 (7 lines)
-- docs/architecture-external.md § Security — L39-46 (8 lines)
-- docs/architecture-external.md § Limits (1.2.0, assumptions) — L47-51 (5 lines)
+- docs/architecture-storage.md § Fault details and engine features (1.1.0) — L95-100 (6 lines)
+- docs/architecture-storage.md § Verification summary, retention and paging (1.2.0) — L101-104 (4 lines)
 - docs/architecture-teams.md § Architecture: teams, ownership and registration (0.4.0) — L1-4 (4 lines)
 - docs/architecture-teams.md § Ownership instead of grants — L5-11 (7 lines)
 - docs/architecture-teams.md § Registration — L12-22 (11 lines)
@@ -278,7 +280,7 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-transport.md § Decisions — L91-103 (13 lines)
 - docs/architecture-transport.md § Tests (0.6.1) — L104-114 (11 lines)
 - docs/architecture-transport.md § Known limitations — L115-122 (8 lines)
-- docs/architecture-transport.md § 1.0.1 (planned): loopback switch and key files — L123-126 (4 lines)
+- docs/architecture-transport.md § 1.0.1: loopback switch and key files — L123-126 (4 lines)
 - docs/architecture-ui.md § Architecture: interface menu, pages and filters (0.4.0) — L1-4 (4 lines)
 - docs/architecture-ui.md § Menu — L5-9 (5 lines)
 - docs/architecture-ui.md § Pages — L10-23 (14 lines)
@@ -288,8 +290,8 @@ Version 1.2.0 in development (PLAN and REFINE done: `ai-docs/architecture-plan-1
 - docs/architecture-ui.md § Account page (REQ-079) — L49-52 (4 lines)
 - docs/architecture-ui.md § REST additions (0.4.0) — L53-67 (15 lines)
 - docs/architecture-ui.md § Non-functional targets (0.4.0, assumptions, not measured) — L68-73 (6 lines)
-- docs/architecture-ui.md § Interface redesign (1.1.0, planned) — L74-99 (26 lines)
-- docs/architecture-versions.md § Architecture: API versions and republication (1.0.1, planned) — L1-4 (4 lines)
+- docs/architecture-ui.md § Interface redesign (1.1.0) — L74-99 (26 lines)
+- docs/architecture-versions.md § Architecture: API versions and republication (1.0.1) — L1-4 (4 lines)
 - docs/architecture-versions.md § API version from the path (REQ-157, REQ-158) — L5-11 (7 lines)
 - docs/architecture-versions.md § Republication (REQ-159, REQ-160) — L12-18 (7 lines)
 - docs/architecture-versions.md § Tests — L19-26 (8 lines)
@@ -370,7 +372,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - Transitive, relevant to TLS: `ring` 0.17.14 (rustls, sqlx, rcgen); `aws-lc-rs` 1.19.0 (through `aws-smithy-http-client` and rustls, ADR-181).
 - Dev: `png` 0.18.1 (ADR-165), testcontainers and rcgen for tests (ADR-037, ADR-098).
 - 1.0.1 added: `windows-sys` 0.101.0 (MIT OR Apache-2.0; `cfg(windows)` only; features Win32_Foundation, Win32_Security, Win32_Security_Authorization, Win32_System_Threading; MSRV 1.85).
-- 1.2.0 (planned): `serde_yaml_ng` 0.10.0 (MIT, MSRV 1.64, broker runtime, ADR-237; fallback `serde_norway` 0.9.42); no Swagger crate (own converter, ADR-236).
+- 1.2.0: `serde_yaml_ng` 0.10.0 (MIT, MSRV 1.64, broker runtime, ADR-237; fallback `serde_norway` 0.9.42); no Swagger crate (own converter, ADR-236).
 - Java: 0.6.1 no new runtime library. 1.0.1 adds: `kotlinx-metadata-jvm` 0.9.0 (Apache-2.0, `contract-analysis` runtime); `dev.gradleplugins:gradle-api` 8.11.1 (Apache-2.0, compile-only); `dev.gradleplugins:gradle-test-kit` 8.11.1 (test); Camel 3.22.4 (`camel-core`, `camel-http`, `camel-ahc`, `camel-yaml-dsl`, `camel-xml-jaxb`, test); the Kotlin JVM Gradle plugin (test fixture only, Apache-2.0). Versions in `docs/architecture-quality.md` at build.
 - Rust toolchain: `rust-version = "1.100"` in `Cargo.toml`.
 - 1.1.0 changes: no new runtime crate; `aws-config` and `aws-sdk-dynamodb` features changed to drop `aws-lc-rs` (REQ-179, ADR-213); `deny.toml` `yanked = "deny"` (ADR-216); Java: unpublished module `java/contract-coverage` (JaCoCo `report-aggregate`, existing plugin version); Python 3 standard library for `scripts/page-data.py` (ADR-219).
@@ -416,7 +418,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 
 ## Component map (see docs/code-architecture.md for the verified graph)
 
-Rust: `src/` modules account, admin, api (`api/`: account, endpoints, history, map, setup, teams; 1.0.1 adds certificates and outage), app, auth, config, control, definitions (1.0.1: `api_version`), error, health, launcher, map, mcp (1.0.1: `declare_outage`), model, resolve, rights, session, settings (`settings/`; 1.0.1: `trusted_proxies`), splash (`splash/`), store (`store/`: backend, engine, postgres, mysql, sqlite, sql_common, provision, accounts, history, map, security, kv with memory, redis, dynamodb, cassandra), throttle, transport (`transport/`: certificate, hosts, issue, local_cert; 1.0.1 adds key_check and windows_acl), ui, web; `lib.rs` and `main.rs` only wire them. Java: contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-maven-plugin (plus the examples in `example/`, outside the reactor); 1.0.1 adds contract-runner, contract-gradle-plugin, contract-gradle-marker. 1.2.0 (planned) adds the Rust modules `paging`, `verification`, `retention`, `swagger` (pure converter), `document` (JSON or YAML with limits) and `api/import`; no Java module.
+Rust: `src/` modules account, admin, api (`api/`: account, endpoints, history, map, setup, teams; 1.0.1 adds certificates and outage), app, auth, config, control, definitions (1.0.1: `api_version`), error, health, launcher, map, mcp (1.0.1: `declare_outage`), model, resolve, rights, session, settings (`settings/`; 1.0.1: `trusted_proxies`), splash (`splash/`), store (`store/`: backend, engine, postgres, mysql, sqlite, sql_common, provision, accounts, history, map, security, kv with memory, redis, dynamodb, cassandra), throttle, transport (`transport/`: certificate, hosts, issue, local_cert; 1.0.1 adds key_check and windows_acl), ui, web; `lib.rs` and `main.rs` only wire them. Java: contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-maven-plugin (plus the examples in `example/`, outside the reactor); 1.0.1 adds contract-runner, contract-gradle-plugin, contract-gradle-marker. 1.2.0 adds the Rust modules `paging`, `verification`, `retention`, `swagger` (pure converter), `document` (JSON or YAML with limits) and `api/import`; no Java module.
 
 ## Future work (1.1.0 PLAN, to carry to the Documenter and the next plans)
 

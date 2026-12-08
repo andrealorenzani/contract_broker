@@ -19,11 +19,18 @@ import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.gradle.testkit.runner.GradleRunner;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Real Gradle builds that apply the plugin, against a stub of the broker. */
+/**
+ * Real Gradle builds that apply the plugin, against a stub of the broker.
+ *
+ * <p>The tests run on the JDK of the build. The oldest supported Gradle does not start on JDK 24 or
+ * later: there the POM runs its tests on the JDK 21 named by {@code
+ * CONTRACTBROKER_TEST_JDK21_HOME}; those tagged {@code gradle-next} stay on the JDK of the build.
+ */
 class GradleBuildIT {
   private static final String TOKEN = "cbt_kept_out_of_every_file";
   private static final String PLUGIN = "name.andrealorenzani.contractbroker";
@@ -118,6 +125,18 @@ class GradleBuildIT {
     return classpath;
   }
 
+  /** A build of the oldest Gradle, in this JVM or in a daemon started from it. */
+  private GradleRunner oldest(List<File> plugin, String... arguments) {
+    // A failure and not an assumption: a missing JDK must never pass as a skipped test.
+    assertTrue(
+        Runtime.version().feature() < 24,
+        "These builds do not run on JDK "
+            + Runtime.version().feature()
+            + ": set CONTRACTBROKER_TEST_JDK21_HOME to the home of a JDK 21"
+            + " (scripts/java-coverage.sh finds an installed one by itself).");
+    return runner(plugin, System.getProperty("gradle.version"), arguments);
+  }
+
   private GradleRunner runner(List<File> plugin, String version, String... arguments) {
     List<String> all = new ArrayList<>(List.of(arguments));
     all.add("--stacktrace");
@@ -131,10 +150,10 @@ class GradleBuildIT {
 
   /** A build in this JVM, so that the coverage of the plugin is measured. */
   private GradleRunner here(String... arguments) throws IOException {
-    return runner(unshaded(), System.getProperty("gradle.version"), arguments).withDebug(true);
+    return oldest(unshaded(), arguments).withDebug(true);
   }
 
-  // covers: REQ-164, REQ-014, REQ-188
+  // covers: REQ-164, REQ-014, REQ-188, REQ-194
   @Test
   void aGroovyBuildPublishesAndVerifiesWithTheRulesOfTheMavenPlugin() throws Exception {
     try (StubBroker broker = new StubBroker()) {
@@ -198,10 +217,7 @@ class GradleBuildIT {
           """
               .formatted(PLUGIN, libraries().replace('\'', '"'), broker.url()));
       String verified =
-          runner(
-                  List.of(new File(System.getProperty("shaded.jar"))),
-                  System.getProperty("gradle.version"),
-                  "contractBrokerVerify")
+          oldest(List.of(new File(System.getProperty("shaded.jar"))), "contractBrokerVerify")
               .build()
               .getOutput();
       assertTrue(verified.contains("undeclaredProvider has no effect"), verified);
@@ -258,9 +274,8 @@ class GradleBuildIT {
       String[] arguments = {
         "contractBrokerPublish", "--configuration-cache", "-Pcontractbroker.token=" + TOKEN
       };
-      String version = System.getProperty("gradle.version");
-      runner(List.of(shaded), version, arguments).build();
-      String again = runner(List.of(shaded), version, arguments).build().getOutput();
+      oldest(List.of(shaded), arguments).build();
+      String again = oldest(List.of(shaded), arguments).build().getOutput();
       assertTrue(again.contains("Reusing configuration cache"), again);
       assertTrue(again.contains("Published billing 2.3.4."), again);
       try (Stream<Path> files = Files.walk(directory)) {
@@ -273,8 +288,9 @@ class GradleBuildIT {
     }
   }
 
-  // covers: REQ-164
+  // covers: REQ-164, REQ-194
   @Test
+  @Tag("gradle-next")
   void theNextMajorVersionOfGradleRunsThePluginToo() throws Exception {
     try (StubBroker broker = new StubBroker()) {
       groovy(broker.url());

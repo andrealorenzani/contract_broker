@@ -192,3 +192,5 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-191: src/api/paging.rs, tests/broker/paging.rs
 - REQ-192: src/api/paging.rs, tests/broker/paging.rs
 - REQ-193: OpenApiReaderTest, src/document.rs, src/rights.rs, src/swagger.rs, tests/broker/import.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs, tests/swagger2.rs
+- REQ-194: GradleBuildIT, tests/broker/delivery.rs
+- REQ-195: tests/broker/delivery.rs

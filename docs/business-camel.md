@@ -73,7 +73,7 @@ Some Camel teams run Camel without Spring Boot, and many keep their routes in XM
 
 ## Camel YAML DSL, Camel 3 and other components (1.0.1)
 
-The next analysis batch after certificates and sign-in (see [roadmap tasks](roadmap_tasks.md)). The Camel YAML DSL, Camel 3 and one more HTTP component move from "out of scope" to planned.
+The next analysis batch after certificates and sign-in (see [roadmap tasks](roadmap_tasks.md)). The Camel YAML DSL, Camel 3 and one more HTTP component moved from "out of scope" to delivered in 1.0.1 (REQ-161 to REQ-163).
 
 ### Users
 
