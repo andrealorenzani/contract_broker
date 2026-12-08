@@ -1,0 +1,20 @@
+<label>Engine
+  <select name="engine">
+    {% for (value, label) in crate::ui::server_engines() %}<option value="{{ value }}">{{ label }}</option>
+    {% endfor %}    {% if memory %}<option value="memory">memory (no database server)</option>{% endif %}
+  </select>
+</label>
+<label data-engines="postgres mysql redis">Host <input name="host" required maxlength="253"></label>
+<label data-engines="postgres mysql redis">Port (empty: the usual one) <input name="port" type="number" min="1" max="65535"></label>
+<label data-engines="cassandra">Contact points (host:port, separated by commas) <input name="contact_points" required></label>
+<label data-engines="sqlite">File <input name="file" required maxlength="4096"></label>
+<label data-engines="dynamodb">Region <input name="region" required maxlength="48"></label>
+<label data-engines="dynamodb">Endpoint (only for DynamoDB Local) <input name="endpoint" maxlength="253"></label>
+<label data-engines="postgres mysql redis cassandra dynamodb">Database (keyspace, table prefix or key namespace) <input name="name" required maxlength="48"></label>
+<label data-engines="postgres mysql redis cassandra">User <input name="user" maxlength="253"></label>
+<label data-engines="postgres mysql redis cassandra">Password <input name="password" type="password" autocomplete="new-password"></label>
+<label data-engines="cassandra">Replication factor (empty: 1) <input name="replication_factor" type="number" min="1" max="10"></label>
+<label data-engines="cassandra">Data centre (for NetworkTopologyStrategy) <input name="data_center" maxlength="48"></label>
+<label data-engines="postgres mysql redis cassandra dynamodb" class="check full"><input name="allow_unencrypted" type="checkbox"> Allow a connection without encryption to another machine</label>
+<p data-engines="dynamodb" class="muted full">The AWS credentials come from the environment, the profile or the role of the machine. The broker stores none.</p>
+<p data-engines="memory" class="muted full">Nothing is kept after a restart.</p>

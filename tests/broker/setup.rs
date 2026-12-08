@@ -142,12 +142,12 @@ async fn only_signed_in_callers_see_which_database_is_connected() {
         assert_eq!(status.json()["database"], json!({"connected": true}));
         assert!(status.json().get("setupRequired").is_none());
         assert_eq!(status.headers["cache-control"], "no-store");
-        for page in ["/login", "/config"] {
-            let reply = get(anonymous, page).await;
-            assert!(reply.text.contains("Database: connected"), "{page}");
-            assert!(!reply.text.contains(&details), "{page}: {}", reply.text);
-            assert!(!reply.text.contains(name), "{page}: {}", reply.text);
-        }
+        let reply = get(anonymous, "/login").await;
+        assert!(reply.text.contains("Database: connected"));
+        assert!(!reply.text.contains(&details), "{}", reply.text);
+        assert!(!reply.text.contains(name), "{}", reply.text);
+        let sent = get(anonymous, "/config/database").await;
+        assert_eq!(sent.headers["location"], "/login");
     }
 
     // Also an account without a role yet is signed in.
@@ -162,7 +162,7 @@ async fn only_signed_in_callers_see_which_database_is_connected() {
         );
         assert_eq!(status.json()["setupRequired"], false);
         assert!(!status.text.contains("password"), "{}", status.text);
-        for page in ["/", "/login", "/config", "/map"] {
+        for page in ["/", "/login", "/config/database", "/map"] {
             let reply = get(Some(&browser), page).await;
             assert!(reply.text.contains(&details), "{page}: {}", reply.text);
             let secret = format!("{user}:{password}@");
@@ -190,7 +190,7 @@ async fn without_a_database_only_the_status_and_the_set_up_answer() {
     let root = app.get("/").await;
     assert_eq!(root.status, StatusCode::SEE_OTHER);
     assert_eq!(root.headers["location"], "/setup");
-    for page in ["/setup", "/login", "/config", "/map"] {
+    for page in ["/setup", "/login", "/config", "/config/users", "/map"] {
         let reply = app.get(page).await;
         assert!(!reply.text.contains("configured"), "{page}: {}", reply.text);
         assert!(
@@ -453,6 +453,18 @@ async fn the_command_line_does_what_the_interface_does() {
     assert!(!listed.contains("operator"), "{listed}");
     let unknown = command(&["admin", "fault", "set", "ghost"], &file, "").await;
     assert!(unknown.is_err());
+    // covers: REQ-169
+    let said = ["--severity", "CRITICAL", "--description", "disk\nfull"];
+    let set = ["admin", "fault", "set", "shop"];
+    command(&[&set[..], &said[..]].concat(), &file, "")
+        .await
+        .unwrap();
+    let listed = command(&["admin", "fault", "list"], &file, "")
+        .await
+        .unwrap();
+    assert!(listed.contains("CRITICAL\tdisk full"), "{listed}");
+    let refused = command(&[&set[..], &["--severity", "bad"]].concat(), &file, "").await;
+    assert!(refused.unwrap_err().contains("WARNING, HIGH or CRITICAL"));
 
     // The changes are in the audit history, without the passwords.
     let store = contract_broker::store::postgres::PgStore::connect(url, pool_settings())

@@ -8,7 +8,7 @@ use std::sync::{
 
 use super::*;
 use crate::{
-    model::{Engine, ServiceName, TeamName, Version},
+    model::{Engine, FaultDetails, ServiceName, TeamName, Version},
     store::{
         Actor, AdminStore, DocumentKind, HistoryStore, MapStore, NewRun, Publication,
         SecurityStore, Store,
@@ -196,7 +196,10 @@ async fn owned_service(backend: &Stopping) -> (KvStore<Stopping>, i64) {
     ))
     .unwrap();
     store.add_run(&billing, &v1, &run, red).await.unwrap();
-    store.set_fault(&billing, &Actor::Operator).await.unwrap();
+    store
+        .set_fault(&billing, &Actor::Operator, &FaultDetails::default())
+        .await
+        .unwrap();
     (store, red)
 }
 
@@ -347,7 +350,11 @@ async fn a_change_between_the_check_and_the_write_leaves_nothing_of_the_write() 
                     1 => store.deploy(&billing, &prod, &v1, red).await,
                     2 => store.add_run(&billing, &v1, &run, red).await.map(drop),
                     3 => store.set_alias(&billing, Some(&alias), Some(red)).await,
-                    4 => store.set_fault(&billing, &actor).await,
+                    4 => {
+                        store
+                            .set_fault(&billing, &actor, &FaultDetails::default())
+                            .await
+                    }
                     5 => store.declare_outage(&billing, &actor, &[]).await,
                     6 => store.clear_fault(&billing, &actor).await.map(drop),
                     _ => store

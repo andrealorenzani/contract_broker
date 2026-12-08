@@ -1,0 +1,34 @@
+<div class="page-head">
+  <h1>Certificates</h1>
+  <p>The certificate set of the <code>tls</code> folder next to the settings: an authority, which clients trust, and the server certificate it signs. Keys stay on the broker's machine.</p>
+</div>
+<section class="card">
+  <h2>Certificate set</h2>
+  <p id="certificate-status"></p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Certificate</th><th>State</th><th>Valid until</th><th class="number">Days left</th><th>Names</th></tr></thead>
+      <tbody id="certificate-rows"></tbody>
+    </table>
+  </div>
+  <p><a id="download-authority" class="button-link" href="/api/v1/admin/certificates/authority" download="ca.crt" hidden><svg class="icon" aria-hidden="true"><use href="#i-cert"/></svg>Download ca.crt</a></p>
+</section>
+<div class="cards">
+  <section class="card">
+    <h2>Make or renew</h2>
+    <form id="certificate-form" class="form-stack" method="post">
+      <label>Names <span class="hint">Host names or addresses, separated by commas; empty: localhost and 127.0.0.1, or the current ones on renewal.</span><input name="names"></label>
+      <label>Days of validity of the server certificate <span class="hint">Empty: 365.</span><input name="days" type="number" min="1" max="825"></label>
+      <div class="actions">
+        <button type="submit" id="make-certificates">Make certificates</button>
+        <button type="button" id="renew-certificates">Renew</button>
+      </div>
+    </form>
+    <p class="muted">Renewing makes a new server certificate. An authority that has expired or is about to expire is issued again with the same key and name: every client that holds ca.crt must then take the new file.</p>
+  </section>
+  <section class="card">
+    <h2>Reload</h2>
+    <p class="muted">After the certificate and key files change, they can be read again without a restart. The current certificate stays when this fails.</p>
+    <button type="button" id="reload-certificate">Reload certificate</button>
+  </section>
+</div>

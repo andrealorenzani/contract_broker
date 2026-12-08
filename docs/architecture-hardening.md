@@ -100,3 +100,13 @@ Business rules: REQ-155, REQ-156 ([certificates and sign-in](business-certificat
 - Set-up token (REQ-089, ADR-187): the launch token is never in the arguments of the browser opener or in the environment. It reaches the set-up page through `setup-open.html`, a page in the settings folder that redirects to the broker with the token in the fragment (owner decision, ADR-187); the page is owner-only (`0600` on Unix, ACL on Windows) and removed when the broker stops.
 - Risk: behind a proxy that is not in the list, all clients share one address, and 5 failed sign-ins from any of them refuse that address for 15 minutes; the configuration page states this next to the list.
 - Tests: an administrator is never locked by the account rule; an address is refused for everyone after 5 failures; forwarded addresses honoured only from a trusted peer; registrations through a trusted proxy from 11 addresses all succeed; the opener arguments contain no token.
+
+## Security checks (1.1.0, planned)
+
+Decisions ADR-213 to ADR-216 (batch 2 of 1.1.0).
+
+- Advisory and licence gate (REQ-088, REQ-173): `cargo deny check advisories licenses` already runs in CI, with the OSV scanner on the Java dependency list and the Java licence check. 1.1.0 adds `yanked = "deny"` in `deny.toml`, so a locked yanked crate fails the gate. Vulnerability advisories fail whatever their severity; maintenance notices stay out (`unmaintained = "none"`, not a security advisory).
+- Workflow lint (REQ-108): `actionlint` already runs in CI; the `build` and `release` jobs need it and the advisory job, so a broken workflow stops the release.
+- One TLS crypto provider (REQ-179): `ring`, as ADR-181 decided. The AWS SDK is built without its default HTTPS client so that `aws-lc-rs` leaves the dependency tree; the check is the dependency tree of the broker.
+- DynamoDB endpoint (REQ-174): a remote plain HTTP endpoint is refused at set-up and at start-up unless the REQ-071 opt-out is set; loopback is accepted.
+- MCP Host names (REQ-175): `/mcp` accepts the Host names of the HTTPS listener (REQ-093) and refuses others with the answer of the other routes.

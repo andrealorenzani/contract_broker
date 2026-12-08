@@ -6,7 +6,7 @@
 
   <groupId>name.andrealorenzani.contractbroker</groupId>
   <artifactId>contract-broker-parent</artifactId>
-  <version>1.0.3</version>
+  <version>1.1.0</version>
   <packaging>pom</packaging>
 
   <name>contract-broker-parent</name>
@@ -39,6 +39,7 @@
     <module>contract-maven-plugin</module>
     <module>contract-gradle-plugin</module>
     <module>contract-gradle-marker</module>
+    <module>contract-coverage</module>
   </modules>
 
   <properties>
@@ -251,6 +252,9 @@
           <extensions>true</extensions>
           <configuration>
             <publishingServerId>central</publishingServerId>
+            <excludeArtifacts>
+              <excludeArtifact>contract-coverage</excludeArtifact>
+            </excludeArtifacts>
             <autoPublish>true</autoPublish>
             <waitUntil>published</waitUntil>
           </configuration>

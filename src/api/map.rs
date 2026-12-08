@@ -16,10 +16,10 @@ use serde_json::{Value, json};
 
 use super::{ApiResult, AppState, read_body, read_json};
 use crate::{
-    auth,
+    auth, definitions,
     error::ApiError,
     map,
-    model::ServiceName,
+    model::{FaultDetails, ServiceName},
     rights::Right,
     session,
     store::{Actor, Broker, StoreError},
@@ -82,25 +82,66 @@ async fn team_writer<S: Broker>(
     Ok((writer, actor))
 }
 
-/// Sets or clears a fault with a team token that covers the service.
+/// Largest body of a fault: 500 characters stay under it even when every one is escaped.
+const FAULT_LIMIT: usize = 8 * 1024;
+
+/// What a caller says about a fault; everything may be left out.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FaultInput {
+    pub(crate) description: Option<String>,
+    pub(crate) severity: Option<String>,
+}
+
+impl FaultInput {
+    fn details(self) -> ApiResult<FaultDetails> {
+        let details = FaultDetails::new(self.description, self.severity.as_deref())?;
+        Ok(details)
+    }
+}
+
+/// The details in the body of a fault request: no body means the defaults.
+async fn fault_body(body: Body) -> ApiResult<FaultDetails> {
+    let body = read_body(body, FAULT_LIMIT).await?;
+    let text = body.trim_ascii();
+    if text.is_empty() {
+        return Ok(FaultDetails::default());
+    }
+    let value = definitions::parse(text)?;
+    // A list would be read field by field.
+    if !value.is_object() {
+        return Err(ApiError::Invalid("the body must be a JSON object".into()));
+    }
+    serde_json::from_value::<FaultInput>(value)
+        .map_err(|error| ApiError::Invalid(format!("invalid fault: {error}")))?
+        .details()
+}
+
+/// Marks the service with these details, or removes the mark when there are none.
+async fn write_fault<S: Broker>(
+    store: &S,
+    service: &ServiceName,
+    actor: &Actor,
+    details: Option<&FaultDetails>,
+) -> ApiResult<()> {
+    match details {
+        Some(details) => store.set_fault(service, actor, details).await,
+        None => store.clear_fault(service, actor).await.map(|_| ()),
+    }
+    .map_err(missing)
+}
+
+/// Sets (`input`) or clears (`None`) a fault with a team token that covers the service.
 pub(crate) async fn change_fault<S: Broker>(
     store: &S,
     headers: &HeaderMap,
     service: &str,
-    faulty: bool,
+    input: Option<FaultInput>,
 ) -> ApiResult<()> {
     let (writer, actor) = team_writer(store, headers, service).await?;
-    if faulty {
-        store
-            .set_fault(&writer.service, &actor)
-            .await
-            .map_err(missing)?;
-    } else {
-        store
-            .clear_fault(&writer.service, &actor)
-            .await
-            .map_err(missing)?;
-    }
+    let details = input.map(FaultInput::details).transpose()?;
+    write_fault(store, &writer.service, &actor, details.as_ref()).await?;
+    let faulty = details.is_some();
     tracing::info!(service = %writer.service, faulty, token_id = writer.token_id, "fault changed");
     Ok(())
 }
@@ -192,8 +233,14 @@ async fn token_set<S: Broker>(
     State(state): State<AppState<S>>,
     Path(service): Path<String>,
     headers: HeaderMap,
+    body: Body,
 ) -> ApiResult<StatusCode> {
-    change_fault(state.store.as_ref(), &headers, &service, true).await?;
+    let store = state.store.as_ref();
+    // Nothing is read from a caller that may not write.
+    let (writer, actor) = team_writer(store, &headers, &service).await?;
+    let details = fault_body(body).await?;
+    write_fault(store, &writer.service, &actor, Some(&details)).await?;
+    tracing::info!(service = %writer.service, faulty = true, token_id = writer.token_id, "fault changed");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -202,35 +249,29 @@ async fn token_clear<S: Broker>(
     Path(service): Path<String>,
     headers: HeaderMap,
 ) -> ApiResult<StatusCode> {
-    change_fault(state.store.as_ref(), &headers, &service, false).await?;
+    change_fault(state.store.as_ref(), &headers, &service, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Sets (`body`) or clears (`None`) a fault from the page.
 async fn session_change<S: Broker>(
     state: AppState<S>,
     service: String,
     headers: HeaderMap,
     uri: Uri,
-    faulty: bool,
+    body: Option<Body>,
 ) -> ApiResult<StatusCode> {
     let session = session::authenticate(state.store.as_ref(), &headers).await?;
     session.check_csrf(&headers, &uri)?;
     session.require(Right::MarkFaults)?;
     let service = ServiceName::new(service)?;
     let actor = Actor::Account(session.username().to_owned());
-    if faulty {
-        state
-            .store
-            .set_fault(&service, &actor)
-            .await
-            .map_err(missing)?;
-    } else {
-        state
-            .store
-            .clear_fault(&service, &actor)
-            .await
-            .map_err(missing)?;
-    }
+    let details = match body {
+        Some(body) => Some(fault_body(body).await?),
+        None => None,
+    };
+    write_fault(state.store.as_ref(), &service, &actor, details.as_ref()).await?;
+    let faulty = details.is_some();
     tracing::info!(actor = session.username(), %service, faulty, "fault changed");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -240,8 +281,9 @@ async fn session_set<S: Broker>(
     Path(service): Path<String>,
     headers: HeaderMap,
     uri: Uri,
+    body: Body,
 ) -> ApiResult<StatusCode> {
-    session_change(state, service, headers, uri, true).await
+    session_change(state, service, headers, uri, Some(body)).await
 }
 
 async fn session_clear<S: Broker>(
@@ -250,5 +292,5 @@ async fn session_clear<S: Broker>(
     headers: HeaderMap,
     uri: Uri,
 ) -> ApiResult<StatusCode> {
-    session_change(state, service, headers, uri, false).await
+    session_change(state, service, headers, uri, None).await
 }

@@ -6,7 +6,7 @@ Design: [architecture](architecture.md). Broker modules: [code-broker.md](code-b
 
 - Without a command (`src/launcher.rs`) the broker serves HTTPS on a loopback address (default `127.0.0.1:8080`) with its own certificate, kept in the `tls` folder next to the settings file, and opens the browser. It starts with or without a database. Without one the printed address carries a launch token (`#setup=...`) that the set-up page sends in the `X-Setup-Token` header. The browser is opened on `setup-open.html`, a private file next to the settings that redirects to that address, so the token is not on a command line; it is removed when the broker stops.
 - `serve` needs a database and a certificate pair, and never makes a certificate; `certificate` makes one.
-- On the plain listener and in the launcher the `Host` header must name the listener (`403 forbidden_host`).
+- On the plain listener and in the launcher the `Host` header must name the listener (`403 forbidden_host`); on the HTTPS listener of `serve` only `/mcp` is checked.
 
 ## Settings
 
@@ -26,7 +26,8 @@ What a caller sees of the database is a `DatabaseView` (`src/store/mod.rs`), use
 - Migration `0003_map.sql` (PostgreSQL) adds the alias, the calls of each version and the faults.
 - `src/map.rs` builds the map and the notifications without I/O: red for a direct caller of a faulty service, yellow for a service it calls.
 - Routes: `GET /map`, `GET /faults`, `PUT /services/{s}/alias` (team token), `PUT|DELETE /services/{s}/fault` (team token), `PUT|DELETE /admin/services/{s}/fault` (writer or administrator).
-- Pages `/map` (SVG by `static/app.js`: one circle per team, filters by status, team and name, a click opens `/api?service=`), `/api` (endpoint list with filters), `/teams`.
+- A mark has a `description` and a `severity`. `PUT` takes an optional JSON object with both (at most 8 KiB, unknown fields refused); MCP `set_fault` and `admin fault set --description --severity` take the same. One rule for all, `model.rs:FaultDetails::new`: at most 500 characters, no control character but new line and tab, `WARNING`, `HIGH` (default) or `CRITICAL`, else 422. An outage declaration marks with `HIGH` and no description; clearing removes both. The SQL engines add the two columns by a migration; the key-value records default them.
+- Pages `/map` (SVG by `static/map.js`: one circle per team, filters by status, team and name, a click opens `/api?service=`), `/api` (endpoint list with filters, `static/api.js`), `/teams`.
 
 ## MCP
 
@@ -34,5 +35,6 @@ What a caller sees of the database is a `DatabaseView` (`src/store/mod.rs`), use
 
 ## Example and publishing
 
-- `example/producer` and `example/consumer` are compiled by the CI job `example`. Their version is written in their POMs.
+- The four projects of `example/` are compiled by the CI job `example`. Their version is written in their POMs.
+- Their POMs reach the broker over HTTPS at its default address (property `contractbroker.url`, overridable with `-D`) and name no certificate: the plugin reads `CONTRACTBROKER_CA_CERTIFICATE`. `scripts/example-run.sh` runs both pairs against a broker of its own.
 - `java/pom.xml` has the profile `central`; the CI job `maven-central` runs it on `v*` tags only and needs the secrets `CENTRAL_USERNAME`, `CENTRAL_PASSWORD`, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`.

@@ -23,8 +23,16 @@ sealed interface Value {
   /** A text with parts known only at run time. */
   record Text(List<Part> parts) implements Value {}
 
-  /** A run-time value of a known type. */
-  record Typed(TypeRef type, String name, boolean parametric) implements Value {}
+  /**
+   * A run-time value of a known type.
+   *
+   * @param site the key of the call whose response body this value holds, or null
+   */
+  record Typed(TypeRef type, String name, boolean parametric, String site) implements Value {
+    Typed(TypeRef type, String name, boolean parametric) {
+      this(type, name, parametric, null);
+    }
+  }
 
   /** Nothing is known; the reason is shown to the user. */
   record Unknown(String reason, boolean parametric) implements Value {}

@@ -79,7 +79,7 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-075: src/ui.rs
 - REQ-076: src/api/endpoints.rs, tests/broker/teams.rs
 - REQ-077: src/api/endpoints.rs, src/ui.rs, tests/broker/teams.rs
-- REQ-078: tests/broker/config_page.rs, tests/broker/setup.rs, tests/broker/teams.rs
+- REQ-078: src/ui.rs, tests/broker/config_page.rs, tests/broker/setup.rs, tests/broker/teams.rs
 - REQ-079: tests/broker/teams.rs
 - REQ-080: tests/broker/delivery.rs
 - REQ-081: src/rights.rs, src/store/kv/tests.rs, src/ui.rs, tests/broker/admin.rs, tests/broker/config_page.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs
@@ -167,3 +167,16 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-164: GradleBuildIT, SupportedProjectTest, tests/broker/delivery.rs
 - REQ-165: KotlinAnalysisTest
 - REQ-166: tests/broker/map.rs
+- REQ-167: src/ui.rs, tests/broker/web.rs
+- REQ-168: src/web/service.rs, tests/broker/web.rs
+- REQ-169: src/model.rs, src/store/kv/store.rs, src/ui.rs, src/web/service.rs, tests/broker/map.rs, tests/broker/setup.rs, tests/broker/web.rs, tests/store_conformance/behaviour.rs
+- REQ-170: src/ui.rs, tests/broker/map.rs, tests/broker/web.rs
+- REQ-171: src/ui.rs, tests/broker/teams.rs
+- REQ-173: tests/broker/delivery.rs
+- REQ-174: src/store/provision.rs
+- REQ-175: tests/broker/transport.rs
+- REQ-176: tests/broker/delivery.rs
+- REQ-177: tests/broker/delivery.rs
+- REQ-178: src/ui.rs, tests/broker/delivery.rs
+- REQ-180: tests/project_page.rs
+- REQ-181: ResponseTypeAnalysisTest, VerifyResponseFieldTest

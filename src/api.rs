@@ -43,7 +43,7 @@ use crate::{
     web,
 };
 
-pub(crate) use map::{change_fault, declare_outage, faults_value, map_value};
+pub(crate) use map::{FaultInput, change_fault, declare_outage, faults_value, map_value};
 pub use setup::SETUP_HEADER;
 
 /// Runs returned by the verification listing.
@@ -142,7 +142,7 @@ pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Route
         )
         .fallback(unknown_route);
     let mcp = Router::new()
-        .route_service("/mcp", mcp::service(Arc::clone(&state.store)))
+        .route_service(mcp::PATH, mcp::service(Arc::clone(&state.store)))
         .layer(middleware::from_fn(mcp::check_origin));
     let store = Arc::clone(&state.store);
     Router::new()
@@ -167,7 +167,7 @@ async fn require_database<S: Store>(
     next: Next,
 ) -> Result<Response, ApiError> {
     let path = request.uri().path();
-    let needs = path == "/mcp"
+    let needs = path == mcp::PATH
         || path
             .strip_prefix("/api/v1/")
             .is_some_and(|rest| rest != "status" && !rest.starts_with("setup/"));

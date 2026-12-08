@@ -1,0 +1,19 @@
+<div class="page-head">
+  <h1>Users</h1>
+  <p>An account sees and does what its role allows. A temporary password is changed at the first sign-in.</p>
+</div>
+<section class="card">
+  <h2>New user</h2>
+  <form id="add-user" method="post">
+    <label>Username <input name="username" autocomplete="off" required minlength="3" maxlength="64"></label>
+    <label>Temporary password <input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+    <label>Role <select name="role"><option>untrusted</option><option>reader</option><option>writer</option><option>admin</option></select></label>
+    <button type="submit">Create user</button>
+  </form>
+</section>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Username</th><th>Role</th><th>State</th><th>Actions</th></tr></thead>
+    <tbody id="user-rows"></tbody>
+  </table>
+</div>

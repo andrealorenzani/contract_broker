@@ -1,21 +1,22 @@
 # Architecture notes (AI, owner: architect)
 
-Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, decisions ADR-182 to ADR-201). Last release: 0.6.1 ("Broker and plugin for Maven Camel and Spring"). Private notes: this file is the index; the decisions are in `ai-docs/architecture-adr.md` (ADR-001 to ADR-201, one line each for superseded ones).
+Version 1.1.0 in development (PLAN done: `ai-docs/architecture-plan-1.1.0.md`, decisions ADR-202 to ADR-220). Last release: 0.6.1 (tag `v0.6.1`). Versions 1.0.1 to 1.0.3 are in the changelog and the code but not released (their plan is `ai-docs/architecture-plan-1.0.1.md`, ADR-182 to ADR-201). Private notes: this file is the index; the decisions are in `ai-docs/architecture-adr.md` (ADR-001 to ADR-220, one line each for superseded ones).
 
 ## Index
 
 ### Sub-documents (ai-docs)
 
-- ai-docs/architecture-adr.md — ADR-001 to ADR-201 (context, choice, alternatives, reason; superseded ADRs as one line with the replacement); grep `^- ADR-NNN`.
+- ai-docs/architecture-adr.md — ADR-001 to ADR-220 (context, choice, alternatives, reason; superseded ADRs as one line with the replacement); grep `^- ADR-NNN`.
 - ai-docs/architecture-plan-0.0.1.md to ai-docs/architecture-plan-0.6.1.md — the plans of 0.0.1 to 0.6.1 (ordered steps, tests per REQ, NFR, risks). They are archived at release in the latest `releases/<version> - <name>/docs/ai-docs/` (not indexed per plan; the command moves them after the snapshot).
-- ai-docs/architecture-plan-1.0.1.md — the plan of 1.0.1: batches 1 to 7 (certificates and sign-in, then versions, Camel, build tools, outage over MCP, documents), steps, tests per REQ, crates and licences, security, migrations, NFR targets, risks, impact, ordered implementation; decided at REFINE: set-up token page (option B), Gradle on Maven Central only.
+- ai-docs/architecture-plan-1.0.1.md — the plan of 1.0.1 (archived at its release in the snapshot, to be removed at 1.1.0 release).
+- ai-docs/architecture-plan-1.1.0.md — the plan of 1.1.0: batches 1.1 to 1.4 (interface and fault details, UI first), 2 (security checks), 3 (examples), 4 (build, delivery, engine features), 5 (Camel response types), 6 (quality); steps, tests per REQ, NFR, risks, ordered implementation; decided at PLAN: own OpenAPI rendering (ADR-203), one route per configuration area (ADR-204), TLS provider ring kept (ADR-213).
 
 ### Human docs (managed; `scripts/doc-index.sh`)
 
 - docs/architecture.md § Architecture — L1-9 (9 lines)
 - docs/architecture.md § Component map — L10-31 (22 lines)
 - docs/architecture.md § Sub-documents — L32-62 (31 lines)
-- docs/architecture.md § Main technical decisions — L63-91 (29 lines)
+- docs/architecture.md § Main technical decisions — L63-93 (31 lines)
 - docs/architecture-accounts.md § Architecture: accounts and sign-in (0.1.0) — L1-4 (4 lines)
 - docs/architecture-accounts.md § Components — L5-14 (10 lines)
 - docs/architecture-accounts.md § Users and roles — L15-21 (7 lines)
@@ -49,7 +50,8 @@ Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, d
 - docs/architecture-camel.md § Provider of an XML route (REQ-129) — L35-43 (9 lines)
 - docs/architecture-camel.md § Decisions (0.6.0) — L44-49 (6 lines)
 - docs/architecture-camel.md § Limits — L50-55 (6 lines)
-- docs/architecture-camel.md § 1.0.1 (planned): YAML, Camel 3 and camel-ahc — L56-63 (8 lines)
+- docs/architecture-camel.md § 1.0.1 (planned): YAML, Camel 3 and camel-ahc — L56-64 (9 lines)
+- docs/architecture-camel.md § Response types of the HTTP libraries (1.1.0, planned) — L65-67 (3 lines)
 - docs/architecture-certificate.md § Architecture: local certificate command (0.6.1) — L1-4 (4 lines)
 - docs/architecture-certificate.md § What the command makes — L5-17 (13 lines)
 - docs/architecture-certificate.md § The command — L18-35 (18 lines)
@@ -82,7 +84,8 @@ Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, d
 - docs/architecture-distribution.md § What the owner must set up before the first release that publishes — L26-35 (10 lines)
 - docs/architecture-distribution.md § Pipeline (ADR-080) — L36-41 (6 lines)
 - docs/architecture-distribution.md § Decisions — L42-48 (7 lines)
-- docs/architecture-distribution.md § Known limitations — L49-53 (5 lines)
+- docs/architecture-distribution.md § Known limitations — L49-54 (6 lines)
+- docs/architecture-distribution.md § Examples and image (1.1.0, planned) — L55-58 (4 lines)
 - docs/architecture-hardening.md § Architecture: hardening and quality (0.4.1) — L1-4 (4 lines)
 - docs/architecture-hardening.md § Approach — L5-12 (8 lines)
 - docs/architecture-hardening.md § Components — L13-28 (16 lines)
@@ -93,7 +96,8 @@ Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, d
 - docs/architecture-hardening.md § Dependencies added in 0.4.1 — L66-80 (15 lines)
 - docs/architecture-hardening.md § Postponed and deviations — L81-86 (6 lines)
 - docs/architecture-hardening.md § Known limits after 0.4.1 — L87-93 (7 lines)
-- docs/architecture-hardening.md § 1.0.1 (planned): sign-in limits, trusted proxies, set-up token — L94-102 (9 lines)
+- docs/architecture-hardening.md § 1.0.1 (planned): sign-in limits, trusted proxies, set-up token — L94-103 (10 lines)
+- docs/architecture-hardening.md § Security checks (1.1.0, planned) — L104-112 (9 lines)
 - docs/architecture-history.md § Architecture: audit history (0.3.0) — L1-4 (4 lines)
 - docs/architecture-history.md § Outage history (REQ-069) — L5-12 (8 lines)
 - docs/architecture-history.md § Broken contracts (REQ-070) — L13-18 (6 lines)
@@ -154,7 +158,8 @@ Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, d
 - docs/architecture-page.md § Tests — L57-62 (6 lines)
 - docs/architecture-page.md § Decisions (0.6.0) — L63-69 (7 lines)
 - docs/architecture-page.md § Security section (0.6.1, REQ-138; wording rewritten at 1.0.1, planned: plain loopback HTTP off by default, ADR-190) — L70-74 (5 lines)
-- docs/architecture-page.md § Limits — L75-79 (5 lines)
+- docs/architecture-page.md § Limits — L75-80 (6 lines)
+- docs/architecture-page.md § Generated tables (1.1.0, planned) — L81-83 (3 lines)
 - docs/architecture-plugin.md § Architecture: Maven plugin — L1-4 (4 lines)
 - docs/architecture-plugin.md § Modules — L5-16 (12 lines)
 - docs/architecture-plugin.md § Analysis approach (bytecode, static) — L17-33 (17 lines)
@@ -174,7 +179,8 @@ Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, d
 - docs/architecture-quality.md § Testing approach — L22-28 (7 lines)
 - docs/architecture-quality.md § Continuous integration — L29-32 (4 lines)
 - docs/architecture-quality.md § Crate and library shortlist — L33-97 (65 lines)
-- docs/architecture-quality.md § MSRV and toolchain — L98-101 (4 lines)
+- docs/architecture-quality.md § MSRV and toolchain — L98-102 (5 lines)
+- docs/architecture-quality.md § Test determinism and Java coverage (1.1.0, planned) — L103-106 (4 lines)
 - docs/architecture-removal.md § Architecture: team removal, reassignment and owner checks (0.4.0) — L1-4 (4 lines)
 - docs/architecture-removal.md § Removing a team (REQ-081) — L5-15 (11 lines)
 - docs/architecture-removal.md § Reassigning a service (REQ-082) — L16-22 (7 lines)
@@ -226,7 +232,8 @@ Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, d
 - docs/architecture-storage.md § Limits to know — L62-70 (9 lines)
 - docs/architecture-storage.md § Deviations as built (0.3.0, ADR-099) — L71-82 (12 lines)
 - docs/architecture-storage.md § Decided questions — L83-87 (5 lines)
-- docs/architecture-storage.md § Decisions — L88-93 (6 lines)
+- docs/architecture-storage.md § Decisions — L88-94 (7 lines)
+- docs/architecture-storage.md § Fault details and engine features (1.1.0, planned) — L95-99 (5 lines)
 - docs/architecture-teams.md § Architecture: teams, ownership and registration (0.4.0) — L1-4 (4 lines)
 - docs/architecture-teams.md § Ownership instead of grants — L5-11 (7 lines)
 - docs/architecture-teams.md § Registration — L12-22 (11 lines)
@@ -255,7 +262,8 @@ Version 1.0.1 in development (PLAN done: `ai-docs/architecture-plan-1.0.1.md`, d
 - docs/architecture-ui.md § API page (REQ-076, REQ-077) — L42-48 (7 lines)
 - docs/architecture-ui.md § Account page (REQ-079) — L49-52 (4 lines)
 - docs/architecture-ui.md § REST additions (0.4.0) — L53-67 (15 lines)
-- docs/architecture-ui.md § Non-functional targets (0.4.0, assumptions, not measured) — L68-72 (5 lines)
+- docs/architecture-ui.md § Non-functional targets (0.4.0, assumptions, not measured) — L68-73 (6 lines)
+- docs/architecture-ui.md § Interface redesign (1.1.0, planned) — L74-99 (26 lines)
 - docs/architecture-versions.md § Architecture: API versions and republication (1.0.1, planned) — L1-4 (4 lines)
 - docs/architecture-versions.md § API version from the path (REQ-157, REQ-158) — L5-11 (7 lines)
 - docs/architecture-versions.md § Republication (REQ-159, REQ-160) — L12-18 (7 lines)
@@ -274,7 +282,8 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - 0.5.0 released: Camel 4, HttpClient 5 and Retrofit models, localhost HTTP and HTTPS (ADR-140 to ADR-151).
 - 0.6.0 released: standalone Camel and XML routes, splash screen, community files, project page (ADR-152 to ADR-168).
 - 0.6.1 released: HTTPS for every connection, plain HTTP on `127.0.0.1` only (opt-in), the `certificate` command with an authority and a server pair, one broker-URL rule (ADR-169 to ADR-180); ADR-181 (rustls provider) decided at the consolidation of that release. Superseded at 0.6.1: ADR-060, ADR-100, ADR-101, ADR-112 (warning part), ADR-118, ADR-173, ADR-026 (plugin part), ADR-051, ADR-119 (container part), ADR-059 amended (no start without a pair).
-- 1.0.1 in development (PLAN): ADR-182 to ADR-201 in `ai-docs/architecture-adr.md`; plan in `ai-docs/architecture-plan-1.0.1.md` (batches: certificates and sign-in, then analysis, then documents). Superseded at 1.0.1: the reuse-or-replace authority rule of ADR-180 (ADR-183) and the `--force` authority rule of `docs/architecture-certificate.md`. Requirements touched: REQ-044, 045, 089, 091, 123, 138, 145, 148 (rewritten as planned, wording only for the loopback rule: the code already defaults to off, ADR-190).
+- 1.0.1 to 1.0.3 in the changelog, not released: ADR-182 to ADR-201 in `ai-docs/architecture-adr.md`; plan in `ai-docs/architecture-plan-1.0.1.md` (archived at their release). The 1.1.0 plan builds on their code.
+- 1.1.0 in development (PLAN, 1st pass): ADR-202 to ADR-220; plan `ai-docs/architecture-plan-1.1.0.md` with batches 1.1 to 6 (UI first). Open questions: none (owner asleep; decisions recorded as TECHNICAL). Requirements: REQ-078, REQ-167 to REQ-181, REQ-088, REQ-108 (see business docs). Superseded at 1.0.1: the reuse-or-replace authority rule of ADR-180 (ADR-183) and the `--force` authority rule of `docs/architecture-certificate.md`. Requirements touched: REQ-044, 045, 089, 091, 123, 138, 145, 148 (rewritten as planned, wording only for the loopback rule: the code already defaults to off, ADR-190).
 
 ## Verification at the 0.6.1 release (architect, step 2.4)
 
@@ -323,6 +332,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - 0.5.0: the three models add at most 20% to the 500-class measurement; no new runtime dependency in any shipped artefact; no class loaded, no route or request executed.
 - 0.6.0: binary growth at most 1.3 MB (splash picture); project page no script, each picture at most 300 KB, all at most 1.5 MB; broker pages: one extra script and the splash image only when the dialog opens.
 - 0.6.1 (not measured): start-up with the default pair under 0.5 s; certificate command under 1 s; HTTPS keep-alive throughput not more than 10 % below the 0.6.0 figure (compare at release with `tests/measure.rs`; not a gate); TLS handshake one ECDSA P-256 signature per new connection (a few milliseconds, to measure); 10 s handshake timeout and 1024-connection limit unchanged.
+- 1.1.0 (assumptions, detail in `ai-docs/architecture-plan-1.1.0.md`): CSP unchanged (`script-src 'self'`, no inline script or style); no request outside the broker origin from any page; reference page 300 operations and 500 schemas under 1 s; added static assets at most 120 KB source; binary growth at most 150 KB over 1.0.1 (measure at release with `scripts/measure.sh`); contrast 4.5:1 in both themes; usable from 320 px width.
 - 1.0.1 (assumptions, to measure): certificate make or renew under 1 s; reload under 1 s, existing connections unaffected; sign-in p95 still under 300 ms (one tally call per attempt); API and map targets of 0.4.1 unchanged; republication of an unchanged version writes nothing; Gradle publish and verify under 60 s for 500 classes; Camel YAML and version reads add at most 10 % to the 500-class measurement.
 
 ## Crates (requirements in `Cargo.toml` at 0.6.1; reasons and licences in `docs/architecture-quality.md`)
@@ -333,6 +343,7 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 - 1.0.1 added: `windows-sys` 0.101.0 (MIT OR Apache-2.0; `cfg(windows)` only; features Win32_Foundation, Win32_Security, Win32_Security_Authorization, Win32_System_Threading; MSRV 1.85).
 - Java: 0.6.1 no new runtime library. 1.0.1 adds: `kotlinx-metadata-jvm` 0.9.0 (Apache-2.0, `contract-analysis` runtime); `dev.gradleplugins:gradle-api` 8.11.1 (Apache-2.0, compile-only); `dev.gradleplugins:gradle-test-kit` 8.11.1 (test); Camel 3.22.4 (`camel-core`, `camel-http`, `camel-ahc`, `camel-yaml-dsl`, `camel-xml-jaxb`, test); the Kotlin JVM Gradle plugin (test fixture only, Apache-2.0). Versions in `docs/architecture-quality.md` at build.
 - Rust toolchain: `rust-version = "1.100"` in `Cargo.toml`.
+- 1.1.0 changes: no new runtime crate; `aws-config` and `aws-sdk-dynamodb` features changed to drop `aws-lc-rs` (REQ-179, ADR-213); `deny.toml` `yanked = "deny"` (ADR-216); Java: unpublished module `java/contract-coverage` (JaCoCo `report-aggregate`, existing plugin version); Python 3 standard library for `scripts/page-data.py` (ADR-219).
 
 ## Risks (for future work)
 
@@ -364,5 +375,14 @@ Refresh with `scripts/doc-index.sh <files>` after any change of a managed doc (l
 ## Component map (see docs/code-architecture.md for the verified graph)
 
 Rust: `src/` modules account, admin, api (`api/`: account, endpoints, history, map, setup, teams; 1.0.1 adds certificates and outage), app, auth, config, control, definitions (1.0.1: `api_version`), error, health, launcher, map, mcp (1.0.1: `declare_outage`), model, resolve, rights, session, settings (`settings/`; 1.0.1: `trusted_proxies`), splash (`splash/`), store (`store/`: backend, engine, postgres, mysql, sqlite, sql_common, provision, accounts, history, map, security, kv with memory, redis, dynamodb, cassandra), throttle, transport (`transport/`: certificate, hosts, issue, local_cert; 1.0.1 adds key_check and windows_acl), ui, web; `lib.rs` and `main.rs` only wire them. Java: contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-maven-plugin (plus the examples in `example/`, outside the reactor); 1.0.1 adds contract-runner, contract-gradle-plugin, contract-gradle-marker.
+
+## Future work (1.1.0 PLAN, to carry to the Documenter and the next plans)
+
+- Owner's wording "dialog": the plan reads it as the view each menu entry opens (business MINOR decision); modal dialogs are a later option if the owner asks at the morning review.
+- Swagger look: own rendering (ADR-203); swagger-ui-dist is the later option (size and CSP cost in ADR-203).
+- REQ-179 (one TLS provider) may not be reachable with the SDK's feature set: fallback in ADR-213 (roadmap item, reported).
+- REQ-088, REQ-108, REQ-177 are largely in CI and the Dockerfile already (business still says planned): the Product Manager keeps them planned until the batch tests exist.
+- Browser specs need a headless Firefox: they run in the CI browser job; locally only when the machine has it.
+- Batch rule: the plan asks for a compiling and tested state after each batch; AGENTS rule 7 runs the suite once after the last batch; the Principal Engineer decides the placement of the single run.
 
 Main flows: a publication (`api::publish`, the body read after the token check, `definitions::check_openapi` or `check_clients`, `Store::publish`; 1.0.1: digest comparison); a read (`resolve`, `map`, `endpoints`); a write in one atomic step (`store` checks the owner, ADR-115); the plugin's publish and verify (`PublishRunner`, `VerifyRunner`, `ProjectAnalyzer`, `ClientAnalyzer`, `BrokerClient`, `ContractValidator`; 1.0.1: moved to `contract-runner`, called by the Maven and Gradle plugins).

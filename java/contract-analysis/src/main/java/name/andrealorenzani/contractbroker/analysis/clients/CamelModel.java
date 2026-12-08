@@ -27,6 +27,14 @@ final class CamelModel {
   private static final String REST = MODEL + "rest/RestDefinition";
   private static final String CONTEXT = CAMEL + "CamelContext";
   private static final String HTTP_METHOD = "CamelHttpMethod";
+  /** The field of a route that names the call whose response is the body of the exchange. */
+  private static final String ANSWER = "answer";
+  /** Steps after which the body is no longer the response as it came. */
+  private static final Set<String> NEW_BODY_STEPS =
+      Set.of(
+          "bean", "script", "split", "aggregate", "choice", "when", "otherwise", "end",
+          "endChoice", "multicast", "recipientList", "routingSlip", "dynamicRouter",
+          "loadBalance", "onException", "onCompletion", "doCatch", "doFinally", "claimCheck");
   private static final Set<String> ENDPOINT_STEPS =
       Set.of("to", "toD", "enrich", "pollEnrich", "wireTap", "inOut", "inOnly");
   private static final Set<String> BODY_STEPS = Set.of("setBody", "transform", "marshal");
@@ -128,17 +136,56 @@ final class CamelModel {
     }
     Obj route = target == null ? Obj.of("camelRoute", TypeRef.OBJECT) : target;
     if (ENDPOINT_STEPS.contains(name)) {
-      endpoints(engine, call, route);
+      String answer = endpoints(engine, call, route);
+      // A wire tap and a one-way send leave the body as it was.
+      if (!name.equals("wireTap") && !name.equals("inOnly")) {
+        route = answered(route, answer);
+      }
     } else if (name.equals("setHeader") && call.args().size() == 2) {
       route = header(call, route);
     } else if (BODY_STEPS.contains(name)) {
-      route = route.with("body", new Value.Unknown("the body of a Camel route", false));
+      route = answered(route, null)
+          .with("body", new Value.Unknown("the body of a Camel route", false));
+    } else if (name.equals("json") && call.owner().endsWith("/DataFormatClause")) {
+      unmarshalled(engine, call, route);
+      route = answered(route, null);
+    } else if (name.equals("process") && call.args().size() == 1) {
+      processed(engine, call, route);
+      route = answered(route, null);
+    } else if (NEW_BODY_STEPS.contains(name)) {
+      route = answered(route, null);
     }
     if (target == null) {
       return null;
     }
     call.state().update(call.receiver(), route);
     return call.receiver();
+  }
+
+  private static Obj answered(Obj route, String key) {
+    return key == null && route.field(ANSWER) == null
+        ? route
+        : route.with(ANSWER, new Value.Constant(key));
+  }
+
+  /** {@code unmarshal().json(Type.class)} names the type of the response. */
+  private static void unmarshalled(Engine engine, Invocation call, Obj route) {
+    for (int i = 0; i < call.args().size(); i++) {
+      if (call.arg(i) instanceof Value.TypeValue type
+          && call.parameterType(i).name().equals("java/lang/Class")) {
+        engine.parsed(Value.string(route.field(ANSWER)), type.type());
+        return;
+      }
+    }
+  }
+
+  /** A processor of the project reads the response from the exchange. */
+  private static void processed(Engine engine, Invocation call, Obj route) {
+    String key = Value.string(route.field(ANSWER));
+    if (key != null) {
+      TypeRef exchange = TypeRef.of(CAMEL + "Exchange");
+      engine.accept(call, call.arg(0), "process", new Value.Typed(exchange, null, false, key));
+    }
   }
 
   private static Obj header(Invocation call, Obj route) {
@@ -179,14 +226,23 @@ final class CamelModel {
 
   // Endpoints.
 
-  /** Records the HTTP calls of the URIs of a step; other schemes are not HTTP calls. */
-  static void endpoints(Engine engine, Invocation call, Obj route) {
+  /**
+   * Records the HTTP calls of the URIs of a step; other schemes are not HTTP calls. Returns the
+   * key of the call whose response is the body after the step, or null.
+   */
+  static String endpoints(Engine engine, Invocation call, Obj route) {
+    String answer = Value.string(route.field(ANSWER));
     for (Value uri : uris(call)) {
-      endpoint(engine, call, route, uri);
+      String key = endpoint(engine, call, route, uri);
+      String text = Value.string(uri);
+      if (key != null || text == null || !text.startsWith("log:") && !text.startsWith("mock:")) {
+        answer = key;
+      }
     }
+    return answer;
   }
 
-  private static void endpoint(Engine engine, Invocation call, Obj route, Value uri) {
+  private static String endpoint(Engine engine, Invocation call, Obj route, Value uri) {
     Obj request = Models.client("request", LIBRARY);
     Optional<Provider> component = engine.injection().componentProvider();
     if (component.isPresent()) {
@@ -195,7 +251,7 @@ final class CamelModel {
     for (var field : route.fields().entrySet()) {
       request = request.with(field.getKey(), field.getValue());
     }
-    emit(engine, call, request.headersFrom(route), uri, null);
+    return emit(engine, call, request.headersFrom(route), uri, null);
   }
 
   /**
@@ -373,7 +429,13 @@ final class CamelModel {
         engine.response(key, engine.responseType(call.state(), call.arg(i)));
       }
     }
-    return Models.runtime(call);
+    return reply(call, key);
+  }
+
+  /** The reply of a producer template, which holds the response of the call. */
+  private static Value reply(Invocation call, String key) {
+    boolean parametric = call.receiver() != null && Value.parametric(call.receiver());
+    return new Value.Typed(call.returnType(), null, parametric, key);
   }
 
   private static Value fluent(Engine engine, Invocation call) {
@@ -422,7 +484,7 @@ final class CamelModel {
         if (call.parameterType(0).name().equals("java/lang/Class")) {
           engine.response(key, engine.responseType(call.state(), call.arg(0)));
         }
-        return Models.runtime(call);
+        return reply(call, key);
       }
       default -> {
         return null;

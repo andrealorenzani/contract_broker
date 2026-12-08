@@ -8,7 +8,7 @@ mod history;
 mod map;
 mod security;
 
-use std::{collections::HashMap, str::FromStr, time::Duration};
+use std::{collections::HashMap, str::FromStr};
 
 use serde_json::Value;
 use sqlx::{
@@ -16,6 +16,7 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions, PgRow},
 };
 
+pub use super::PoolSettings;
 use super::{
     Access, ActiveClients, ActiveToken, Actor, AdminStore, AuditEvent, AuditKind, Check, Consumer,
     DatabaseInfo, DatabaseStatus, Deployment, DocumentKind, Finding, NewRun, Publication,
@@ -78,27 +79,6 @@ async fn create_database(options: &PgConnectOptions) -> Result<()> {
             Err(StoreError::Backend(NO_CREATE_RIGHT.into()))
         }
         Err(error) => Err(error.into()),
-    }
-}
-
-/// Connection settings of the pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PoolSettings {
-    /// Largest number of connections.
-    pub max_connections: u32,
-    /// Longest time a statement may run.
-    pub statement_timeout: Duration,
-    /// Longest wait for a free connection.
-    pub acquire_timeout: Duration,
-}
-
-impl Default for PoolSettings {
-    fn default() -> Self {
-        Self {
-            max_connections: 10,
-            statement_timeout: Duration::from_secs(30),
-            acquire_timeout: Duration::from_secs(10),
-        }
     }
 }
 

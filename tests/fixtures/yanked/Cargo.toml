@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# A package that locks a yanked version: continuous integration checks that the dependency gate
+# refuses it (REQ-173). It is never built, and no part of the broker.
+[package]
+name = "yanked-fixture"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+pin-project-lite = "0.2"
+
+[workspace]

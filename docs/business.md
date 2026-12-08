@@ -188,7 +188,23 @@ Requested by the owner as one version, in this order: certificates and sign-in f
 - Camel 3 projects that use Spring Boot are still refused; standalone Camel 3 is analysed (1.0.1, REQ-162).
 - Kotlin services are analysed from their compiled classes only; Kotlin source files are not read (1.0.1, REQ-165).
 - Browser acceptance of the authority (Chrome, Firefox, Safari) is a release check by hand, not a requirement (1.0.1).
+- Two TLS crypto providers remain in the broker's dependency tree: the Cassandra driver brings a second one, so REQ-179 is postponed (1.1.0).
+- Response fields and types are recorded only where the code gives a response type (REQ-181, 1.1.0); for a call without one, a breaking change of a response field is not detected.
+- The dependency check of REQ-088 fails on every known advisory, whatever its severity; the owner has not chosen which classes block (1.1.0).
+- The API reference is view-only: no request is sent from it (1.1.0, REQ-167). A fault description is limited to 500 characters (1.1.0, REQ-169).
 
 ## Quality requirements
 
 - REQ-029 (implemented): The Java side has the same quality gates as the Rust side: JUnit tests, JaCoCo line coverage of at least 85 percent, every implemented requirement covered by a test annotated `// covers: REQ-NNN`, and the same version number as the Rust side in every location.
+
+## Scope of 1.1.0
+
+Version 1.1.0 (MINOR) builds the owner's interface request first, then the roadmap items that need no owner decision, in independent batches. Each batch leaves the project working. Status: implemented, except REQ-179 (postponed, see Known limitations).
+
+- Batch 1, interface (implemented): REQ-078, REQ-167, REQ-168, REQ-169, REQ-170, REQ-171. The browser specs `tests/browser/splash.spec.js` and `tests/browser/pages.spec.js` are updated for the new pages and run when a headless browser is on the machine (quality item, no requirement).
+- Batch 2, security checks: REQ-088, REQ-108, REQ-173, REQ-174, REQ-175 (implemented); REQ-179 (postponed).
+- Batch 3, examples (implemented): REQ-176, the examples default to HTTPS on the broker's default port.
+- Batch 4, build and delivery (implemented): REQ-177, REQ-178, REQ-180.
+- Batch 5, verification (implemented): REQ-181, response fields and types for HttpClient 5, `camel-http` and `camel-ahc` where the code gives a response type.
+- Batch 6, quality work with no requirement: make the two flaky tests deterministic (the account test on the first sign-in password change, and the Cassandra concurrent-replacement conformance test); an aggregate JaCoCo report over all Java modules, so the Java coverage figure is the true one.
+- Not in 1.1.0: the roadmap items that need an owner decision, an external account, another operating system or hardware, or a release. The roadmap records each one with its reason.

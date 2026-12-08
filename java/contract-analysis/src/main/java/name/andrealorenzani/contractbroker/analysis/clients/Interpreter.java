@@ -306,7 +306,10 @@ final class Interpreter {
         if (value instanceof Value.Typed typed && typed.type().equals(TypeRef.OBJECT)) {
           value =
               new Value.Typed(
-                  TypeRef.of(((TypeInsnNode) instruction).desc), typed.name(), typed.parametric());
+                  TypeRef.of(((TypeInsnNode) instruction).desc),
+                  typed.name(),
+                  typed.parametric(),
+                  typed.site());
         }
         state.push(value);
       }
@@ -336,7 +339,8 @@ final class Interpreter {
         if (variable.index == slot
             && instructions.indexOf(variable.start) <= index + 2
             && instructions.indexOf(variable.end) > index) {
-          return new Value.Typed(typed.type(), variable.name, typed.parametric());
+          return new Value.Typed(
+              typed.type(), variable.name, typed.parametric(), typed.site());
         }
       }
     }

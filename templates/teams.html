@@ -1,17 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Teams - Contract broker{% endblock %}
 {% block content %}
-<h1>Teams</h1>
+<div class="page-head"><h1>All teams</h1></div>
 {% if teams.is_empty() %}
-<p>No team yet.</p>
+<section class="card">
+  <p>No team yet.</p>
+  {% if menu.manage %}<p><a href="/config/teams">Create a team</a></p>{% endif %}
+</section>
 {% else %}
-<table class="wide">
-  <thead><tr><th>Team</th><th>Services</th></tr></thead>
-  <tbody>
-  {% for team in &teams %}
-    <tr><td><a href="/teams/{{ team.name }}">{{ team.name }}</a></td><td>{{ team.services.len() }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Team</th><th class="number">Number of services</th><th>Services</th></tr></thead>
+    <tbody>
+    {% for team in &teams %}
+      <tr>
+        <td><a href="/teams/{{ team.name }}">{{ team.name }}</a></td>
+        <td class="number">{{ team.services.len() }}</td>
+        <td><ul class="chips">{% for service in &team.services %}<li><a href="/services/{{ service }}">{{ service }}</a></li>{% endfor %}</ul></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endif %}
 {% endblock %}

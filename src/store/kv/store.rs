@@ -16,7 +16,10 @@ use super::{ATTEMPTS, Action, Blob, Changes, KvBackend, KvStore, Op, decode, enc
 use crate::{
     definitions,
     map::{self, AffectedComponent, CallSummary, Fault, MapData, Node, RawCall},
-    model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
+    model::{
+        Environment, FaultDetails, ProviderName, Role, ServiceName, Severity, TeamName, Username,
+        Version,
+    },
     store::{
         Access, AccountStore, ActiveClients, ActiveToken, Actor, AdminStore, AuditEvent, AuditKind,
         Consumer, Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun,
@@ -303,6 +306,11 @@ impl Service {
 struct Mark {
     set_by: String,
     set_at: DateTime<Utc>,
+    // Marks written before 1.1.0 have neither: empty and `HIGH`.
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    severity: Severity,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -620,10 +628,18 @@ impl<B: KvBackend> KvStore<B> {
     }
 
     /// The mark and its history entry: both, or neither.
-    async fn mark(&self, service: &ServiceName, actor: &Actor, event: FaultEvent) -> Result<()> {
+    async fn mark(
+        &self,
+        service: &ServiceName,
+        actor: &Actor,
+        event: FaultEvent,
+        details: &FaultDetails,
+    ) -> Result<()> {
         let mark = Mark {
             set_by: actor.to_string(),
             set_at: event.at,
+            description: details.description.clone(),
+            severity: details.severity,
         };
         for attempt in 0..ATTEMPTS {
             let mut changes = Changes {
@@ -1639,15 +1655,22 @@ impl<B: KvBackend> MapStore for KvStore<B> {
                 service,
                 set_by: mark.set_by,
                 set_at: mark.set_at,
+                description: mark.description,
+                severity: mark.severity,
             })
             .collect();
         faults.sort_by(|a, b| a.service.cmp(&b.service));
         Ok(faults)
     }
 
-    async fn set_fault(&self, service: &ServiceName, actor: &Actor) -> Result<()> {
+    async fn set_fault(
+        &self,
+        service: &ServiceName,
+        actor: &Actor,
+        details: &FaultDetails,
+    ) -> Result<()> {
         let event = FaultEvent::new(service.as_str(), EventKind::Set, actor, None);
-        self.mark(service, actor, event).await
+        self.mark(service, actor, event, details).await
     }
 
     async fn declare_outage(
@@ -1658,7 +1681,8 @@ impl<B: KvBackend> MapStore for KvStore<B> {
     ) -> Result<()> {
         let affected = Some(affected.to_vec());
         let event = FaultEvent::new(service.as_str(), EventKind::Outage, actor, affected);
-        self.mark(service, actor, event).await
+        self.mark(service, actor, event, &FaultDetails::default())
+            .await
     }
 
     async fn clear_fault(&self, service: &ServiceName, actor: &Actor) -> Result<bool> {
@@ -1746,5 +1770,19 @@ impl<B: KvBackend> HistoryStore for KvStore<B> {
                     .collect(),
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // covers: REQ-169
+    #[test]
+    fn a_mark_written_without_details_is_high_and_says_nothing() {
+        let stored = r#"{"set_by":"operator","set_at":"2026-01-01T00:00:00Z"}"#;
+        let mark: Mark = serde_json::from_str(stored).unwrap();
+        assert_eq!(mark.description, "");
+        assert_eq!(mark.severity, Severity::High);
     }
 }

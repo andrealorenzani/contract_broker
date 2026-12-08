@@ -9,13 +9,16 @@ pub mod engine;
 mod history;
 pub mod kv;
 mod map;
+#[cfg(feature = "mysql")]
 pub mod mysql;
+#[cfg(feature = "postgres")]
 pub mod postgres;
 pub mod provision;
 mod security;
+#[cfg(feature = "sqlite")]
 pub mod sqlite;
 
-use std::future::Future;
+use std::{future::Future, time::Duration};
 
 pub use accounts::{AccountStore, Credentials, NewSession, SessionRecord, User};
 use chrono::{DateTime, Utc};
@@ -27,6 +30,7 @@ pub use map::MapStore;
 pub use security::{AuditEvent, AuditKind, ORPHAN_AGE, SecurityStore};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(feature = "postgres")]
 use sqlx::postgres::PgConnectOptions;
 
 use crate::model::{Engine, Environment, ProviderName, ServiceName, TeamName, Version};
@@ -56,15 +60,38 @@ pub enum StoreError {
     #[error("database error: {0}")]
     Backend(String),
     /// The database failed.
+    #[cfg(feature = "sql")]
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     /// The embedded migrations could not be applied.
+    #[cfg(feature = "sql")]
     #[error("database migration failed: {0}")]
     Migration(#[from] sqlx::migrate::MigrateError),
 }
 
 /// Result of a store operation.
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Connection settings of the pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PoolSettings {
+    /// Largest number of connections.
+    pub max_connections: u32,
+    /// Longest time a statement may run.
+    pub statement_timeout: Duration,
+    /// Longest wait for a free connection.
+    pub acquire_timeout: Duration,
+}
+
+impl Default for PoolSettings {
+    fn default() -> Self {
+        Self {
+            max_connections: 10,
+            statement_timeout: Duration::from_secs(30),
+            acquire_timeout: Duration::from_secs(10),
+        }
+    }
+}
 
 /// The facts about a database that may be shown: never the password.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -83,6 +110,7 @@ pub struct DatabaseInfo {
 
 impl DatabaseInfo {
     /// The facts of these connection options.
+    #[cfg(feature = "postgres")]
     pub fn of(options: &PgConnectOptions) -> Self {
         Self {
             engine: Engine::Postgres,
@@ -285,6 +313,7 @@ impl Status {
         }
     }
 
+    #[cfg(feature = "sql")]
     pub(crate) fn from_db(value: &str) -> Self {
         match value {
             "pass" => Self::Pass,
@@ -378,6 +407,7 @@ pub struct Run {
 }
 
 impl Check {
+    #[cfg(feature = "sql")]
     pub(crate) fn from_db(value: &str) -> Self {
         match value {
             "unannotated_call" => Self::UnannotatedCall,

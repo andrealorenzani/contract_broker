@@ -8,9 +8,9 @@ import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.model.rest.RestParamType;
 import org.springframework.stereotype.Component;
 
-/** Reads a booking from the producer. Every HTTP call of these routes goes to "BookingEngine". */
+/** Reads a booking from the producer. Every HTTP call of these routes goes to "CamelBookingEngine". */
 @Component
-@ContractProvider("BookingEngine")
+@ContractProvider("CamelBookingEngine")
 public class GuestRoutes extends RouteBuilder {
   @Override
   public void configure() {

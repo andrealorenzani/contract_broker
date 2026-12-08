@@ -30,7 +30,7 @@ The operator chooses the database on the set-up screen, or with the database add
 | SQLite | `sqlite:` and the file path | file path; the folder must exist, the file is created if missing |
 | Redis | `redis://` or `rediss://` | host, port (6379), key namespace, optional user and password |
 | Cassandra | set-up screen or `config database set` | contact points (`host:port`), keyspace, replication factor (default one, for development), optional user and password |
-| DynamoDB | set-up screen or `config database set` | region, optional endpoint URL (for DynamoDB Local), table prefix; credentials only from the AWS default chain (environment, shared profile, or instance or task role) |
+| DynamoDB | set-up screen or `config database set` | region, optional endpoint URL (for DynamoDB Local; an address that is not loopback must use `https://`), table prefix; credentials only from the AWS default chain (environment, shared profile, or instance or task role) |
 | Memory | set-up screen or `config database set` | none; nothing survives a restart; accepted only when the broker listens on a loopback address |
 
 On the command line, `config database set` takes the same settings as options: `--engine`, `--host`, `--port`, `--name`, `--user`, `--file`, `--contact-points`, `--replication-factor`, `--data-center`, `--region`, `--endpoint` and `--allow-unencrypted`.

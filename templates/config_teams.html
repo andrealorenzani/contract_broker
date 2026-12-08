@@ -1,0 +1,23 @@
+<div class="page-head">
+  <h1>Teams</h1>
+  <p>A team writes only the services registered to it. A service is registered by the first build that publishes or verifies it with the token of the team.</p>
+</div>
+<section id="new-token" class="card" hidden>
+  <h2>Token of the team <span id="new-token-team"></span></h2>
+  <p>It is shown only now: store it safely.</p>
+  <code id="new-token-value"></code>
+</section>
+<section class="card">
+  <h2>New team</h2>
+  <form id="add-team" method="post">
+    <label>Name <input name="name" required maxlength="100"></label>
+    <button type="submit">Create team</button>
+  </form>
+</section>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Team</th><th>Services</th><th>Write token</th><th>Actions</th></tr></thead>
+    <tbody id="team-rows"></tbody>
+  </table>
+</div>
+<p class="muted">Removing a team deletes its services with everything stored for them; the histories are kept. This cannot be undone, so the name of the team is typed to confirm.</p>

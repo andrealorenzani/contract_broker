@@ -37,6 +37,17 @@ pub const CASSANDRA_ENV: [(&str, &str); 4] = [
     ),
 ];
 
+/// The node gives a write 2 s and a conditional write 1 s, which a loaded test machine exceeds
+/// without anything being wrong: both limits are raised, below the client's 30 s, so that the
+/// outcome of the concurrent changes does not depend on the machine's speed.
+const CASSANDRA_COMMAND: [&str; 3] = [
+    "sh",
+    "-c",
+    "sed -i -e 's/^write_request_timeout:.*/write_request_timeout: 20000ms/' \
+     -e 's/^cas_contention_timeout:.*/cas_contention_timeout: 15000ms/' \
+     /etc/cassandra/cassandra.yaml && exec docker-entrypoint.sh cassandra -f",
+];
+
 fn pool() -> PoolSettings {
     PoolSettings {
         max_connections: 4,
@@ -315,7 +326,14 @@ async fn dynamodb_creates_its_table_and_behaves() {
 // covers: REQ-062, REQ-063, REQ-069, REQ-070
 #[tokio::test]
 async fn cassandra_creates_its_keyspace_and_behaves() {
-    let server = containers::start("cassandra", "5.0", 9042, &CASSANDRA_ENV);
+    let server = containers::start_with(
+        "cassandra",
+        "5.0",
+        9042,
+        &CASSANDRA_ENV,
+        &[],
+        &CASSANDRA_COMMAND,
+    );
     let fields = config(json!({"engine": "cassandra", "name": "contracts",
         "contact_points": format!("{}:{}", server.host, server.port)}));
     conforms(&fields).await;

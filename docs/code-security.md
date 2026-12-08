@@ -27,3 +27,6 @@ A server key that other accounts can read stops the start and a reload (`transpo
 ## Supply chain
 
 `cargo deny check advisories licenses` (`deny.toml`) and, for Java, `scripts/licence-check.sh` (list: `java/licence-allowed.txt`) and `osv-scanner` (on a CycloneDX list of the resolved Maven dependencies, built by cyclonedx-maven-plugin 2.9.1 without test and provided scopes), in the `advisories` job of the workflow.
+- A locked yanked crate fails `cargo deny` (`yanked = "deny"`). The job proves it on `tests/fixtures/yanked`, a package that is never built and whose lock file holds a yanked version.
+- The jobs that publish (`build`, `java`, and through it `container` and `maven-central`) need `workflow-lint` and `advisories`.
+- Two TLS crypto providers are in the dependency tree. The broker uses `ring`; `aws-lc-rs` comes with `scylla` (it depends on `rustls` with its default features) and with the default HTTPS client of the AWS SDK.

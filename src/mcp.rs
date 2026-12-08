@@ -37,6 +37,17 @@ struct ServiceArgument {
     service: String,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct FaultArgument {
+    /// Name of the service.
+    service: String,
+    /// What is wrong, at most 500 characters.
+    description: Option<String>,
+    /// WARNING, HIGH or CRITICAL; HIGH when left out.
+    severity: Option<String>,
+}
+
 pub(crate) struct Tools<S> {
     store: Arc<S>,
 }
@@ -73,10 +84,14 @@ impl<S: Broker> Tools<S> {
     )]
     async fn set_fault(
         &self,
-        Parameters(argument): Parameters<ServiceArgument>,
+        Parameters(argument): Parameters<FaultArgument>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.change(&parts, &argument.service, true).await
+        let input = api::FaultInput {
+            description: argument.description,
+            severity: argument.severity,
+        };
+        self.change(&parts, &argument.service, Some(input)).await
     }
 
     #[tool(
@@ -102,13 +117,19 @@ impl<S: Broker> Tools<S> {
         Parameters(argument): Parameters<ServiceArgument>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.change(&parts, &argument.service, false).await
+        self.change(&parts, &argument.service, None).await
     }
 }
 
 impl<S: Broker> Tools<S> {
-    async fn change(&self, parts: &Parts, service: &str, faulty: bool) -> CallToolResult {
-        let changed = api::change_fault(self.store.as_ref(), &parts.headers, service, faulty).await;
+    async fn change(
+        &self,
+        parts: &Parts,
+        service: &str,
+        input: Option<api::FaultInput>,
+    ) -> CallToolResult {
+        let faulty = input.is_some();
+        let changed = api::change_fault(self.store.as_ref(), &parts.headers, service, input).await;
         answer(changed.map(|()| json!({"service": service, "faulty": faulty})))
     }
 }
@@ -121,6 +142,9 @@ impl<S: Broker> ServerHandler for Tools<S> {
         )
     }
 }
+
+/// Where the endpoint is mounted.
+pub(crate) const PATH: &str = "/mcp";
 
 /// The service mounted at `/mcp`. Host and origin are checked by the broker, not by the library,
 /// whose default would refuse a broker served under a public name.

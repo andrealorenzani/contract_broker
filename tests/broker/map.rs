@@ -150,6 +150,9 @@ async fn faults_are_set_by_token_or_account_kept_and_notified_to_neighbours() {
     assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.text);
     let faults = app.get("/api/v1/faults").await.json();
     assert_eq!(faults["faults"][0]["setBy"], "team red");
+    // Said nothing: HIGH, with no description.
+    assert_eq!(faults["faults"][0]["severity"], "HIGH");
+    assert_eq!(faults["faults"][0]["description"], "");
     assert_eq!(
         notifications(&faults),
         ["pay yellow booking", "web red booking"]
@@ -177,6 +180,83 @@ async fn faults_are_set_by_token_or_account_kept_and_notified_to_neighbours() {
     assert_eq!(notifications(&map), ["booking red pay"]);
     let cleared = app.browse(&writer, Method::DELETE, path, None).await;
     assert_eq!(cleared.status, StatusCode::NO_CONTENT);
+}
+
+// covers: REQ-169, REQ-170
+#[tokio::test]
+async fn a_fault_carries_a_description_and_a_severity() {
+    let (app, token) = world().await;
+    let writer = app.signed_in("will", Role::Writer).await;
+    let by_token = "/api/v1/services/booking/fault";
+    let by_page = "/api/v1/admin/services/booking/fault";
+    let put = async |body: String| {
+        app.send(Method::PUT, by_token, Some(&token), Body::from(body))
+            .await
+    };
+
+    // Refused whole, on both routes: nothing is marked.
+    for (body, said) in [
+        (json!({"description": "a".repeat(501)}), "500 characters"),
+        (json!({"description": "bell\u{7}"}), "control characters"),
+        (json!({"severity": "high"}), "WARNING, HIGH or CRITICAL"),
+        (json!({"severity": 3}), "invalid fault"),
+        (json!({"sevrity": "HIGH"}), "invalid fault"),
+        (json!(["text", "HIGH"]), "JSON object"),
+    ] {
+        let page = app
+            .browse(&writer, Method::PUT, by_page, Some(body.clone()))
+            .await;
+        for reply in [put(body.to_string()).await, page] {
+            assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+            assert!(reply.text.contains(said), "{said}: {}", reply.text);
+        }
+    }
+    let large = put(format!("{{\"description\": \"{}\"}}", "a".repeat(9000))).await;
+    assert_eq!(large.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(app.db.store.faults().await.unwrap().is_empty());
+
+    // 500 characters are accepted; both are returned by every read.
+    let description = "\u{e9}".repeat(500);
+    let set = put(json!({"description": description}).to_string()).await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.text);
+    let faults = app.get("/api/v1/faults").await.json();
+    assert_eq!(faults["faults"][0]["description"], description.as_str());
+    let body = json!({"description": "disk full\nsince noon", "severity": "WARNING"});
+    let set = app.browse(&writer, Method::PUT, by_page, Some(body)).await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.text);
+    let map = app.get("/api/v1/map").await.json();
+    let booking = map["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|service| service["name"] == "booking")
+        .unwrap();
+    assert_eq!(booking["faulty"]["description"], "disk full\nsince noon");
+    assert_eq!(booking["faulty"]["severity"], "WARNING");
+    assert_eq!(booking["faulty"]["setBy"], "account will");
+
+    // The tool takes the same fields with the same rules.
+    let bearer = format!("Bearer {token}");
+    let auth = [(header::AUTHORIZATION.as_str(), bearer.as_str())];
+    let long = json!({"service": "booking", "description": "a".repeat(501)});
+    let refused = tool(&app, &auth, "set_fault", long).await;
+    assert_eq!(refused["isError"], true, "{refused}");
+    let said = json!({"service": "booking", "description": "tool", "severity": "CRITICAL"});
+    let set = tool(&app, &auth, "set_fault", said).await;
+    assert_ne!(set["isError"], true, "{set}");
+    let faults = tool(&app, &[], "broker_faults", json!({})).await;
+    let found = &faults["structuredContent"]["faults"][0];
+    assert_eq!(found["description"], "tool");
+    assert_eq!(found["severity"], "CRITICAL");
+
+    // Clearing removes both: a new mark starts again.
+    let cleared = app.browse(&writer, Method::DELETE, by_page, None).await;
+    assert_eq!(cleared.status, StatusCode::NO_CONTENT);
+    assert_eq!(app.get("/api/v1/faults").await.json()["faults"], json!([]));
+    put(String::new()).await;
+    let faults = app.get("/api/v1/faults").await.json();
+    assert_eq!(faults["faults"][0]["description"], "");
+    assert_eq!(faults["faults"][0]["severity"], "HIGH");
 }
 
 async fn rpc(app: &App, headers: &[(&str, &str)], method: &str, params: Value) -> Reply {

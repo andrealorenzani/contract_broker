@@ -18,8 +18,8 @@ One binary, `contract_broker`, with two modes: the HTTP service and the administ
 | `definitions` | structural checks of uploaded documents |
 | `resolve` | counterpart version: deployed in the environment, else latest published |
 | `api` | REST routes under `/api/v1`, body limits, request timeout, request log; `api::account` (registration, session, own password), `api::admin` (configuration), `api::teams` (service registration, team reads), `api::endpoints` (endpoint list with filters) |
-| `web` | read-only data pages (askama, teams included), the menu of every page, who may see them, security headers |
-| `ui` | sign-in, account, map, API and configuration pages and the embedded `static/app.js` and `static/style.css` |
+| `web` | server-rendered pages (home, `web::service` for the service page, teams, history), the top menu and the side menus (`Menu`, `Area`), and who may open a page (`require`) |
+| `ui` | pages with a script (sign-in, account, set-up, configuration areas, map, API, API reference) and the embedded `static/*.js` and `static/style.css` |
 | `admin` | command-line administration of teams, tokens, services, accounts and faulty services |
 | `error` | `ApiError` and its JSON form |
 | `settings`, `control`, `launcher` | the settings file and its sources, the set-up and settings changes while running, the double-click start: [start and settings](code-start.md) |
@@ -56,6 +56,7 @@ The database tables are created or updated at start-up. Log lines are coloured o
 - The main listener serves HTTPS only (TLS 1.3, HTTP/1.1), every route, on any address. No pair stops the start (`TransportError::NoPair` names `broker.crt`, `broker.key` and `contract_broker certificate`); one of the two alone is refused; a certificate past its end stops the start (`Certificates::check_start`, names `certificate --force`). The default pair is resolved by `Context::use_default_pair` (flag, environment and file win). A renewed certificate is read again from the configuration page ([certificates](code-security.md)).
 - `--http-listen` is an optional plain listener (`Mode::Plain`). `check_plain_address` accepts the IPv4 address `127.0.0.1` only (any port): not `localhost`, `::1`, `127.0.0.2`, wildcards, `::ffff:127.0.0.1` or a network address. It is checked in `serve` (also for an old value of the settings file), in `settings::apply` and again in `serve_with`. It must differ from the main address.
 - A plain connection from a non-loopback peer is closed at accept, before any byte is read (`admits_plain`); the `Host` header must name the listener (`403 forbidden_host`). The session cookie is always `Secure`; HSTS is sent on HTTPS only.
+- On the HTTPS listener the same `Host` rule applies to `/mcp` only (`transport::Checked::Mcp`): the listener address, loopback on its port, or an accepted host name. A broker bound to `0.0.0.0` therefore needs the name or address that MCP clients use in the accepted host names. The other routes answer to any name there.
 - The memory store is refused when the main listener is not loopback.
 - Bounds: 10 s for the TLS handshake, 30 s for the headers of a request (also on an idle kept connection), 1024 connections, 10 s to finish open requests when stopping.
 

@@ -3,55 +3,67 @@
 ## Index of human docs (managed)
 
 - docs/code-architecture.md § Code: module architecture — L1-7 (7 lines)
-- docs/code-architecture.md § Broker: module dependencies — L8-101 (94 lines)
-- docs/code-architecture.md § Broker: storage — L102-125 (24 lines)
-- docs/code-architecture.md § Broker: a request from the network to the database — L126-152 (27 lines)
-- docs/code-architecture.md § Broker: tasks and shared state — L153-171 (19 lines)
-- docs/code-architecture.md § Maven and Gradle plugins: module dependencies — L172-187 (16 lines)
-- docs/code-architecture.md § The publish and verify flow — L188-203 (16 lines)
+- docs/code-architecture.md § Broker: module dependencies — L8-103 (96 lines)
+- docs/code-architecture.md § Broker: storage — L104-127 (24 lines)
+- docs/code-architecture.md § Broker: a request from the network to the database — L128-154 (27 lines)
+- docs/code-architecture.md § Broker: tasks and shared state — L155-173 (19 lines)
+- docs/code-architecture.md § Maven and Gradle plugins: module dependencies — L174-189 (16 lines)
+- docs/code-architecture.md § The publish and verify flow — L190-205 (16 lines)
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
 - docs/code-broker.md § Modules — L5-28 (24 lines)
 - docs/code-broker.md § Running — L29-53 (25 lines)
-- docs/code-broker.md § Transport — L54-61 (8 lines)
-- docs/code-broker.md § The certificate command — L62-69 (8 lines)
-- docs/code-broker.md § Health — L70-73 (4 lines)
-- docs/code-broker.md § Container — L74-83 (10 lines)
-- docs/code-broker.md § Accounts — L84-87 (4 lines)
-- docs/code-broker.md § Administration — L88-107 (20 lines)
-- docs/code-broker.md § REST API — L108-133 (26 lines)
-- docs/code-broker.md § Main patterns — L134-144 (11 lines)
+- docs/code-broker.md § Transport — L54-62 (9 lines)
+- docs/code-broker.md § The certificate command — L63-70 (8 lines)
+- docs/code-broker.md § Health — L71-74 (4 lines)
+- docs/code-broker.md § Container — L75-84 (10 lines)
+- docs/code-broker.md § Accounts — L85-88 (4 lines)
+- docs/code-broker.md § Administration — L89-108 (20 lines)
+- docs/code-broker.md § REST API — L109-134 (26 lines)
+- docs/code-broker.md § Main patterns — L135-145 (11 lines)
 - docs/code-index.md § Code index — L1-7 (7 lines)
-- docs/code-index.md § Broker (Rust) — L8-35 (28 lines)
-- docs/code-index.md § Storage (Rust) — L36-45 (10 lines)
-- docs/code-index.md § Maven and Gradle plugins (Java) — L46-59 (14 lines)
-- docs/code-index.md § Delivery and project files — L60-66 (7 lines)
+- docs/code-index.md § Broker (Rust) — L8-38 (31 lines)
+- docs/code-index.md § Storage (Rust) — L39-48 (10 lines)
+- docs/code-index.md § Maven and Gradle plugins (Java) — L49-63 (15 lines)
+- docs/code-index.md § Delivery and project files — L64-70 (7 lines)
 - docs/code-libraries.md § Code: Camel, HttpClient 5, Retrofit and local HTTPS — L1-4 (4 lines)
 - docs/code-libraries.md § Where each model is registered — L5-16 (12 lines)
 - docs/code-libraries.md § Camel — L17-28 (12 lines)
-- docs/code-libraries.md § Which projects are accepted — L29-37 (9 lines)
-- docs/code-libraries.md § Camel XML and YAML routes — L38-46 (9 lines)
-- docs/code-libraries.md § Provider of an XML file — L47-50 (4 lines)
-- docs/code-libraries.md § Test libraries — L51-54 (4 lines)
-- docs/code-libraries.md § Skip switches of the goals (confirmed from the plugin sources) — L55-69 (15 lines)
-- docs/code-libraries.md § HTTP and HTTPS on localhost — L70-78 (9 lines)
-- docs/code-libraries.md § Tests — L79-96 (18 lines)
-- docs/code-pages.md § Code: splash screen, project page and community files — L1-4 (4 lines)
-- docs/code-pages.md § Splash screen — L5-15 (11 lines)
-- docs/code-pages.md § Project page — L16-24 (9 lines)
-- docs/code-pages.md § Community files — L25-27 (3 lines)
+- docs/code-libraries.md § Response types of HttpClient 5 and Camel — L29-37 (9 lines)
+- docs/code-libraries.md § Which projects are accepted — L38-46 (9 lines)
+- docs/code-libraries.md § Camel XML and YAML routes — L47-55 (9 lines)
+- docs/code-libraries.md § Provider of an XML file — L56-59 (4 lines)
+- docs/code-libraries.md § Test libraries — L60-63 (4 lines)
+- docs/code-libraries.md § Skip switches of the goals (confirmed from the plugin sources) — L64-78 (15 lines)
+- docs/code-libraries.md § HTTP and HTTPS on localhost — L79-87 (9 lines)
+- docs/code-libraries.md § Tests — L88-106 (19 lines)
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-16 (12 lines)
+- docs/code.md § Layout — L17-34 (18 lines)
+- docs/code.md § Requirements to build and test — L35-41 (7 lines)
+- docs/code.md § Commands — L42-65 (24 lines)
+- docs/code.md § Maven downloads in CI — L66-75 (10 lines)
+- docs/code.md § Conventions — L76-83 (8 lines)
+- docs/code.md § Testing approach — L84-94 (11 lines)
+- docs/code-pages.md § Code: interface, splash screen, project page and community files — L1-4 (4 lines)
+- docs/code-pages.md § Interface — L5-14 (10 lines)
+- docs/code-pages.md § API reference — L15-21 (7 lines)
+- docs/code-pages.md § Service page and fault mark — L22-26 (5 lines)
+- docs/code-pages.md § Splash screen — L27-37 (11 lines)
+- docs/code-pages.md § Project page — L38-47 (10 lines)
+- docs/code-pages.md § Community files — L48-50 (3 lines)
 - docs/code-plugin.md § Code: Maven and Gradle plugins — L1-4 (4 lines)
-- docs/code-plugin.md § Modules — L5-17 (13 lines)
-- docs/code-plugin.md § Using the plugin — L18-66 (49 lines)
-- docs/code-plugin.md § Gradle — L67-81 (15 lines)
-- docs/code-plugin.md § Kotlin — L82-85 (4 lines)
-- docs/code-plugin.md § Packaged libraries and Spring Boot 4 — L86-89 (4 lines)
-- docs/code-plugin.md § Severity — L90-93 (4 lines)
-- docs/code-plugin.md § Registration — L94-97 (4 lines)
-- docs/code-plugin.md § Aliases — L98-101 (4 lines)
-- docs/code-plugin.md § What verify checks — L102-111 (10 lines)
-- docs/code-plugin.md § How the analysis works — L112-120 (9 lines)
-- docs/code-plugin.md § Limits of the analysis — L121-127 (7 lines)
-- docs/code-plugin.md § Comparison rules — L128-130 (3 lines)
+- docs/code-plugin.md § Modules — L5-18 (14 lines)
+- docs/code-plugin.md § Using the plugin — L19-67 (49 lines)
+- docs/code-plugin.md § Gradle — L68-82 (15 lines)
+- docs/code-plugin.md § Kotlin — L83-86 (4 lines)
+- docs/code-plugin.md § Packaged libraries and Spring Boot 4 — L87-90 (4 lines)
+- docs/code-plugin.md § Severity — L91-94 (4 lines)
+- docs/code-plugin.md § Registration — L95-98 (4 lines)
+- docs/code-plugin.md § Aliases — L99-102 (4 lines)
+- docs/code-plugin.md § What verify checks — L103-112 (10 lines)
+- docs/code-plugin.md § How the analysis works — L113-121 (9 lines)
+- docs/code-plugin.md § Limits of the analysis — L122-128 (7 lines)
+- docs/code-plugin.md § Comparison rules — L129-131 (3 lines)
 - docs/code-security.md § Code: limits, audit history, certificates and clean-up — L1-2 (2 lines)
 - docs/code-security.md § Limits on sign-in and registration — L3-6 (4 lines)
 - docs/code-security.md § Audit history — L7-10 (4 lines)
@@ -59,31 +71,23 @@
 - docs/code-security.md § Private key files — L15-18 (4 lines)
 - docs/code-security.md § Database TLS — L19-22 (4 lines)
 - docs/code-security.md § Clean-up at start-up — L23-26 (4 lines)
-- docs/code-security.md § Supply chain — L27-29 (3 lines)
+- docs/code-security.md § Supply chain — L27-32 (6 lines)
 - docs/code-start.md § Code: start, settings, map and MCP — L1-4 (4 lines)
 - docs/code-start.md § Starting the broker — L5-10 (6 lines)
 - docs/code-start.md § Settings — L11-17 (7 lines)
 - docs/code-start.md § Running without a database — L18-23 (6 lines)
-- docs/code-start.md § Aliases, map and faults — L24-30 (7 lines)
-- docs/code-start.md § MCP — L31-34 (4 lines)
-- docs/code-start.md § Example and publishing — L35-38 (4 lines)
+- docs/code-start.md § Aliases, map and faults — L24-31 (8 lines)
+- docs/code-start.md § MCP — L32-35 (4 lines)
+- docs/code-start.md § Example and publishing — L36-40 (5 lines)
 - docs/code-storage.md § Code: database engines, outages and history — L1-4 (4 lines)
-- docs/code-storage.md § Engines — L5-19 (15 lines)
-- docs/code-storage.md § Owner check, removal and reassignment — L20-26 (7 lines)
-- docs/code-storage.md § Definitions published again — L27-32 (6 lines)
-- docs/code-storage.md § Key-value rules — L33-43 (11 lines)
-- docs/code-storage.md § What is not atomic on the key-value engines — L44-59 (16 lines)
-- docs/code-storage.md § Settings and addresses — L60-87 (28 lines)
-- docs/code-storage.md § Outages and history — L88-94 (7 lines)
-- docs/code-storage.md § Tests — L95-97 (3 lines)
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-16 (12 lines)
-- docs/code.md § Layout — L17-34 (18 lines)
-- docs/code.md § Requirements to build and test — L35-41 (7 lines)
-- docs/code.md § Commands — L42-63 (22 lines)
-- docs/code.md § Maven downloads in CI — L64-73 (10 lines)
-- docs/code.md § Conventions — L74-81 (8 lines)
-- docs/code.md § Testing approach — L82-92 (11 lines)
+- docs/code-storage.md § Engines — L5-23 (19 lines)
+- docs/code-storage.md § Owner check, removal and reassignment — L24-30 (7 lines)
+- docs/code-storage.md § Definitions published again — L31-36 (6 lines)
+- docs/code-storage.md § Key-value rules — L37-47 (11 lines)
+- docs/code-storage.md § What is not atomic on the key-value engines — L48-63 (16 lines)
+- docs/code-storage.md § Settings and addresses — L64-91 (28 lines)
+- docs/code-storage.md § Outages and history — L92-98 (7 lines)
+- docs/code-storage.md § Tests — L99-101 (3 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
@@ -92,9 +96,19 @@ Refresh with `scripts/doc-index.sh docs/code*.md`.
 - ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`).
 - ai-docs/code-history.md — decisions, deviations and proofs per version (0.1.1 .. 0.6.1 release).
 
-## State (1.0.1)
+## State (1.1.0, verified)
 
-REQ-001..150, 152..166 implemented in code; suite numbers in the last section. Module map and flows: docs/code-index.md, docs/code-architecture.md (mermaid; the dependency table there was made with a perl pass over `use crate::` lines per file, test modules cut; `scripts/module-deps.sh` misses multi-line `use crate::{...}` imports and reports far fewer edges; inline `crate::transport::crypto_provider()` calls in `health` and `store/kv/{redis,cassandra}` count as edges too).
+Plan `ai-docs/architecture-plan-1.1.0.md`: Batch 1 done (1.1 fault details REQ-169; 1.2 layout/areas REQ-078, REQ-171; 1.3 reference REQ-167; 1.4 service page and map REQ-168, REQ-170); Batch 2 done except REQ-179 (REQ-088, 108, 173, 174, 175); Batch 3 done (REQ-176); Batch 4 done (REQ-177, 178, 180); Batch 5 done (REQ-181); Batch 6 done (coverage read from the `contract-coverage` aggregate). REQ-179 is `(planned, postponed from 1.1.0)`.
+
+- REQ-179 not reachable on `ring` without a fork: `scylla` 1.10.0 depends on `rustls`/`tokio-rustls` with default features (aws-lc-rs). SDK side is easy (tried, reverted: `aws-config` default-features=false + `credentials-process, rt-tokio, sso`; dynamodb only `rt-tokio`; `aws-smithy-http-client` `rustls-ring`, `Builder::new().tls_provider(Provider::Rustls(CryptoMode::Ring)).build_https()` on the loader). Other way: everything on aws-lc-rs (sqlx `tls-rustls-aws-lc-rs-native-roots`, rcgen/rustls/tokio-rustls `aws_lc_rs`; redis has no default features) — contradicts ADR-181/213, owner/architect decision.
+- Engine features (REQ-178): `Engine::compiled` is the one list; `provision::compiled_engine` guards open/test, `DatabaseSettings::validate` the saved fields, `ui::server_engines` the form. `PoolSettings` lives in `store` (re-exported by `store::postgres` for tests). Check after touching engine code: `RUSTFLAGS="-D warnings" cargo check --no-default-features --features X` for "", each engine; own `CARGO_TARGET_DIR` (1.7 GB), delete after. Only the default build compiles the tests.
+- Page blocks: `scripts/page-data.py` holds the words; writing takes the newest release, `--check` the release the page names (so a new snapshot does not break it). Other tests of `project_page.rs` require the page to name the newest release: they fail between the release snapshot (step 3) and PAGE mode (step 6).
+- Plan said the default HTTPS address is 8443: it is `127.0.0.1:8080` (`settings::DEFAULT_LISTEN`; 8443 is the container).
+- Network HTTPS listener (`Mode::Tls`) checks no `Host` except on `/mcp`, although REQ-093 reads as if it did (ADR-071).
+- `.claude/skills/clone-workflow/check.sh` fails: build.yml template review, and `scripts/page-data.py` is not in its manifest (not mine to edit).
+- Verification rows: the wire check `broken_contract` is also what passed and warned rows carry; only a failed one is titled so (`web/service.rs:subject`).
+
+Suite numbers are in the last section. Module map and flows: docs/code-index.md, docs/code-architecture.md (mermaid; the dependency table there was made with a perl pass over `use crate::` lines per file, test modules cut; `scripts/module-deps.sh` misses multi-line `use crate::{...}` imports and reports far fewer edges; inline `crate::transport::crypto_provider()` calls in `health` and `store/kv/{redis,cassandra}` count as edges too).
 
 ## Patterns and why: broker
 
@@ -107,6 +121,10 @@ REQ-001..150, 152..166 implemented in code; suite numbers in the last section. M
 - Transport: HTTP/1 only so the header timeout covers the first byte; slot acquired before accept; TLS 1.3 only; plain listener = IPv4 127.0.0.1 only, non-loopback peers closed at accept (`admits_plain`); PEM/parse errors replaced (could echo key lines).
 - TLS crypto: one function, `transport::crypto_provider()` (ring), used by the server config, `certificate.rs`, `health.rs`, redis (`install_default`), cassandra and the TLS tests. rustls 0.23.48 deprecated `ring::default_provider` (no post-quantum kx); the `#[allow(deprecated)]` lives only there. aws-lc-rs is already linked (via aws-smithy), so a switch costs no new crate but changes the key exchange: owner/architect decision.
 - One active token per team: partial unique index `api_tokens_active` (REQ-030).
+- Fault details: one validation (`model::FaultDetails::new`) for REST, MCP, CLI; body limit 8 KiB (not the plan's 4: 500 escaped emoji are 6000 bytes). `declare_outage` writes the default details.
+- Reference (ADR-203): own renderer, no swagger-ui. `reference.js` must hold no `http://`/`https://` (ui.rs test; so no createElementNS there: icons are cloned from a `<template>` in reference.html). Read members only through `own()`; every walk takes the `drawing()` row budget and the ref trail.
+- Service page: `web/service.rs`; `service::tests::marking()` is the full page used by `ui.rs:pages()` (every `byId` id of service.js must be in it). Readers get the unscripted CSP and no form.
+- Pages: `Menu::at(section, areas)` drives `aria-current` and the side menu; `web::require(right, forbidden)` is the one page guard (returns the `Session`). New script: `ui::SCRIPTS`; new config area: `ui::AREAS`, `config.html` include, `tests/browser/pages.spec.js:AREAS`.
 - No `Debug` on NewToken, Credentials, NewSession, bodies with passwords; DatabaseUrl redacted. Never hand `DatabaseStatus` to a template or JSON: use `DatabaseView`.
 - Settings: env is a map passed in (`Context`), never read inside; `Context::use_default_pair` resolves `tls/broker.{crt,key}` (not in `resolve`).
 
@@ -118,20 +136,23 @@ REQ-001..150, 152..166 implemented in code; suite numbers in the last section. M
 - `contract-runner` holds everything both build tools share; no Maven or Gradle type may enter it (`BuildLog`, `ContractFailure`). Gradle token is never a task input.
 - Kotlin is read from bytecode only (no kotlinx-metadata): suspend result = generic `Signature` of the Continuation, nullability = compiler annotations.
 - External file precedence: `externalSwaggers` entry beats the broker file (`VerifyRunner.checkDeclaredFiles`); unusable file = BROKEN_CONTRACT problem, no fallback. `ExternalFile.read` shared with publish.
+- Response bodies: `Value.Typed.site` (or `Obj` field `responseSite`) names the call; `ResponseModel` runs first in `Engine.library` and only for its mapper/carrier owners; a route keeps the call in field `answer`. Keep `site` wherever a `Typed` is rebuilt (CHECKCAST, `named`).
 - SchemaCompatibility: shared step budget 20000 (self-referring oneOf was exponential).
 
 ## Conventions
 
-SPDX header on every .rs/.java (also build.rs, app.js, Dockerfile). `// covers: REQ-NNN` above tests. No unsafe except `transport/windows_acl.rs` (justified blocks). Comments say why. Log lines never contain secrets; the bootstrap message must not contain the word "password" (test).
+SPDX header on every .rs/.java (also build.rs, static/*.js, Dockerfile). `// covers: REQ-NNN` above tests. No unsafe except `transport/windows_acl.rs` (justified blocks). Comments say why. Log lines never contain secrets; the bootstrap message must not contain the word "password" (test).
 
 ## Test strategy
 
 - Rust: `tests/broker` = one binary; `support::server()` shares one postgres:17-alpine container through `Weak`, one database per test. `support::{App, Browser}`: `signed_in(name, role)`, `browse` (cookie + CSRF), `request` (exact headers). Transport tests use real sockets, rcgen certs in temp dirs, short `Limits`; no sleeps except bounded "must still wait" timeouts.
 - `tests/store_conformance`: every engine in its container (GenericImage, removed on drop; a timeout kill of cargo leaves them behind); `engines::CASSANDRA_ENV` (also used by tls.rs) adds `JVM_EXTRA_OPTS=-Dcassandra.skip_wait_for_gossip_to_settle=0 -Dcassandra.ring_delay_ms=0`: CQL ready in ~6 s instead of ~60 s (measured with `docker run`, 2 runs). TLS clients for Redis/Cassandra run as child processes with `SSL_CERT_FILE`.
-- Text tests: delivery.rs (Dockerfile, .dockerignore, build.yml), ui.rs (app.js vs templates), project_page.rs, community_files.rs, usage_steps.rs, page_pictures.rs (png).
+- Text tests: delivery.rs (Dockerfile, .dockerignore, build.yml), ui.rs (all `static/*.js` vs templates), project_page.rs, community_files.rs, usage_steps.rs, page_pictures.rs (png).
 - Ignored measurement tests: tests/measure.rs, tests/concurrency.rs (share containers.rs by `#[path]`: a new `pub` item there must be used by all three crates or clippy fails on dead code).
 - Java: `analysis.testing.FixtureProject` (in `contract-analysis/src/fixtures/java`, test source of analysis and plugin by build-helper) compiles text fixtures with javax.tools; surefire `useManifestOnlyJar=false`. FakeBroker = JDK HttpServer. Shared wire fixture `java/contract-core/src/test/resources/client-definition.json` is read by `src/definitions.rs` tests.
-- Browser specs (tests/browser, Playwright Firefox): a new spec must set the splash as shown (pages.spec.js beforeEach) or the modal blocks clicks.
+- Browser specs (tests/browser, Playwright Firefox, installed on this machine: they run here; sign-in helper `support.js`; launcher.sh needs `BROKER_BIN` outside that folder).
+- `pkill -f <pattern>` inside a compound command can match its own shell: write the pattern as `1819[2]`.
+- A new browser spec calls `support.js:skipSplash` in beforeEach or the modal blocks clicks. All specs share one broker (memory store): data published by one test stays (service.spec.js publishes again per test, runs accumulate). A service must be registered (`PUT .../registration`) before a token publishes it.
 - Gradle: `GradleBuildIT` runs TestKit mostly with `withDebug(true)` (JaCoCo sees it); Kotlin DSL scripts only work non-debug with the shaded jar. TestKit home `~/.gradle/contract-broker-testkit`.
 - Per-test timing: `RUSTC_BOOTSTRAP=1 cargo test --test broker -- -Z unstable-options --report-time` (rebuilds everything: costly). Under full parallel load `transport::the_service_starts_only_with_a_safe_listener` takes ~32 s, alone 3.5 s: CPU contention (Argon2), not a slow test.
 
@@ -142,9 +163,9 @@ SPDX header on every .rs/.java (also build.rs, app.js, Dockerfile). `// covers: 
 - Kotlin fixtures: kotlin-maven-plugin test-compile needs `<testOutput>`.
 - Local Java: JAVA_HOME = ~/.sdkman/candidates/java/21-tem (default JDK 26-ea). `scripts/java-coverage.sh` runs `clean verify`.
 - Disk: `target/` can reach 36+ GB; use `CARGO_INCREMENTAL=0`, `cargo clean` when short. Docker here is a snap: bind mounts from /tmp are invisible (use volumes or `with_copy_to`).
-- Migrations: 0001 must never change (sqlx checksums). SQL engines: never use the pool while a transaction is held (SQLite has one connection). MySQL/SQLite times are BIGINT microseconds.
+- Next free migration: postgres 0010, mysql and sqlite 0007. Migrations: 0001 must never change (sqlx checksums). SQL engines: never use the pool while a transaction is held (SQLite has one connection). MySQL/SQLite times are BIGINT microseconds.
 - A new compiled-in directory must be added to the Dockerfile, .dockerignore and delivery.rs. Base image digests: Dockerfile and delivery.rs together.
-- New admin route: add it to `routes()` in broker/config_page.rs (rights and CSRF matrix) and to app.js. A new route must be classified in transport.rs `every_route_of_the_broker_is_classified...`.
+- New admin route: add it to `routes()` in broker/config_page.rs (rights and CSRF matrix) and to config.js. A new route must be classified in transport.rs `every_route_of_the_broker_is_classified...`.
 - CSP: read pages `script-src 'self'; img-src 'self'`; any test counting scripts must count the splash script (ui.rs 2, broker/web.rs 1).
 - `splash_changes` reads the changelog: a version bump needs its changelog entry before `cargo test`.
 - provision::open and `Command::Serve` are boxed (2 MiB test stacks overflowed). Never rebuild MySqlConnectOptions from `to_url_lossy`. PostgreSQL connects to `hostaddr`.
@@ -153,11 +174,9 @@ SPDX header on every .rs/.java (also build.rs, app.js, Dockerfile). `// covers: 
 - Cassandra behind NAT/containers must advertise an address the client can reach (CASSANDRA_BROADCAST_RPC_ADDRESS).
 - swagger-compat-spec-parser excluded in contract-core. Every POM needs the parent version of our group. Axum routes use the same param name per position (`{service}`).
 - Page: before the first release it says `No release exists yet`; project_page.rs then forbids release links; after a release it requires `/releases/download/v` links and `for release <version>`.
-- app.js: never set `disabled = false` on all fields; `[hidden]` needs the style.css rule.
+- config.js: never set `disabled = false` on all fields; `[hidden]` needs the style.css rule.
 
 ## Known debt and limits
-
-- Java coverage counts a module's classes in its own tests only: `contract-runner` shows 11.5% although the Maven and Gradle plugin tests exercise it (total fell from 93.0% to 88.0%). A JaCoCo aggregate report would count it; `scripts/java-coverage.sh` would then read that report instead of summing.
 
 - Accounts never deleted; lists not paginated; verification findings, runs and the broken-contract archive never purged.
 - HTTP/1.1 only; base images pinned by digest but not auto-updated; logs carry ANSI codes only on a terminal.
@@ -165,13 +184,14 @@ SPDX header on every .rs/.java (also build.rs, app.js, Dockerfile). `// covers: 
 - Gradle tasks are not wired into `check`/`build`; there is no Gradle example project; Kotlin fixtures are built with Maven.
 - `admin user set-password` reads a piped line (prompt only on a terminal).
 - External providers without a POM file: verify uses the broker file of this service AND version only; a POM file for a provider no call targets is not read by verify.
+- Response types of HttpClient 5 and Camel: no Gson, no XML/YAML routes, no data format objects; a body read only as an error type would be recorded as the response.
 - Analysis: no meta-annotations, no virtual dispatch through interfaces, WebClient `BodyInserters` and OkHttp bodies untyped, `@ConfigurationProperties` lists/maps unread, data formats and `BindingMode` not read; Camel default method guess (GET, POST with a body step).
 - Validator: request media types other than first/JSON ignored; enum values and nullability not compared; cookies ignored.
 - `check_from_db`/`Status::from_db` fall back on unknown column text (role falls back to untrusted).
 - KV: lists read whole (pages of 500), SQL KV-style list reads unpaged; DynamoDB Local under 50 writers p95 about 4 s (shared meta record); DynamoDB with real AWS and TLS to MySQL/Redis/Cassandra on real services untested.
 - Page pictures quantised to 200 colours; the Libraries table is regenerated by hand (no script).
 - `src/store/sql_common.rs` (1745 lines, included by mysql.rs and sqlite.rs) and `src/store/kv/store.rs` (1644) are the largest modules; a split by store trait would read better, not done (no behaviour gain, high churn).
-- Cassandra conformance `concurrent replacements` failed twice in 1.0.1 on a loaded machine (CAS write timeouts): fixed by one LWT at a time per backend (`CassandraBackend::turn`). Flaky once, not reproduced: `accounts::the_initial_administrator_must_change_its_password_first` (thread-local log capture under load).
+- Timing in tests, removed in 1.1.0: the Cassandra node of the conformance test gets longer write and CAS timeouts (`engines::CASSANDRA_COMMAND`; the broker also does one LWT at a time, `CassandraBackend::turn`); log capture uses one process subscriber and a per-thread buffer (`support::collect_log`, called by `admin.rs` before `init_logging`).
 - testcontainers 0.27.3 (pinned by testcontainers-modules 0.15.0).
 - serde_json has `raw_value` on (axum, sqlx): the parser expands a `$serde_json::private::RawValue` object into a `Value` with a fresh depth budget, so `definitions::parse` checks the depth (127) again on the value. 1.0.2: 1.0.156 -> 1.0.157 (RUSTSEC-2026-0649/0650).
 - cargo deny: duplicates warnings only (base64, digest, getrandom, hashbrown, rand, sha1, syn, windows-sys ...), all transitive.
@@ -183,6 +203,6 @@ SPDX header on every .rs/.java (also build.rs, app.js, Dockerfile). `// covers: 
 - Java: junit 5.14.4 -> 5.14.5, maven-plugin-tools 3.15.2 -> 3.16.0 (versions-maven-plugin 2.18.0 display-property-updates); every build plugin is at its newest version; jackson 2.23.0 newest.
 - Estimates (not adopted): rustls aws-lc-rs provider (already linked, adds X25519MLKEM768; changes the key exchange -> decision); `cargo-nextest` for CI (runs test binaries in parallel: the broker binary ~40 s and conformance would overlap; tool only, no code change; adopt when CI time matters); splitting sql_common.rs (no new crate). No new runtime library is worth adding now.
 
-## Suite (1.0.1)
+## Suite (1.1.0)
 
-Green on 2026-12-07: fmt, clippy (-D warnings), test, coverage, java, feature (138/138 marked implemented; the 1.0.1 REQs still read `(planned)`, all have `covers:`). Rust 237 tests + 4 ignored; line coverage 96.1%. Java 132 tests (1 skipped: measurement); line coverage 88.0%. Browser specs 9/9.
+Green on 2026-12-08: fmt, clippy, test (262 passed, 4 ignored), coverage 96.3%, java 94.0% (140 tests, 1 skipped; aggregate), feature 178/178, `cargo deny` advisories and licences, Playwright Firefox 15/15. `QualityGateTest` (REQ-029) expects 9 Java modules: only `contract-coverage` may name jacoco and it must depend on every module with `src/main` (change it with a new module). `contract-annotations` reads 0% in the aggregate (annotation types only).

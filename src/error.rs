@@ -13,7 +13,7 @@ use serde_json::json;
 use crate::{
     account::{HashError, PolicyError},
     definitions::DocumentError,
-    model::{NameError, RoleError, UsernameError},
+    model::{FaultError, NameError, RoleError, UsernameError},
     settings::SettingsError,
     store::StoreError,
 };
@@ -148,6 +148,12 @@ impl From<RoleError> for ApiError {
 
 impl From<PolicyError> for ApiError {
     fn from(error: PolicyError) -> Self {
+        Self::Invalid(error.to_string())
+    }
+}
+
+impl From<FaultError> for ApiError {
+    fn from(error: FaultError) -> Self {
         Self::Invalid(error.to_string())
     }
 }

@@ -16,7 +16,7 @@ Version 0.4.1 closes the roadmap items that need no owner decision and no extern
 - REQ-085 (implemented): Every connection to a remote database and every node that the Cassandra driver discovers from a contact point follows the TLS rule of REQ-071 unless the operator opted out; the rule is applied in one place for all engines and tested for each engine.
 - REQ-086 (implemented): When the database opt-out of REQ-071 is set, the broker writes a warning at start-up saying that the database connection is not encrypted.
 - REQ-087 (implemented): At start-up the broker removes the documents and chunks of failed publications that no stored service version refers to, so their database space is given back.
-- REQ-088 (planned): Continuous integration fails when a Rust or Java dependency has any known security advisory, whatever its severity (cargo-deny for Rust, the OSV scanner for Java), or when a Rust or Java dependency has a licence outside the list accepted by the project (cargo-deny and the Java licence check).
+- REQ-088 (implemented): Continuous integration fails when a Rust or Java dependency has any known security advisory, whatever its severity (cargo-deny for Rust, the OSV scanner for Java), or when a Rust or Java dependency has a licence outside the list accepted by the project (cargo-deny and the Java licence check).
 - REQ-089 (implemented): The launcher gives the set-up token to the broker it starts in a file that only the operator's account can read, and the broker reads it from that file; the token is never on the command line or in an environment variable, so other local users cannot read it in the process list or the environment.
 - REQ-090 (implemented): The audit history (REQ-069) also records every configuration change made on the configuration page or by the command line (who, when, which setting, old and new value; passwords and tokens are never recorded), every team removal and every service reassignment (REQ-081, REQ-082).
 - REQ-091 (implemented): An administrator reloads the certificate and key from their configured files on the configuration page, without restarting the broker; a failed reload keeps the current certificate and gives the reason. The reload has no command-line equivalent: it is the one exception to REQ-050.
@@ -42,7 +42,7 @@ Version 0.4.1 closes the roadmap items that need no owner decision and no extern
 
 - REQ-106 (implemented): The container image job runs only after the Rust and Java jobs have passed.
 - REQ-107 (implemented): Pulls of the database images in continuous integration are retried, up to three attempts.
-- REQ-108 (planned): The workflow file is checked by a linter in continuous integration, so a broken workflow fails the checks before it runs.
+- REQ-108 (implemented): The workflow file is checked by a linter in continuous integration, so a broken workflow fails the checks before it runs.
 - REQ-109 (implemented): The Maven repository cache key changes each month, so dependency versions no longer used are dropped from the cache.
 - REQ-110 (implemented): The configuration page, the set-up page, the map, the API page and the history page are run in headless Firefox in continuous integration, including the new page fields; the run fails on a script error or a missing field.
 - REQ-111 (implemented): Tests cover the 30-second request header timeout and the refusal of TLS 1.2 clients.
@@ -68,3 +68,14 @@ Version 0.4.1 closes the roadmap items that need no owner decision and no extern
 - The history of configuration changes is kept without a time limit, like the other histories.
 - Not built in 0.4.1 (still planned): REQ-088 (dependency advisory and licence check in continuous integration), REQ-089 (set-up token kept off the launcher's command line), REQ-091 (certificate reload), REQ-108 (workflow lint). See the [roadmap](roadmap.md).
 - Continuous-integration requirements REQ-106, REQ-107 and REQ-109 are verified only from the workflow text and on local stand-ins, not yet by a run of the workflow on GitHub.
+
+## Requirements (1.1.0)
+
+- REQ-173 (implemented): No locked Rust dependency is a yanked version: `Cargo.lock` holds current versions of every crate. The check of REQ-088 reports a yanked version as a failure. Accepted when the lock file has no yanked crate and the check fails on a fixture with a yanked one.
+- REQ-175 (implemented): A broker reached over the network refuses MCP clients unless the name or address they use is in the accepted host names, which are the Host names of the HTTPS listener (REQ-093). A refused client gets the same answer as the other routes. Accepted when a test sends a listed Host name and an unlisted one, and only the listed one is served.
+- REQ-179 (planned, postponed from 1.1.0): The broker is built with one TLS crypto provider; no second provider is in its dependency tree. Postponed: the Cassandra driver brings a second provider, so the requirement cannot be met yet (see the roadmap). Accepted when the dependency tree of the broker shows one crypto provider crate, checked by the same quality gate as REQ-088.
+
+## Decisions (1.1.0)
+
+- REQ-088 and REQ-108 are in scope for 1.1.0 and implemented in it; the advisory-class gate and the owner's choice of blocking classes stay out (MINOR).
+- The yanked-version check is part of the REQ-088 gate (MINOR).

@@ -13,12 +13,15 @@
 
   <groupId>name.andrealorenzani.contractbroker.example</groupId>
   <artifactId>example-producer</artifactId>
-  <version>1.0.3</version>
+  <version>1.1.0</version>
   <name>example-producer</name>
   <description>Example service that other services call</description>
 
   <properties>
     <java.version>17</java.version>
+    <!-- The broker, over HTTPS at its default address. Its authority certificate comes from the
+         variable CONTRACTBROKER_CA_CERTIFICATE (or the JDK trust store): see ../README.md. -->
+    <contractbroker.url>https://127.0.0.1:8080</contractbroker.url>
   </properties>
 
   <dependencies>
@@ -44,7 +47,7 @@
         <artifactId>contract-maven-plugin</artifactId>
         <version>${project.version}</version>
         <configuration>
-          <brokerUrl>http://127.0.0.1:8080</brokerUrl>
+          <brokerUrl>${contractbroker.url}</brokerUrl>
           <environment>test</environment>
         </configuration>
         <executions>

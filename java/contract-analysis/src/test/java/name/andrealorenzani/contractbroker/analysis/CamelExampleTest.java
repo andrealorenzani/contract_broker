@@ -52,6 +52,6 @@ class CamelExampleTest {
             consumer);
     List<Call> calls = calling.clients().calls();
     assertEquals(1, calls.size(), calls + " / " + calling.clients().unresolved());
-    assertEquals("GET /bookings/{booking} -> BookingEngine", AnalysisSupport.describe(calls.get(0)));
+    assertEquals("GET /bookings/{booking} -> CamelBookingEngine", AnalysisSupport.describe(calls.get(0)));
   }
 }

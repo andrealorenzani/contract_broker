@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Configuration changes - Contract broker{% endblock %}
+{% block shell %} wide-page{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Configuration changes</h1>
+  <p>Shown to administrators, newest first. Passwords and tokens are never recorded.</p>
+</div>
+<nav class="filter-tabs" aria-label="Kind of change">
+  {% for tab in &tabs %}<a href="{{ tab.href }}"{% if tab.current %} aria-current="true"{% endif %}>{{ tab.label }}</a>{% endfor %}
+</nav>
+<div class="scroll">
+  <table>
+    <thead><tr><th>When</th><th>By</th><th>Kind</th><th>What</th><th>Before</th><th>After</th></tr></thead>
+    <tbody>
+    {% for change in changes %}
+      <tr>
+        <td class="nowrap"><time datetime="{{ change.at.to_rfc3339() }}">{{ change.at.format("%Y-%m-%d %H:%M:%S UTC") }}</time></td>
+        <td>{{ change.by }}</td>
+        <td>{{ change.kind }}</td>
+        <td>{{ change.subject }}</td>
+        <td>{{ change.old }}</td>
+        <td>{{ change.new }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">Nothing was changed.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

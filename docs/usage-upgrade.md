@@ -2,6 +2,8 @@
 
 ## Latest changes
 
+- **1.1.0** — a redesigned interface: a side menu per entry, six Configuration areas, History areas with their own addresses, a service page with the fault form and the verification results, a view-only API reference; fault severity and description in REST, MCP and the command line; response fields recorded for HttpClient 5 and Camel calls where the code gives a response type; the examples use HTTPS on the default port; one cargo feature per database engine. Breaking: see upgrading to 1.1.0.
+- **1.0.2** — a document uploaded with too many nested levels is refused instead of being accepted; a security update of a JSON library.
 - **1.0.1** — certificate form and renewal on the configuration page; plain HTTP off by default and only to `127.0.0.1`; a Gradle plugin; Camel 3 standalone, Camel YAML routes, `camel-ahc` and Kotlin analysed; trusted proxies and a per-address sign-in limit; outages declared through MCP.
 - **0.6.1** — every connection that leaves the machine is encrypted: the broker serves HTTPS only and has no plain listener for other machines; plain HTTP stays only on `127.0.0.1`, when asked with `--http-listen`; the new command `contract_broker certificate` makes a certificate authority and a server certificate signed by it, with their keys; the Maven plugin accepts a plain `http://` broker URL only to `127.0.0.1`.
 - **0.6.0** — Apache Camel 4 projects without Spring Boot and Camel routes written in XML are analysed by the Maven plugin; Spring Boot 3 projects with Camel 3 stop the build with a clear message; a splash screen per version is shown once per browser; community documents on GitHub and a project page with transparent pictures.
@@ -10,6 +12,16 @@
 - **0.4.1** — hardening: a sign-in lock after 5 failed attempts (15 minutes) and a registration limit of 10 per hour per client address; a `/health` route, the `contract_broker health` command and a container health check; certificate reload on the configuration page and an expiry warning at start-up; accepted host names for a reverse proxy; the set-up page shows why a database does not connect; configuration changes in the history; Spring Boot 4 projects and an optional `caCertificate` file in the Maven plugin; paged Cassandra and DynamoDB reads; pinned base images; the database TLS rule covers Cassandra nodes.
 
 Older changes: [changelog](changelog.md) and the release notes in [releases](../releases/).
+
+## Upgrading to 1.1.0
+
+- Breaking: a broker reached over the network refuses MCP clients unless the name or address they use is in the accepted host names of the HTTPS listener. Add the name that other machines use before they connect (see [broker](usage-broker.md)).
+- Breaking: a DynamoDB endpoint that is not a loopback address must use `https://`. A plain one is refused at set-up and at start-up, unless the database opt-out `CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true` is set (see [database](usage-database.md)).
+- A signed-out visit to `/config` goes to the sign-in page; `/history` opens the outages area.
+- `contract_broker admin fault list` has two new columns, the severity and the description. A fault set without a severity is `HIGH`.
+- The examples default to HTTPS on the broker's default port and trust the broker's certificate through `CONTRACTBROKER_CA_CERTIFICATE` (see [example](../example/README.md)).
+- The response fields of HttpClient 5, `camel-http` and `camel-ahc` calls are checked where the code gives a response type; a removed response field can now fail `verify` for these calls.
+- Cargo features: the default build still includes every database engine; a build can leave out the engines it does not need.
 
 ## Upgrading to 1.0.1
 

@@ -325,6 +325,12 @@ pub enum FaultCommand {
     Set {
         /// Service name.
         service: ServiceName,
+        /// What is wrong, at most 500 characters.
+        #[arg(long)]
+        description: Option<String>,
+        /// WARNING, HIGH or CRITICAL (HIGH when left out).
+        #[arg(long)]
+        severity: Option<String>,
     },
     /// Remove the mark.
     Clear {

@@ -77,3 +77,7 @@ Rules of the page:
 - The page is regenerated at release; between releases it shows the last release.
 - The Libraries section lists direct dependencies only (short page).
 - The owner settings above must be made once; without them the workflow deploys nothing.
+
+## Generated tables (1.1.0, planned)
+
+- The library table and the timeline of the page are written by `scripts/page-data.py` (Python 3, standard library only) from the POMs, `Cargo.toml` and the changelog, between the markers `<!-- generated:libraries -->` and `<!-- generated:timeline -->` (REQ-180, ADR-219). The page keeps no script. A test compares the marked blocks with the script output and finds no version typed by hand.

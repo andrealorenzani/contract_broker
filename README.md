@@ -1,8 +1,8 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-1.0.3-blue)
-![coverage](https://img.shields.io/badge/coverage-96.1%25-brightgreen)
-![java_coverage](https://img.shields.io/badge/java_coverage-88.0%25-green)
+![version](https://img.shields.io/badge/version-1.1.0-blue)
+![coverage](https://img.shields.io/badge/coverage-96.3%25-brightgreen)
+![java_coverage](https://img.shields.io/badge/java_coverage-94.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
 ![axum](https://img.shields.io/badge/axum-0.8.9-blue)
@@ -88,13 +88,13 @@ The steps below run a broker on your machine over HTTPS and publish one service 
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>1.0.3</version>
+     <version>1.1.0</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>1.0.3</version>
+     <version>1.1.0</version>
      <configuration>
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
@@ -123,7 +123,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
    ```groovy
    plugins {
-     id 'name.andrealorenzani.contractbroker' version '1.0.3'
+     id 'name.andrealorenzani.contractbroker' version '1.1.0'
    }
    ```
 
@@ -157,9 +157,9 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
 ## Latest changes
 
+- **1.1.0** — a new interface: a side menu for each top-menu entry, six Configuration areas, History areas with their own addresses, a service page with a fault form (severity and a description) and the verification results, and a view-only API reference; fault severity and description in REST, MCP and the command line; response fields checked for HttpClient 5 and Camel calls; the examples use HTTPS; one cargo feature per database engine. Breaking: MCP clients need an accepted host name, and a DynamoDB endpoint that is not loopback must use HTTPS; see [upgrading to 1.1.0](docs/usage-upgrade.md#upgrading-to-110).
 - **1.0.2** — a document uploaded with too many nested levels is refused instead of being accepted; a security update of a JSON library.
 - **1.0.1** — the configuration page has the certificate form: renew and reload the certificate without a restart; `contract_broker certificate --force` re-issues an expired or expiring authority; plain HTTP is off by default and only to `127.0.0.1`; a Gradle plugin on Maven Central; Apache Camel 3 standalone, Camel YAML routes, `camel-ahc` calls and Kotlin compiled classes are analysed; `caCertificate` takes a comma-separated list; trusted proxies and a per-address sign-in limit; an outage can be declared through MCP. Breaking: a key file readable by its group or by others stops the start.
-- **0.6.1** — every connection that leaves the machine is encrypted: the broker serves HTTPS only and does not start without a certificate; plain HTTP is kept only on `127.0.0.1`; the new `contract_broker certificate` command makes a certificate authority and a server certificate; the Maven plugin requires `https://` except for `127.0.0.1`; the project page has a Security section. Breaking: a plain `http://` broker URL other than `127.0.0.1` stops the build, and clients take the `ca.crt` file.
 
 Older changes: [changelog](docs/changelog.md) and the release notes in [releases](releases/).
 

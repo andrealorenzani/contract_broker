@@ -15,7 +15,11 @@ Design: [engines](architecture-storage.md), [outages](architecture-outage.md), [
 | `store/kv/` | key-value engines: `store.rs` implements the traits once over `KvBackend` (`memory.rs`, `redis.rs`, `dynamodb.rs`, `cassandra.rs`) |
 | `settings/database.rs` | `DatabaseSettings` (engine and fields), validation, the settings file form, database addresses |
 
+Each engine is a cargo feature (`postgres`, `mysql`, `sqlite`, `cassandra`, `dynamodb`, `redis`), all in the default build; `memory` is always compiled. The module, its driver and its arms in `AnyStore`, `AnyKv` and `provision` are behind that feature (`sql` is the part the three SQL engines share, not chosen by itself). A broker built with `cargo build --release --no-default-features --features sqlite` offers only its engines on the set-up page; settings or an address that name another engine are refused with a message naming the feature (`Engine::compiled`, `Engine::not_compiled`). The tests need the default features. The CI job `engines` compiles each engine alone, and none, without warnings.
+
 Migrations are embedded, one folder per SQL engine (`migrations/postgres`, `mysql`, `sqlite`). A released migration is never edited.
+
+A DynamoDB endpoint in plain HTTP to another machine is refused without the opt-out, when the fields are saved and before every connection (`DatabaseSettings::check_endpoint`); an endpoint given by the AWS environment is stopped at each request (`provision::EncryptedOnly`).
 
 ## Owner check, removal and reassignment
 
@@ -89,7 +93,7 @@ Command line: `config database set --engine <engine> ...`; the password, when th
 
 - `POST /api/v1/services/{service}/outage` (`api/map.rs`) uses the pure function `map::affected`, then `declare_outage` sets the mark and records the event.
 - Every set or clear of a mark takes an `Actor` and is recorded by the store itself, whichever route was used (REST, page, MCP, command line).
-- `GET /api/v1/history/outages` and `/history/broken-contracts` (`api/history.rs`; `service`, `limit` up to 500, `before`), page `/history`. Broken contracts are the failed runs; those of a removed service are copied to an archive first.
+- `GET /api/v1/history/outages` and `/history/broken-contracts` (`api/history.rs`; `service`, `limit` up to 500, `before`), pages `/history/outages` and `/history/broken`. Broken contracts are the failed runs; those of a removed service are copied to an archive first.
 - Severity: `@ContractProvider(severity = ...)` is read with the provider name by the plugin and sent as `calls[].severity`; PostgreSQL rows of older publications are rebuilt at start-up.
 
 ## Tests

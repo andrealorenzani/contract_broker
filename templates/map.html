@@ -1,44 +1,67 @@
 {% extends "base.html" %}
 {% block title %}Map - Contract broker{% endblock %}
-{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>
+  <script src="/static/map.js" defer></script>{% endblock %}
+{% block shell %} wide-page{% endblock %}
 {% block content %}
 <noscript><p>This page needs JavaScript.</p></noscript>
 <p id="message" role="status" hidden></p>
-<h1>Who calls whom</h1>
-<form id="map-filters" class="filters" method="post">
-  <fieldset>
-    <legend>Status (any of the selected)</legend>
-    <label class="check"><input type="checkbox" name="faulty"> Faulty</label>
-    <label class="check"><input type="checkbox" name="impacted"> Impacted</label>
-    <label class="check"><input type="checkbox" name="healthy"> Healthy</label>
-  </fieldset>
-  <label>Team <select name="team" id="map-team"><option value="">All teams</option></select></label>
-  <label>Service name <input name="name" type="search"></label>
-  <button id="map-clear" type="button">Clear filters</button>
-</form>
-<p id="map-state" role="status"></p>
+<div class="page-head"><h1>Who calls whom</h1></div>
+<section class="card">
+  <form id="map-filters" method="post">
+    <fieldset>
+      <legend>Status (any of the selected)</legend>
+      <label class="check"><input type="checkbox" name="faulty"> Faulty</label>
+      <label class="check"><input type="checkbox" name="impacted"> Impacted</label>
+      <label class="check"><input type="checkbox" name="healthy"> Healthy</label>
+    </fieldset>
+    <label>Team <select name="team" id="map-team"><option value="">All teams</option></select></label>
+    <label>Service name <input name="name" type="search"></label>
+    <button id="map-clear" type="button">Clear filters</button>
+  </form>
+  <p id="map-state" role="status" class="muted"></p>
+</section>
 <div class="map-layout">
-  <div id="map"></div>
+  <div id="map" class="card"></div>
   <aside>
-    <h2>Legend</h2>
-    <ul class="legend">
-      <li><span class="swatch caller"></span> yellow half of a line: near the caller</li>
-      <li><span class="swatch callee"></span> green half of a line: near the service called</li>
-      <li><span class="swatch faulty"></span> faulty service</li>
-      <li><span class="swatch red"></span> red notification: calls a faulty service</li>
-      <li><span class="swatch yellow"></span> yellow notification: called by a faulty service</li>
-    </ul>
-    <p>Each large circle is a team. Click a service to see its endpoints.</p>
-    <section id="fault-panel" hidden>
-      <h2>Faulty mark</h2>
-      <form id="fault-form" method="post">
-        <label>Service <select name="service" id="fault-service"></select></label>
-        <button id="fault-toggle" type="submit">Set faulty</button>
-      </form>
-      <p id="fault-state"></p>
+    <section class="card">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg> Faulty services</h2>
+      <ul id="faulty-list" class="faulty-list"></ul>
     </section>
-    <h2>Notifications</h2>
-    <ul id="notifications"></ul>
+    <section id="fault-panel" class="card" hidden>
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg> Faulty mark</h2>
+      <form id="fault-form" class="form-stack" method="post">
+        <label>Service <select name="service" id="fault-service"></select></label>
+        <label>Severity
+          <select name="severity" id="fault-severity"><option>WARNING</option><option selected>HIGH</option><option>CRITICAL</option></select>
+        </label>
+        <label><span>Why is it faulty? <span class="hint">(optional)</span></span>
+          <textarea id="fault-description" name="description" rows="3" maxlength="500"></textarea>
+          <span id="fault-count" class="hint"></span>
+        </label>
+        <div class="actions">
+          <button id="fault-toggle" class="mark" type="submit">Mark as faulty</button>
+          <button id="fault-clear" type="button" hidden>Clear fault</button>
+        </div>
+      </form>
+      <p id="fault-state" class="muted"></p>
+      <p><a id="fault-page" href="/">Open the service page</a></p>
+    </section>
+    <section class="card">
+      <h2>Notifications</h2>
+      <ul id="notifications"></ul>
+    </section>
+    <section class="card">
+      <h2>Legend</h2>
+      <ul class="legend">
+        <li><span class="swatch caller"></span> yellow half of a line: near the caller</li>
+        <li><span class="swatch callee"></span> green half of a line: near the service called</li>
+        <li><span class="swatch faulty"></span> faulty service</li>
+        <li><span class="swatch red"></span> red notification: calls a faulty service</li>
+        <li><span class="swatch yellow"></span> yellow notification: called by a faulty service</li>
+      </ul>
+      <p class="muted">Each large circle is a team. Click a service to see its endpoints.</p>
+    </section>
   </aside>
 </div>
 {% endblock %}

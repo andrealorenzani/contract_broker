@@ -21,6 +21,7 @@ pub const HISTORY_DEFAULT: i64 = 100;
 pub const HISTORY_MAX: i64 = 500;
 
 /// The failed runs of two sources as one page: newest first, one entry per identifier.
+#[cfg(feature = "sql")]
 pub(crate) fn merge_runs(
     mut runs: Vec<FailedRun>,
     more: Vec<FailedRun>,
@@ -104,6 +105,7 @@ impl EventKind {
         }
     }
 
+    #[cfg(feature = "sql")]
     pub(crate) fn from_db(value: &str) -> Self {
         match value {
             "set" => Self::Set,

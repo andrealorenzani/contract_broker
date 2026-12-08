@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Outages - Contract broker{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Outages and faulty marks</h1>
+  <p>The newest entries first. Entries cannot be changed or removed. Older ones are returned by the REST API.</p>
+</div>
+{% if let Some(service) = &only %}<p class="only">Only <a href="/services/{{ service }}">{{ service }}</a>. <a href="?">Show every service</a></p>{% endif %}
+<div class="scroll">
+  <table>
+    <thead><tr><th>When</th><th>Service</th><th>Event</th><th>By</th><th>Severity</th><th>Affected</th></tr></thead>
+    <tbody>
+    {% for entry in outages %}
+      <tr>
+        <td class="nowrap"><time datetime="{{ entry.at.to_rfc3339() }}">{{ entry.at.format("%Y-%m-%d %H:%M:%S UTC") }}</time></td>
+        <td><a href="/services/{{ entry.service }}">{{ entry.service }}</a></td>
+        <td><span class="badge {{ entry.tone }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ entry.icon }}"/></svg>{{ entry.event }}</span></td>
+        <td>{{ entry.by }}</td>
+        <td>{% if let Some(severity) = entry.severity %}<span class="badge {{ severity.as_str()|lower }}">{{ severity.as_str() }}</span>{% else %}-{% endif %}</td>
+        <td>{% for line in &entry.affected %}<div>{{ line }}</div>{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">Nothing was declared.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

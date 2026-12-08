@@ -299,6 +299,34 @@ fn the_examples_run_their_checks_without_any_setting_to_switch_them_on() {
     assert!(readme.contains("-Dcontractbroker.skip=true"));
 }
 
+// covers: REQ-176
+#[test]
+fn the_examples_reach_the_broker_over_https_at_its_default_address() {
+    let address = format!("https://{}", contract_broker::settings::DEFAULT_LISTEN);
+    for example in ["producer", "consumer", "camel-producer", "camel-consumer"] {
+        let pom = read(&format!("example/{example}/pom.xml"));
+        let property = format!("<contractbroker.url>{address}</contractbroker.url>");
+        assert!(pom.contains(&property), "{example}");
+        assert!(
+            pom.contains("<brokerUrl>${contractbroker.url}</brokerUrl>"),
+            "{example}"
+        );
+        assert_eq!(pom.matches("<brokerUrl>").count(), 1, "{example}");
+        // The trust comes from the machine, never from a path written in a shared file.
+        assert!(!pom.contains("<caCertificate>"), "{example}");
+    }
+    let readme = read("example/README.md");
+    for step in [
+        address.as_str(),
+        "contract_broker certificate",
+        "contract_broker serve --tls-cert",
+        "export CONTRACTBROKER_CA_CERTIFICATE=\"$PWD/local-tls/ca.crt\"",
+    ] {
+        assert!(readme.contains(step), "{step}");
+    }
+    assert!(!readme.contains("http://127.0.0.1:8080"));
+}
+
 // covers: REQ-041, REQ-043, REQ-145, REQ-147
 #[test]
 fn empty_certificate_variables_leave_the_container_without_a_pair_and_it_stops() {
@@ -365,6 +393,58 @@ fn the_build_fails_on_known_advisories_and_unaccepted_licences() {
             "     (Apache-2.0) a (g:a:1)\n     (SSPL) b (g:b:1)\n"
         ));
         assert!(!check("nothing\n"));
+    }
+}
+
+// covers: REQ-173
+#[test]
+fn a_yanked_version_fails_the_dependency_check() {
+    let deny = read("deny.toml");
+    assert!(
+        instructions(&deny)
+            .iter()
+            .any(|l| l == r#"yanked = "deny""#)
+    );
+    // The proof on a locked yanked version needs cargo-deny and the registry: it runs in CI,
+    // on this fixture.
+    let lock = read("tests/fixtures/yanked/Cargo.lock");
+    assert!(lock.contains("name = \"pin-project-lite\"\nversion = \"0.2.18\""));
+    let workflow = read(".github/workflows/build.yml");
+    for step in [
+        "--manifest-path tests/fixtures/yanked/Cargo.toml",
+        "grep -F 'error[yanked]'",
+    ] {
+        assert!(workflow.contains(step), "{step}");
+    }
+}
+
+// covers: REQ-088, REQ-108
+#[test]
+fn whatever_publishes_waits_for_the_workflow_lint_and_the_dependency_check() {
+    let workflow = read(".github/workflows/build.yml");
+    let needs = |job: &str| {
+        let from = workflow
+            .find(&format!("\n  {job}:\n"))
+            .unwrap_or_else(|| panic!("job {job}"));
+        workflow[from..]
+            .lines()
+            .skip(2)
+            // Up to the next job.
+            .take_while(|line| line.starts_with("    ") || line.is_empty())
+            .find_map(|line| line.strip_prefix("    needs: ["))
+            .unwrap_or_else(|| panic!("{job} needs nothing"))
+            .trim_end_matches(']')
+            .split(", ")
+            .collect::<Vec<_>>()
+    };
+    for job in ["build", "java"] {
+        for gate in ["workflow-lint", "advisories"] {
+            assert!(needs(job).contains(&gate), "{job} needs {gate}");
+        }
+    }
+    // Through the java job.
+    for job in ["container", "maven-central"] {
+        assert!(needs(job).contains(&"java"), "{job}");
     }
 }
 
@@ -442,7 +522,116 @@ fn the_example_run_builds_the_plugin_and_checks_what_the_consumer_saw() {
         "for project in producer consumer; do",
         "services/example-producer/consumers?environment=test",
         "Contract verification: [1-9][0-9]* passed, 0 warning",
+        "checked consumer",
+        // covers: REQ-176
+        "for project in camel-producer camel-consumer; do",
+        "checked camel-consumer",
+        r#"url="https://127.0.0.1:$port""#,
+        r#"export CONTRACTBROKER_CA_CERTIFICATE="$work/tls/ca.crt""#,
     ] {
         assert!(script.contains(expected), "{expected}");
     }
+}
+
+/// Whether the rules of the Docker ignore file leave this path in the build context: the last
+/// rule that matches decides, and a rule on a folder decides for what is in it.
+fn sent_to_the_image_build(rules: &[String], path: &str) -> bool {
+    fn matches(pattern: &[&str], path: &[&str]) -> bool {
+        match pattern.split_first() {
+            None => true,
+            Some((&"**", rest)) => (0..=path.len()).any(|skip| matches(rest, &path[skip..])),
+            Some((first, rest)) => path.split_first().is_some_and(|(name, below)| {
+                let same = match first.split_once('*') {
+                    Some((start, end)) => name.starts_with(start) && name.ends_with(end),
+                    None => first == name,
+                };
+                same && matches(rest, below)
+            }),
+        }
+    }
+    let path: Vec<&str> = path.split('/').collect();
+    rules.iter().fold(true, |sent, rule| {
+        let (keeps, pattern) = match rule.strip_prefix('!') {
+            Some(pattern) => (true, pattern),
+            None => (false, rule.as_str()),
+        };
+        let pattern: Vec<&str> = pattern.split('/').collect();
+        if matches(&pattern, &path) {
+            keeps
+        } else {
+            sent
+        }
+    })
+}
+
+// covers: REQ-177
+#[test]
+fn the_image_build_receives_the_splash_picture_the_changelog_and_the_release_notes() {
+    let rules = instructions(&read(".dockerignore"));
+    let copies: Vec<String> = instructions(&read("Dockerfile"))
+        .into_iter()
+        .filter_map(|line| line.strip_prefix("COPY ").map(str::to_owned))
+        .collect();
+    let mut needed = vec![
+        "assets/images/splash_screen.png".to_owned(),
+        "docs/changelog.md".to_owned(),
+    ];
+    let releases = Path::new(env!("CARGO_MANIFEST_DIR")).join("releases");
+    for release in std::fs::read_dir(releases).unwrap().map(Result::unwrap) {
+        if release.path().is_dir() {
+            let name = release.file_name().into_string().unwrap();
+            needed.push(format!("releases/{name}/RELEASE_NOTES.md"));
+        }
+    }
+    assert!(needed.len() > 2, "a release exists");
+    for path in &needed {
+        assert!(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(path).is_file(),
+            "{path}"
+        );
+        assert!(sent_to_the_image_build(&rules, path), "ignored: {path}");
+        let copied = copies.iter().any(|copy| {
+            let source = copy.split(' ').next().unwrap_or_default();
+            path == source || path.starts_with(&format!("{source}/"))
+        });
+        assert!(copied, "not copied: {path}");
+    }
+    // The rules are read as Docker reads them: the rest of a release stays out.
+    for left_out in ["releases/1.0.0 - a/sources.zip", "docs/code.md", "a/b.key"] {
+        assert!(!sent_to_the_image_build(&rules, left_out), "{left_out}");
+    }
+}
+
+// covers: REQ-178
+#[test]
+fn the_workflow_compiles_each_engine_alone_before_anything_is_published() {
+    let workflow = read(".github/workflows/build.yml");
+    let (_, rest) = workflow
+        .split_once("\n  engines:\n")
+        .expect("an engines job");
+    let (job, _) = rest.split_once("\n  workflow-lint:\n").expect("a next job");
+    let manifest = read("Cargo.toml");
+    let features = manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("default = ["))
+        .expect("default features")
+        .trim_end_matches(']');
+    let each = job
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("for engine in "))
+        .expect("a loop over the engines");
+    for feature in features.split(", ") {
+        let name = feature.trim_matches('"');
+        assert!(
+            each.split([' ', ';']).any(|word| word == name),
+            "{name}: {each}"
+        );
+    }
+    for expected in [
+        "cargo check --locked --no-default-features --features \"$engine\"",
+        "cargo build --locked --no-default-features --features sqlite",
+    ] {
+        assert!(job.contains(expected), "{expected}");
+    }
+    assert!(workflow.contains("needs: [check, engines, workflow-lint, advisories]"));
 }

@@ -7,7 +7,7 @@
   <parent>
     <groupId>name.andrealorenzani.contractbroker</groupId>
     <artifactId>contract-broker-parent</artifactId>
-    <version>1.0.3</version>
+    <version>1.1.0</version>
   </parent>
 
   <artifactId>contract-maven-plugin</artifactId>
@@ -108,6 +108,19 @@
       <groupId>com.squareup.okhttp3</groupId>
       <artifactId>okhttp-jvm</artifactId>
       <version>${okhttp.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- Of the fixtures that call with Camel and Apache HttpClient 5. -->
+    <dependency>
+      <groupId>org.apache.camel</groupId>
+      <artifactId>camel-core-model</artifactId>
+      <version>${camel.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
+      <version>${httpclient5.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>

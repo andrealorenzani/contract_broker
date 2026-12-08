@@ -17,11 +17,11 @@ use crate::{
         TeamCommand, TokenCommand, UserCommand,
     },
     control, map,
-    model::{Engine, Username},
+    model::{Engine, FaultDetails, FaultError, Username},
     settings::{Context, DatabaseConfig, DatabaseSettings, SettingsError},
     store::{
-        AccountStore, Actor, AdminStore, AuditEvent, MapStore, SecurityStore, StoreError,
-        TokenInfo, User, postgres::PoolSettings, provision,
+        AccountStore, Actor, AdminStore, AuditEvent, MapStore, PoolSettings, SecurityStore,
+        StoreError, TokenInfo, User, provision,
     },
 };
 
@@ -37,6 +37,9 @@ pub enum AdminError {
     /// The operating system gave no random bytes.
     #[error("no random numbers from the operating system: {0}")]
     Random(String),
+    /// The details of a fault are refused.
+    #[error(transparent)]
+    Fault(#[from] FaultError),
     /// The password given is refused.
     #[error(transparent)]
     Policy(#[from] PolicyError),
@@ -227,7 +230,7 @@ async fn fault<S: MapStore>(store: &S, command: FaultCommand) -> Result<String, 
     Ok(match command {
         FaultCommand::List => {
             let built = map::build(store.map_data().await?);
-            let mut lines = vec!["service\tset by\tset at".to_owned()];
+            let mut lines = vec!["service\tset by\tset at\tseverity\tdescription".to_owned()];
             lines.extend(
                 built
                     .services
@@ -235,10 +238,13 @@ async fn fault<S: MapStore>(store: &S, command: FaultCommand) -> Result<String, 
                     .filter_map(|s| s.faulty.as_ref())
                     .map(|fault| {
                         format!(
-                            "{}\t{}\t{}",
+                            "{}\t{}\t{}\t{}\t{}",
                             fault.service,
                             fault.set_by,
-                            fault.set_at.to_rfc3339()
+                            fault.set_at.to_rfc3339(),
+                            fault.severity.as_str(),
+                            // One line of the table per fault.
+                            fault.description.replace(['\n', '\t'], " ")
                         )
                     }),
             );
@@ -250,8 +256,15 @@ async fn fault<S: MapStore>(store: &S, command: FaultCommand) -> Result<String, 
             }));
             lines.join("\n")
         }
-        FaultCommand::Set { service } => {
-            store.set_fault(&service, &Actor::Operator).await?;
+        FaultCommand::Set {
+            service,
+            description,
+            severity,
+        } => {
+            let details = FaultDetails::new(description, severity.as_deref())?;
+            store
+                .set_fault(&service, &Actor::Operator, &details)
+                .await?;
             format!("{service} is marked as faulty")
         }
         FaultCommand::Clear { service } => {

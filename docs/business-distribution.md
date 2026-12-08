@@ -21,3 +21,11 @@ Two things help a team adopt the project: a working example of the producer and 
 
 - Until the owner completes the namespace and the key, the first release cannot publish to Maven Central; the publication step fails (assumption: the GitHub release is not blocked by it).
 - The Maven Central publication (REQ-060) is written but has never run: it is proven only at the first `v*` tag.
+
+## Requirements (1.1.0)
+
+- REQ-176 (implemented): The example projects in `example/` (Spring Boot producer and consumer, and the Camel pair of REQ-122) default to HTTPS on the broker's default port, and trust the broker's certificate through the plugin setting of REQ-154 (or the JDK trust store when the certificate is in it). `example/README.md` and the README give the steps for this default. Accepted when every example runs its checks against a broker started with the defaults of the usage steps, and a test reads the example settings and finds no `http://` broker address.
+
+## Decisions (1.1.0)
+
+- The examples follow the HTTPS defaults of REQ-043, REQ-145 and REQ-148 (MINOR); no example is added, and the Gradle example stays out of 1.1.0 (it needs a Gradle download and a layout choice).

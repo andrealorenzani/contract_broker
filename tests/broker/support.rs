@@ -4,9 +4,11 @@
 //! One PostgreSQL container shared by the tests that run at the same time, one database per test.
 
 use std::{
+    cell::RefCell,
+    io::Write,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, PoisonError, Weak,
+        Arc, Mutex, Once, PoisonError, Weak,
         atomic::{AtomicU32, Ordering},
     },
     time::Duration,
@@ -406,4 +408,49 @@ pub fn clients(service: &str, version: &str, providers: &[&str]) -> Value {
         .collect();
     json!({"schemaVersion": 1, "service": service, "version": version, "calls": calls,
            "unresolved": []})
+}
+
+thread_local! {
+    /// The log lines of this thread, while a test collects them.
+    static LOG: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+}
+
+/// Writes into the collection of the thread that logs.
+struct Log;
+
+impl Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        LOG.with_borrow_mut(|log| {
+            if let Some(log) = log {
+                log.extend_from_slice(bytes);
+            }
+        });
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Starts collecting the log of this thread (a test's runtime runs on its own thread).
+///
+/// One subscriber for the whole process: with a subscriber per thread, a log line first reached
+/// by another test at that moment could be remembered as one nobody listens to.
+pub fn collect_log() {
+    static INSTALL: Once = Once::new();
+    INSTALL.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .with_ansi(false)
+            .with_writer(|| Log)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("the only subscriber");
+    });
+    LOG.set(Some(Vec::new()));
+}
+
+/// What this thread has logged since `collect_log`.
+pub fn collected_log() -> String {
+    String::from_utf8(LOG.take().expect("the log is collected")).expect("the log is UTF-8")
 }

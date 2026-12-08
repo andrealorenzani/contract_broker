@@ -88,4 +88,6 @@ flowchart LR
 
 - 1.0.1 (planned; ADR-182 to ADR-201): certificates from the configuration page (form, renewal with the same authority key, reload); key-file rules for Windows and containers; set-up token kept out of arguments and URLs; administrators never locked by the account rule, a per-address sign-in limit, trusted proxies; API versions read from the path; a repeated publication writes only a change; Camel YAML, Camel 3 standalone and camel-ahc in the plugin; a Gradle plugin (Groovy and Kotlin scripts) on a shared runner module; outage declared over MCP. No new runtime dependency in the broker except `windows-sys` on Windows; Java adds the Gradle API (compile-only) and `kotlinx-metadata-jvm`.
 
+- 1.1.0 (planned; ADR-202 to ADR-220): the interface redesign (side menus per entry, one page per configuration area, Swagger-style OpenAPI reference rendered by the broker, service page with fault details and icon-marked verification results, light and dark themes); fault severity and description stored with the fault; security gate with yanked crates and one TLS provider; examples over HTTPS; engine feature flags; aggregate Java coverage.
+
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

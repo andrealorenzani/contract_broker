@@ -17,7 +17,7 @@ The Maven plugin reads three more HTTP libraries from the compiled classes. Each
 - Request objects with a constant URI: `HttpGet`, `HttpPost`, `HttpPut`, `HttpPatch`, `HttpDelete`, `HttpHead`, `HttpOptions`, `HttpTrace`, and `ClassicRequestBuilder.get`, `post` and the other verbs with `build()`; `addParameter` and `addHeader` add query and header names.
 - The call is recorded at `CloseableHttpClient.execute(ClassicHttpRequest)`, and at `execute(HttpHost, ...)` with a constant host.
 - Provider name: `@ContractProvider` as in REQ-014.
-- **Not in 0.5.0**: the asynchronous API, HttpClient 4, and the response fields (the call is recorded without them, as for OkHttp).
+- **Not in 0.5.0**: the asynchronous API, HttpClient 4, and the response fields (the call is recorded without them, as for OkHttp; the fields are recorded from 1.1.0, REQ-181).
 
 ## Retrofit (REQ-121)
 
@@ -30,7 +30,7 @@ The Maven plugin reads three more HTTP libraries from the compiled classes. Each
 
 - **Camel with and without the Spring Boot starter** (MINOR, business): the plugin already reads Spring Boot projects; standalone Camel 4 and the XML DSL are built in 0.6.0; the YAML DSL is postponed.
 - **Models inside the existing analysis, no runtime dependency**: the three libraries are test-scope libraries of the fixtures; the shipped plugin gains no dependency (ADR-148).
-- **Response fields not recorded for HttpClient 5 and Camel** (TECHNICAL, ADR-143 and ADR-144): a breaking change of a response field used by a consumer is not detected for these calls; the same limit as OkHttp. Reason: response types need a deeper trace of the deserialiser than one method.
+- **Response fields for HttpClient 5 and Camel** (TECHNICAL, ADR-143 and ADR-144): recorded from 1.1.0 where the code gives a response type (REQ-181); before, a breaking change of a response field used by a consumer was not detected for these calls, the same limit as OkHttp. Reason of that earlier limit: response types need a deeper trace of the deserialiser than one method.
 - **Camel placeholders `{{key}}` read like `${key}`** (ADR-142): the same configuration files and rules as REQ-012; Camel's runtime property component is not run.
 
 ## Security

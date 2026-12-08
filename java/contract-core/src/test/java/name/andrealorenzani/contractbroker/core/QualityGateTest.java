@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 /** The settings of the Java quality gates; coverage itself is measured by the build scripts. */
 class QualityGateTest {
   private static final Path JAVA = Path.of("..");
+  private static final String REPORT = "contract-coverage";
 
   private static String first(Path file, String pattern) throws Exception {
     Matcher matcher = Pattern.compile(pattern).matcher(Files.readString(file));
@@ -36,14 +37,29 @@ class QualityGateTest {
         first(JAVA.resolve("pom.xml"), "contract-broker-parent</artifactId>\\s*<version>([^<]+)<"));
     Matcher modules = Pattern.compile("<module>([^<]+)</module>").matcher(parent);
     List<String> names = modules.results().map(r -> r.group(1)).toList();
-    assertEquals(8, names.size(), names.toString());
+    assertEquals(9, names.size(), names.toString());
+    assertTrue(names.contains(REPORT), names.toString());
+    String report = Files.readString(JAVA.resolve(REPORT).resolve("pom.xml"));
     for (String module : names) {
       Path pom = JAVA.resolve(module).resolve("pom.xml");
       assertEquals(
           version,
           first(pom, "contract-broker-parent</artifactId>\\s*<version>([^<]+)<"),
           module);
+      if (module.equals(REPORT)) {
+        continue;
+      }
       assertTrue(!Files.readString(pom).contains("jacoco"), module + " changes the gate");
+      // A module with classes that the report does not depend on would not be counted.
+      if (Files.isDirectory(JAVA.resolve(module).resolve("src/main"))) {
+        assertTrue(
+            report.contains("<artifactId>" + module + "</artifactId>"),
+            module + " is missing from the report");
+      }
     }
+    // The report module only joins the results: it excludes nothing and skips nothing.
+    assertTrue(report.contains("<goal>report-aggregate</goal>"), report);
+    assertTrue(!report.contains("<exclude") && !report.contains("<include"), report);
+    assertTrue(!report.contains("<configuration>") && !report.contains("jacoco.skip"), report);
   }
 }

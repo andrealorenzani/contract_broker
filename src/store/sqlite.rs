@@ -8,8 +8,8 @@ use std::path::Path;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 
-use super::{DatabaseInfo, Result, StoreError, postgres::PoolSettings};
-use crate::model::Engine;
+use super::{DatabaseInfo, PoolSettings, Result, StoreError};
+use crate::model::{Engine, FaultDetails};
 
 type Db = sqlx::Sqlite;
 
@@ -29,8 +29,11 @@ const UPSERT_DEPLOYMENT: &str = "INSERT INTO deployments
     ON CONFLICT (service, environment)
     DO UPDATE SET version = excluded.version, token_id = excluded.token_id,
                   deployed_at = excluded.deployed_at";
-const UPSERT_FAULT: &str = "INSERT INTO faults (service, set_by, set_at) VALUES (?, ?, ?)
-    ON CONFLICT (service) DO UPDATE SET set_by = excluded.set_by, set_at = excluded.set_at";
+const UPSERT_FAULT: &str = "INSERT INTO faults (service, set_by, set_at, description, severity)
+        VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (service)
+    DO UPDATE SET set_by = excluded.set_by, set_at = excluded.set_at,
+                  description = excluded.description, severity = excluded.severity";
 
 const LOCK_LIMIT: &str = "INSERT INTO limits (name, state, expires_at) VALUES (?, '', 0)
     ON CONFLICT (name) DO UPDATE SET name = excluded.name";

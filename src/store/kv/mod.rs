@@ -18,9 +18,12 @@
 //! - `blobs/<id>#<n>`: documents, and records too large for one item, in chunks;
 //! - `faults/<service>`, `events/<service>`, `runs/<service>`, `publications/<service>`.
 
+#[cfg(feature = "cassandra")]
 pub mod cassandra;
+#[cfg(feature = "dynamodb")]
 pub mod dynamodb;
 pub mod memory;
+#[cfg(feature = "redis")]
 pub mod redis;
 mod security;
 mod store;
@@ -34,9 +37,12 @@ use std::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{DatabaseInfo, Result, StoreError};
+#[cfg(feature = "cassandra")]
 pub use cassandra::{CassandraBackend, CassandraOptions};
+#[cfg(feature = "dynamodb")]
 pub use dynamodb::DynamoBackend;
 pub use memory::MemoryBackend;
+#[cfg(feature = "redis")]
 pub use redis::RedisBackend;
 
 /// Largest value of one item (DynamoDB refuses items over 400 KB).
@@ -44,6 +50,7 @@ const CHUNK: usize = 300_000;
 /// Attempts of a compare-and-set before giving up.
 const ATTEMPTS: u32 = 500;
 /// Items an engine asks of its database at a time.
+#[cfg(any(feature = "cassandra", feature = "dynamodb"))]
 const PAGE: u16 = 500;
 /// Collection of the chunks.
 const BLOBS: &str = "blobs";
@@ -148,10 +155,13 @@ pub enum AnyKv {
     /// In memory.
     Memory(MemoryBackend),
     /// Redis.
+    #[cfg(feature = "redis")]
     Redis(RedisBackend),
     /// DynamoDB.
+    #[cfg(feature = "dynamodb")]
     Dynamo(Box<DynamoBackend>),
     /// Cassandra.
+    #[cfg(feature = "cassandra")]
     Cassandra(Box<CassandraBackend>),
 }
 
@@ -159,8 +169,11 @@ macro_rules! each {
     ($self:ident, $backend:ident => $call:expr) => {
         match $self {
             AnyKv::Memory($backend) => $call,
+            #[cfg(feature = "redis")]
             AnyKv::Redis($backend) => $call,
+            #[cfg(feature = "dynamodb")]
             AnyKv::Dynamo($backend) => $call,
+            #[cfg(feature = "cassandra")]
             AnyKv::Cassandra($backend) => $call,
         }
     };

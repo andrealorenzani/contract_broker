@@ -9,8 +9,8 @@ use sqlx::{
     mysql::{MySqlConnectOptions, MySqlPoolOptions},
 };
 
-use super::{DatabaseInfo, Result, StoreError, postgres::PoolSettings};
-use crate::model::{DatabaseName, Engine};
+use super::{DatabaseInfo, PoolSettings, Result, StoreError};
+use crate::model::{DatabaseName, Engine, FaultDetails};
 
 type Db = sqlx::MySql;
 
@@ -29,8 +29,10 @@ const UPSERT_DEPLOYMENT: &str = "INSERT INTO deployments
         (service, environment, version, token_id, deployed_at) VALUES (?, ?, ?, ?, ?) AS n
     ON DUPLICATE KEY UPDATE version = n.version, token_id = n.token_id,
                             deployed_at = n.deployed_at";
-const UPSERT_FAULT: &str = "INSERT INTO faults (service, set_by, set_at) VALUES (?, ?, ?) AS n
-    ON DUPLICATE KEY UPDATE set_by = n.set_by, set_at = n.set_at";
+const UPSERT_FAULT: &str = "INSERT INTO faults (service, set_by, set_at, description, severity)
+        VALUES (?, ?, ?, ?, ?) AS n
+    ON DUPLICATE KEY UPDATE set_by = n.set_by, set_at = n.set_at,
+                            description = n.description, severity = n.severity";
 
 fn inserted_id(done: &sqlx::mysql::MySqlQueryResult) -> i64 {
     i64::try_from(done.last_insert_id()).unwrap_or(i64::MAX)

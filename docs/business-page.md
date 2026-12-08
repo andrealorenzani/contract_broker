@@ -39,3 +39,7 @@ Title and links, introduction, `Thought for Maven and Spring`, `Incident trackin
 
 - The page is generated at release; between releases it shows the last release and the date of that release.
 - GitHub Pages must be enabled in the repository settings by the owner (external setting).
+
+## Requirements (1.1.0)
+
+- REQ-180 (implemented): The libraries table and the timeline of the project page are produced by a script from the POMs, `Cargo.toml` and the changelog, not typed by hand. Accepted when the script's output lists the library versions of the POMs and the release entries of the changelog, and a test finds no version typed in the page source that the script did not produce.

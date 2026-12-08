@@ -42,7 +42,9 @@ graph TD
   web --> session
   web --> rights
   web --> splash
+  web --> map
   ui --> splash
+  ui --> rights
   mcp --> session
   session --> auth
   session --> rights
@@ -88,8 +90,8 @@ secondary edges; the complete list (from the `use crate::` lines outside the tes
 | `settings` (with `settings/`) | config, model, store, transport |
 | `store` (with `store/`) | map, model, settings, throttle, transport |
 | `transport` (with `transport/`) | config, error, settings |
-| `ui` | api, session, splash, store, web |
-| `web` | api, error, model, rights, session, splash, store, ui |
+| `ui` | api, model, rights, session, splash, store, web |
+| `web` (with `web/service`) | api, error, map, model, rights, session, splash, store, ui |
 | `model`, `splash`, `throttle` | nothing |
 
 Cycles that exist on purpose: `api` with `web`, `health` and `mcp` (their handlers share

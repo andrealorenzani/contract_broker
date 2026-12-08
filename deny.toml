@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Supply-chain gate (REQ-088): `cargo deny check advisories licenses`.
+# Supply-chain gate (REQ-088, REQ-173): `cargo deny check advisories licenses`.
 
 [graph]
 all-features = true
 
 [advisories]
+# A locked version that its author withdrew fails the check (REQ-173).
+yanked = "deny"
 # Maintenance notices are not vulnerabilities: they do not fail the check.
 unmaintained = "none"
 # Every vulnerability advisory fails the check. An accepted one is listed here with its reason:

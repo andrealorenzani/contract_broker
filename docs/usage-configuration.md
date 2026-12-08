@@ -39,10 +39,10 @@ When the database has no administrator, the broker creates the account `admin` w
 ## Configuration page
 
 - `/login`: sign-in.
-- `/config`: the account panel for every role; teams, services and write tokens for `writer` and `admin`; users, roles and passwords, and the read-only settings for `admin`.
+- `/config`: the Configuration entry, with a side menu of six areas, each at its own address: `/config/teams` (teams and write tokens, for `writer` and `admin`), `/config/users` (users, roles and passwords, for `admin`), `/config/running` (running settings), `/config/database`, `/config/startup` (start-up settings) and `/config/certificates` (the settings areas, for `admin`). The account panel is shown to every role. A signed-out visit to `/config` goes to the sign-in page.
 - `/` and the service pages: the data pages, for `reader` and higher.
 - A team has one active write token. The page replaces it in one step and shows the new token once.
-- The settings (listen address, transport mode, certificate path, body limit, pool size, request timeout, database host and name) are shown but not changed on the page: change the environment and restart the broker. The page never shows the database password or a token.
+- A database setting takes effect at once, after a connection test. The other settings (listen address, certificate and key, loopback plain HTTP port, body limit, pool size, request timeout) take effect at the next start. The page never shows the database password or a token.
 
 ## Teams and tokens
 
@@ -59,6 +59,9 @@ contract_broker admin team add payments-team
 contract_broker admin service assign billing payments-team   # administrator: moves the service to the team
 contract_broker admin team remove payments-team      # deletes its services and data; the name stays reserved
 contract_broker admin token issue payments-team      # prints the token once
+contract_broker admin fault list                     # faulty services, severity and description
+contract_broker admin fault set billing --severity HIGH --description "timeouts"
+contract_broker admin fault clear billing
 contract_broker admin token list
 contract_broker admin token revoke 3
 contract_broker admin user list

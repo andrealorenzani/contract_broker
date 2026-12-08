@@ -59,6 +59,14 @@ The broker is the shared store of contracts. It is a Rust web service in the rep
 - A token or password sent over plain HTTP on `127.0.0.1`, when the loopback listener is switched on, can be read by other programs on that same machine (REQ-045, accepted exception, user decision at 0.6.1).
 - Reads need no token, so any machine that reaches the broker over HTTPS can read every contract (0.4.0, user decision Q1, kept).
 - The broker does not start without a certificate and key (REQ-147); its only plain HTTP listener is the loopback one on `127.0.0.1`, off by default and not encrypted when the operator switches it on (REQ-044, user answer).
+
+## Requirements (1.1.0)
+
+- REQ-177 (implemented): The container image build receives everything the image needs: the splash picture, the changelog and the release notes of each release folder (`releases/*/RELEASE_NOTES.md`). The build context does not exclude them. Accepted when a test reads the Docker ignore file and the Dockerfile and finds each of these paths included.
+
+## Decisions (1.1.0)
+
+- The release-process items (the order of the release clean-up and of the tag) are changes to the development process, not product requirements; they are not part of this version (MINOR).
 - Last publish wins (REQ-008): a re-published version can change without a new version number.
 - The certificate is self-signed by the local authority of REQ-146 (no trusted authority); it expires after its validity (365 days by default), and the broker then stops at start-up until a new one is made. A renewed certificate takes effect after a restart.
 - A deployment behind a reverse proxy is supported only when the broker serves HTTPS itself, or when the proxy and the broker share a machine (REQ-044).

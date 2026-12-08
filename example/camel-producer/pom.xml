@@ -13,12 +13,15 @@
 
   <groupId>name.andrealorenzani.contractbroker.example</groupId>
   <artifactId>example-camel-producer</artifactId>
-  <version>1.0.3</version>
+  <version>1.1.0</version>
   <name>example-camel-producer</name>
   <description>Camel service that other services call</description>
 
   <properties>
     <java.version>17</java.version>
+    <!-- The broker, over HTTPS at its default address. Its authority certificate comes from the
+         variable CONTRACTBROKER_CA_CERTIFICATE (or the JDK trust store): see ../README.md. -->
+    <contractbroker.url>https://127.0.0.1:8080</contractbroker.url>
     <!-- The last Camel line that runs on Spring Boot 3.5: 4.19 and later need Spring Boot 4 and JDK 21. -->
     <camel.version>4.18.6</camel.version>
   </properties>
@@ -66,7 +69,7 @@
         <artifactId>contract-maven-plugin</artifactId>
         <version>${project.version}</version>
         <configuration>
-          <brokerUrl>http://127.0.0.1:8080</brokerUrl>
+          <brokerUrl>${contractbroker.url}</brokerUrl>
           <environment>test</environment>
         </configuration>
         <executions>

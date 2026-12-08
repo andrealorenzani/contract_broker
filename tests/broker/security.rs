@@ -253,15 +253,24 @@ async fn configuration_changes_are_in_the_history_without_secrets() {
     assert_eq!(find("old").kind, AuditKind::TeamRemoved);
 
     // Administrators see them on the history page; readers do not.
-    let page = app.browse(&admin, Method::GET, "/history", None).await;
+    let page = app
+        .browse(&admin, Method::GET, "/history/changes", None)
+        .await;
     assert!(page.text.contains("role of target"), "{}", page.text);
     let filtered = app
-        .browse(&admin, Method::GET, "/history?kind=team_removed", None)
+        .browse(
+            &admin,
+            Method::GET,
+            "/history/changes?kind=team_removed",
+            None,
+        )
         .await;
     assert!(!filtered.text.contains("role of target"));
     assert!(filtered.text.contains("team removed"));
-    let page = app.browse(&reader, Method::GET, "/history", None).await;
-    assert_eq!(page.status, StatusCode::OK);
+    let page = app
+        .browse(&reader, Method::GET, "/history/changes", None)
+        .await;
+    assert_eq!(page.status, StatusCode::FORBIDDEN);
     assert!(!page.text.contains("role of target"), "{}", page.text);
 }
 

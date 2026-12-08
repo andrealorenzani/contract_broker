@@ -83,6 +83,6 @@ Camel, Apache HttpClient 5 and Retrofit (0.5.0):
 
 - Camel routes in YAML are read; only `camel-http` and `camel-ahc` calls are read (other components are not checked).
 - When a Camel route has no `httpMethod` and no method header, the analysis takes `POST` for a route with a body and `GET` otherwise; this is an assumption, not checked on real calls.
-- The response of a Camel or Apache HttpClient 5 call carries no fields, so a change in a response field used by a consumer is not detected for these calls.
+- The response type and fields of a Camel, Apache HttpClient 5 or camel-ahc call are recorded only where the code gives a response type (REQ-181): not for Gson, `readTree`, XML and YAML routes, data format objects, Future replies or fields, so a change in a response field used by a consumer is not detected there. A call that parses only an error response type may report a break that does not affect the success response.
 - The `java.net.http` (JDK) and Jersey clients are not analysed.
 - Apache Camel 4.19 and later need Spring Boot 4 and JDK 21 for the starter; the analysis and the example run on Spring Boot 3.5 with the Camel 4.18 line.

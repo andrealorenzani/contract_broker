@@ -91,3 +91,9 @@ The implementation departs from the plan in these points, recorded from the impl
 - One database name rule (ADR-089); TLS by default, also for addresses from a flag or the environment (ADR-090); settings per engine (ADR-093); visibility by one pointer write (ADR-094).
 - 0.4.0 (ADR-119, ADR-113 to ADR-117): owner migrations `0005_owners` (PostgreSQL) and `0002_owners` (MySQL, SQLite); the atomic step `KvBackend::transact` on the key-value engines (replaces the no-multi-item rule of ADR-094 for dependent writes); owner kept in `meta/names` only; team removal and reassignment per engine in [removal](architecture-removal.md).
 - Decision numbers ADR-086 to ADR-099 are listed in the architecture decision log.
+
+## Fault details and engine features (1.1.0, planned)
+
+- Fault details (REQ-169, ADR-208, ADR-209): the current fault row gains `description` (default empty) and `severity` (default `HIGH`, values `WARNING`, `HIGH`, `CRITICAL`) through one migration per SQL engine, with defaults so that existing rows stay valid. Key-value engines add the same two fields to the fault record with defaults. The history of fault changes (`fault_events`) does not change.
+- Engine features (REQ-178, ADR-212): Cargo features `postgres`, `mysql`, `sqlite`, `cassandra`, `dynamodb`, `redis`, all in the default set; the memory store is always compiled. A build with one engine compiles; the release executables keep every engine.
+- DynamoDB endpoints (REQ-174): see [hardening](architecture-hardening.md).

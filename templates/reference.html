@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}API reference - Contract broker{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>
+  <script src="/static/reference.js" defer></script>{% endblock %}
+{% block content %}
+<noscript><p>This page needs JavaScript.</p></noscript>
+<p id="message" role="status" hidden></p>
+<div class="page-head">
+  <h1>API reference</h1>
+  <p>The published OpenAPI document of one service version. Requests are not sent from here.</p>
+</div>
+<section class="card">
+  <form id="ref-choose" method="post">
+    <label>Service <select id="ref-service"><option value="">Choose a service</option></select></label>
+    <label>Version <select id="ref-version"></select></label>
+    <div id="ref-tools" class="actions" hidden>
+      <label>Find an operation <input id="ref-filter" type="search" placeholder="path, summary or tag"></label>
+      <button id="ref-expand" type="button">Expand all</button>
+      <button id="ref-collapse" type="button">Collapse all</button>
+    </div>
+  </form>
+</section>
+<div id="reference"></div>
+<template id="ref-lock"><span class="lock" title="Needs authentication"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> secured</span></template>
+{% endblock %}

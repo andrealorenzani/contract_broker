@@ -28,8 +28,7 @@ use crate::{
     model::{Engine, Username, UsernameError},
     settings::{self, Context, DatabaseConfig, Env, SettingsError},
     store::{
-        AccountStore, AnyStore, Broker, StoreError, backend::Backend, postgres::PoolSettings,
-        provision,
+        AccountStore, AnyStore, Broker, PoolSettings, StoreError, backend::Backend, provision,
     },
     transport::{self, HostNames, Limits, Mode, TransportError, local_cert::LocalCertError},
 };

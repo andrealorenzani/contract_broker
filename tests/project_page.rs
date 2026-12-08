@@ -575,3 +575,55 @@ fn the_forbidden_word_check_works() {
     assert_eq!(forbidden("made with AI tools"), Some("AI"));
     assert_eq!(forbidden("said the maid"), None);
 }
+
+/// Runs the script that writes the libraries and the timeline, in checking mode.
+fn check_generated(page: &Path) -> std::process::Output {
+    std::process::Command::new("python3")
+        .arg(root().join("scripts/page-data.py"))
+        .arg("--check")
+        .arg("--page")
+        .arg(page)
+        .output()
+        .expect("python3 is needed to check the project page")
+}
+
+/// The three-part versions in a text; an address such as 127.0.0.1 has four parts.
+fn versions_typed(text: &str) -> BTreeSet<String> {
+    text.split(|c: char| !c.is_ascii_digit() && c != '.')
+        .map(|word| word.trim_matches('.'))
+        .filter(|word| {
+            let parts: Vec<&str> = word.split('.').collect();
+            parts.len() == 3 && parts.iter().all(|part| !part.is_empty())
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+// covers: REQ-180
+#[test]
+fn the_libraries_and_the_timeline_are_what_the_script_writes() {
+    let output = check_generated(&root().join("github_page/index.html"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // A version typed by hand inside a block is found out.
+    let version = last_release().expect("a released version");
+    let changed = page().replacen("<td>asm ", "<td>asm 0", 1);
+    assert_ne!(changed, page());
+    let copy = std::env::temp_dir().join(format!("page-{}.html", std::process::id()));
+    std::fs::write(&copy, changed).unwrap();
+    let output = check_generated(&copy);
+    std::fs::remove_file(&copy).unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("out of date"));
+    // Outside the blocks the page names no version but the release it is for.
+    let mut rest = page();
+    for name in ["libraries", "timeline"] {
+        let start = rest.find(&format!("<!-- generated:{name} -->")).unwrap();
+        let end = rest.find(&format!("<!-- end:{name} -->")).unwrap();
+        rest.replace_range(start..end, "");
+    }
+    assert_eq!(versions_typed(&rest), BTreeSet::from([version]));
+}

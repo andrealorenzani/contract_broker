@@ -1,0 +1,20 @@
+<div class="page-head">
+  <h1>Running settings</h1>
+  <p>Saved in the settings file. They take effect at the next start, except the accepted host names, which apply at once.</p>
+</div>
+<section class="card">
+  <h2>In force now</h2>
+  <div class="scroll"><table><tbody id="setting-rows" data-keys="body_limit pool_size request_timeout_seconds"></tbody></table></div>
+</section>
+<section class="card">
+  <h2>Change</h2>
+  <p class="muted">An empty field removes the saved value. A value set by a flag or an environment variable cannot be changed here.</p>
+  <p id="setting-sources" class="muted"></p>
+  <form id="running-settings" class="form-grid" method="post">
+    <label>Body limit (bytes) <input name="body_limit" type="number" min="1"></label>
+    <label>Pool size <input name="pool_size" type="number" min="1"></label>
+    <label>Request timeout (seconds) <input name="request_timeout" type="number" min="1"></label>
+    <label class="full">Accepted host names <span class="hint">For plain HTTP and the launcher, separated by commas; they apply at once.</span><input name="allowed_hosts"></label>
+    <div class="actions"><button type="submit">Save</button></div>
+  </form>
+</section>

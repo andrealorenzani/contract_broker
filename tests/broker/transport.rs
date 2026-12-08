@@ -13,7 +13,7 @@ use contract_broker::{
     config::{Cli, DEFAULT_BODY_LIMIT},
     model::Role,
     store::AccountStore,
-    transport::{self, Limits, Mode},
+    transport::{self, HostNames, Limits, Mode},
 };
 use rustls::{
     ClientConfig, RootCertStore, SupportedProtocolVersion,
@@ -227,6 +227,72 @@ async fn https_on_loopback_answers_to_localhost_and_the_ip_address_alike() {
             .unwrap();
         let reply = soon(exchange(stream, &request_for("/", &host))).await;
         assert!(reply.contains("hello"), "{host}: {reply}");
+    }
+    server.stop().await;
+}
+
+// covers: REQ-175
+#[tokio::test]
+async fn the_mcp_endpoint_of_the_https_listener_answers_only_to_accepted_names() {
+    let app = App::new().await;
+    let certificate = Certificate::new("https-mcp");
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(transport::serve_with(
+        listener,
+        app.router.clone(),
+        certificate.mode(),
+        Limits::default(),
+        HostNames::new(vec!["broker.example".into()]),
+        async {
+            let _ = stopped.await;
+        },
+    ));
+    let server = Running {
+        address,
+        stop,
+        task,
+    };
+    let port = address.port();
+    let ask = async |host: &str| {
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+        let request = format!(
+            "POST /mcp HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\
+             Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n\
+             Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let stream = certificate
+            .client(&TLS13)
+            .connect(
+                ServerName::try_from("localhost").unwrap(),
+                server.connect().await,
+            )
+            .await
+            .unwrap();
+        soon(exchange(stream, &request)).await
+    };
+    for host in [
+        "broker.example".to_owned(),
+        format!("Broker.Example:{port}"),
+        address.to_string(),
+        format!("localhost:{port}"),
+    ] {
+        let reply = ask(&host).await;
+        assert!(reply.starts_with("HTTP/1.1 200"), "{host}: {reply}");
+        assert!(reply.contains("broker_map"), "{host}: {reply}");
+    }
+    for host in [
+        "evil.example".to_owned(),
+        format!("evil.example:{port}"),
+        "broker.example.evil".into(),
+    ] {
+        let reply = ask(&host).await;
+        // The answer the other listeners give on every route.
+        assert!(reply.starts_with("HTTP/1.1 403"), "{host}: {reply}");
+        assert!(reply.contains("forbidden_host"), "{host}: {reply}");
+        assert!(!reply.contains("broker_map"), "{host}: {reply}");
     }
     server.stop().await;
 }

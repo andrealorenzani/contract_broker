@@ -41,6 +41,7 @@ impl AuditKind {
         }
     }
 
+    #[cfg(feature = "sql")]
     pub(crate) fn from_db(value: &str) -> Self {
         match value {
             "team_removed" => Self::TeamRemoved,

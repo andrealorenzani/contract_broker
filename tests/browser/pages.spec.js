@@ -6,61 +6,14 @@
 
 const fs = require("node:fs");
 const { test, expect } = require("@playwright/test");
+const { signIn, skipSplash, watch } = require("./support");
 
-const PASSWORD = "browser-check-password";
-
-// The splash screen is checked in splash.spec.js; here it is recorded as already shown, because an
-// open modal dialog would block every click of the pages.
-const VERSION = fs
-  .readFileSync(__dirname + "/../../Cargo.toml", "utf8")
-  .match(/^version = "([^"]+)"/m)[1];
-test.beforeEach(async ({ context }) => {
-  await context.addInitScript((version) => {
-    try {
-      window.localStorage.setItem("contract-broker.splash", version);
-    } catch (error) {
-      // Storage may be refused on some origins.
-    }
-  }, VERSION);
-});
-
-// Collects the script errors of a page. The only accepted console error is the icon that the
-// content security policy refuses.
-function watch(page) {
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(String(error)));
-  page.on("console", (message) => {
-    if (message.type() === "error" && !message.text().includes("favicon")) {
-      errors.push(message.text());
-    }
-  });
-  return errors;
-}
+test.beforeEach(async ({ context }) => skipSplash(context));
 
 async function present(page, selectors) {
   for (const selector of selectors) {
     await expect(page.locator(selector), selector).toHaveCount(1);
   }
-}
-
-// Signs in as the administrator; the initial password is replaced the first time.
-async function signIn(page) {
-  for (const password of [PASSWORD, "password"]) {
-    const answer = await page.request.post("/api/v1/session", {
-      headers: { Origin: new URL(test.info().project.use.baseURL).origin },
-      data: { username: "admin", password },
-    });
-    if (!answer.ok()) continue;
-    if (password === "password") {
-      await page.goto("/account");
-      await page.locator("#change-password [name=current]").fill(password);
-      await page.locator("#change-password [name=new]").fill(PASSWORD);
-      await page.locator("#change-password button[type=submit]").click();
-      await expect(page.locator("#message")).toHaveText("Password changed.");
-    }
-    return;
-  }
-  throw new Error("the administrator cannot sign in");
 }
 
 test.describe("the set-up page", () => {
@@ -94,30 +47,52 @@ test.describe("the pages of a signed-in administrator", () => {
     await signIn(page);
   });
 
-  test("the configuration page shows every section and field", async ({ page }) => {
-    const errors = watch(page);
-    await page.goto("/config");
-    for (const section of ["#teams", "#users", "#running", "#database", "#startup"]) {
-      await expect(page.locator(section)).toBeVisible();
-    }
-    await present(page, [
-      "#add-team [name=name]",
-      "#add-user [name=username]",
+  // Each area of the configuration with the fields its script needs and fills.
+  const AREAS = [
+    ["teams", "Teams", ["#add-team [name=name]"], "#team-rows tr"],
+    ["users", "Users", ["#add-user [name=username]"], "#user-rows tr"],
+    ["running", "Running settings", [
       "#running-settings [name=body_limit]",
       "#running-settings [name=pool_size]",
       "#running-settings [name=request_timeout]",
       "#running-settings [name=allowed_hosts]",
+    ], "#setting-rows tr"],
+    ["database", "Database", [
       "#database-settings [name=engine]",
       "#database-settings [name=allow_unencrypted]",
       "#database-settings option[value=memory]",
+    ], "#setting-rows tr"],
+    ["startup", "Start-up settings", [
       "#startup-settings [name=listen]",
       "#startup-settings [name=tls_certificate]",
       "#startup-settings [name=tls_key]",
       "#startup-settings [name=http_listen]",
+    ], "#setting-rows tr"],
+    ["certificates", "Certificates", [
       "#certificate-status",
       "#reload-certificate",
-    ]);
-    await expect(page.locator("#setting-rows tr").first()).toBeVisible();
+    ], "#certificate-rows tr"],
+  ];
+
+  test("the configuration entry has a side menu with one page per area", async ({ page }) => {
+    const errors = watch(page);
+    await page.goto("/config");
+    await expect(page).toHaveURL(/\/config\/teams$/);
+    for (const [area, title, fields, filled] of AREAS) {
+      await page.locator(".side").getByRole("link", { name: title, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp("/config/" + area + "$"));
+      await expect(page.locator("h1")).toHaveText(title);
+      await expect(page.locator(".side [aria-current=page]")).toHaveText(title);
+      await present(page, fields);
+      await expect(page.locator(filled).first(), area).toBeVisible();
+      await expect(page.locator("#message")).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("a team is created from its area", async ({ page }) => {
+    const errors = watch(page);
+    await page.goto("/config/teams");
     await page.locator("#add-team [name=name]").fill("browser");
     await page.locator("#add-team button[type=submit]").click();
     await expect(page.locator("#team-rows")).toContainText("browser");
@@ -159,13 +134,32 @@ test.describe("the pages of a signed-in administrator", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the history page shows the configuration changes", async ({ page }) => {
+  test("the history has one area per kind", async ({ page }) => {
     const errors = watch(page);
     await page.goto("/history");
-    await present(page, ["#configuration-changes"]);
-    await expect(page.locator("main h2")).toHaveCount(3);
+    await expect(page).toHaveURL(/\/history\/outages$/);
+    for (const [name, title] of [
+      ["Broken contracts", "Broken contracts"],
+      ["Configuration changes", "Configuration changes"],
+      ["Outages", "Outages and faulty marks"],
+    ]) {
+      await page.locator(".side").getByRole("link", { name }).click();
+      await expect(page.locator("h1")).toHaveText(title);
+    }
+    await page.goto("/history/changes");
     await page.getByRole("link", { name: "removed teams" }).click();
     await expect(page).toHaveURL(/kind=team_removed/);
     expect(errors).toEqual([]);
+  });
+
+  test("a narrow screen keeps every entry and does not scroll sideways", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    for (const path of ["/config/users", "/config/database", "/history/outages", "/map", "/api", "/api/reference"]) {
+      await page.goto(path);
+      await expect(page.getByRole("link", { name: "Configuration", exact: true })).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, path).toBeLessThanOrEqual(0);
+    }
   });
 });

@@ -222,7 +222,9 @@ async fn the_service_listens_answers_and_stops() {
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 
-    // The whole command: connect, bind, serve and stop.
+    // The whole command: connect, bind, serve and stop. The tests' own log subscriber goes first,
+    // as there is one per process.
+    crate::support::collect_log();
     app::init_logging();
     app::init_logging();
     let folder = crate::support::TempDir::new("admin-serve");

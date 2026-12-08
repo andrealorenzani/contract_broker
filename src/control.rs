@@ -13,8 +13,8 @@ use crate::{
     model::Engine,
     settings::{Change, Context, DatabaseConfig, DatabaseSettings},
     store::{
-        Actor, AnyStore, AuditEvent, ORPHAN_AGE, SecurityStore, backend::Backend,
-        postgres::PoolSettings, provision,
+        Actor, AnyStore, AuditEvent, ORPHAN_AGE, PoolSettings, SecurityStore, backend::Backend,
+        provision,
     },
     transport::{
         Certificates, HostNames,

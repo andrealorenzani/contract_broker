@@ -253,6 +253,28 @@ impl Engine {
         Self::Memory,
     ];
 
+    /// Whether this build of the broker has the engine (REQ-178): each one is a cargo
+    /// feature of the same name; the memory store is always there.
+    pub fn compiled(self) -> bool {
+        match self {
+            Self::Postgres => cfg!(feature = "postgres"),
+            Self::Mysql => cfg!(feature = "mysql"),
+            Self::Sqlite => cfg!(feature = "sqlite"),
+            Self::Cassandra => cfg!(feature = "cassandra"),
+            Self::Dynamodb => cfg!(feature = "dynamodb"),
+            Self::Redis => cfg!(feature = "redis"),
+            Self::Memory => true,
+        }
+    }
+
+    /// What is said when the settings name an engine this build does not have.
+    pub fn not_compiled(self) -> String {
+        format!(
+            "this build of the broker has no {self} engine: use a build with the cargo \
+             feature '{self}' (the default build has every engine)"
+        )
+    }
+
     /// Name used in settings, forms and the command line.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -356,9 +378,82 @@ impl Severity {
     }
 }
 
+/// Longest description of a faulty service, in characters (Unicode scalar values).
+pub const FAULT_DESCRIPTION_MAX: usize = 500;
+
+/// What is said about a faulty service.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FaultDetails {
+    /// Free text; may be empty.
+    pub description: String,
+    /// How bad it is; `HIGH` unless said otherwise.
+    pub severity: Severity,
+}
+
+/// Rejected details of a fault.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum FaultError {
+    /// The description is too long.
+    #[error("the description has more than {FAULT_DESCRIPTION_MAX} characters")]
+    TooLong,
+    /// The description holds a control character.
+    #[error("the description may not hold control characters, except new lines and tabs")]
+    Control,
+    /// Not one of the three severities.
+    #[error("the severity is WARNING, HIGH or CRITICAL")]
+    Severity,
+}
+
+impl FaultDetails {
+    /// The one validation of what REST, MCP and the command line accept: both parts may be
+    /// left out.
+    pub fn new(description: Option<String>, severity: Option<&str>) -> Result<Self, FaultError> {
+        let description = description.unwrap_or_default();
+        // Counted only as far as needed to refuse.
+        if description.chars().nth(FAULT_DESCRIPTION_MAX).is_some() {
+            return Err(FaultError::TooLong);
+        }
+        if description
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return Err(FaultError::Control);
+        }
+        let severity = match severity {
+            Some(name) => Severity::parse(name).ok_or(FaultError::Severity)?,
+            None => Severity::default(),
+        };
+        Ok(Self {
+            description,
+            severity,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // covers: REQ-169
+    #[test]
+    fn a_fault_is_high_unless_said_and_its_description_is_bounded() {
+        let plain = FaultDetails::new(None, None).unwrap();
+        assert_eq!(plain, FaultDetails::default());
+        assert_eq!(plain.severity, Severity::High);
+        let said = |text: &str| FaultDetails::new(Some(text.into()), Some("CRITICAL"));
+        // Characters are counted, not bytes.
+        let longest = "\u{1F525}".repeat(FAULT_DESCRIPTION_MAX);
+        assert_eq!(said(&longest).unwrap().description, longest);
+        assert_eq!(said(&"a".repeat(501)), Err(FaultError::TooLong));
+        assert!(said("two\nlines\tand a tab").is_ok());
+        for control in ["a\0", "a\r\n", "a\u{1b}[31m", "a\u{7f}", "a\u{85}"] {
+            assert_eq!(said(control), Err(FaultError::Control), "{control:?}");
+        }
+        for severity in ["high", "", "FATAL"] {
+            let refused = FaultDetails::new(None, Some(severity));
+            assert_eq!(refused, Err(FaultError::Severity), "{severity}");
+        }
+    }
 
     #[test]
     fn accepts_ordinary_names() {

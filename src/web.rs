@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Andrea Lorenzani
 
 //! Read-only web pages: server-rendered HTML, no JavaScript, no forms (but the assignment form an
-//! administrator gets on a team page). They are shown to a
+//! administrator gets on a team page and the faulty mark of the [`service`] page). They are shown to a
 //! signed-in account whose role may view the data. The pages with a script are in [`crate::ui`].
-//! The menu of every page is made here.
+//! The top menu and the side menus of every page are made from [`Menu`].
 
 use askama::Template;
 use axum::{
@@ -16,24 +16,23 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
-use serde_json::Value;
+use chrono::{DateTime, Utc};
 
 use crate::{
     api::AppState,
     error::ApiError,
     model::{ServiceName, Severity, TeamName},
     rights::Right,
-    session, splash,
+    session::{self, Session},
+    splash,
     store::{
-        ActiveClients, AuditEvent, AuditKind, Broker, DatabaseStatus, DatabaseView, Deployment,
-        EventKind, FailedRun, FaultEvent, HISTORY_DEFAULT, Run, ServiceInfo, Store, StoreError,
-        TeamOverview, VersionInfo,
+        AuditEvent, AuditKind, Broker, DatabaseStatus, DatabaseView, EventKind, FailedRun,
+        FaultEvent, HISTORY_DEFAULT, ServiceInfo, Store, StoreError, TeamOverview,
     },
     ui,
 };
 
-/// Verification runs shown on a service page.
-const RUNS_SHOWN: i64 = 20;
+pub(crate) mod service;
 
 /// Policy of the pages that only read: their one script is the splash screen, their one picture
 /// the splash image; no inline script is allowed.
@@ -51,6 +50,29 @@ pub(crate) struct Menu {
     pub manage: bool,
     /// Names of the teams, for the dropdown.
     pub teams: Vec<String>,
+    /// The entry of the top menu the page belongs to; empty for none.
+    pub section: &'static str,
+    /// The areas of that entry, when it has several: the side menu.
+    pub side: Vec<Area>,
+}
+
+/// A link of a side menu.
+#[derive(Debug, Clone)]
+pub(crate) struct Area {
+    pub href: String,
+    pub label: String,
+    /// The icon of the sprite, without its `i-` prefix.
+    pub icon: &'static str,
+    pub current: bool,
+}
+
+impl Menu {
+    /// Marks the entry of the top menu and sets its side menu.
+    pub(crate) fn at(mut self, section: &'static str, side: Vec<Area>) -> Self {
+        self.section = section;
+        self.side = side;
+        self
+    }
 }
 
 impl Menu {
@@ -87,6 +109,7 @@ pub(crate) async fn menu<S: Broker>(store: &S, headers: &HeaderMap) -> Menu {
         view,
         manage: session.require(Right::ManageTeams).is_ok(),
         teams,
+        ..Menu::default()
     }
 }
 
@@ -96,6 +119,30 @@ struct TeamsPage {
     database: DatabaseView,
     menu: Menu,
     teams: Vec<TeamOverview>,
+}
+
+/// The side menu of the teams: all of them, then each one.
+fn team_areas(menu: &Menu, current: Option<&str>) -> Vec<Area> {
+    let all = Area {
+        href: "/teams".into(),
+        label: "All teams".into(),
+        icon: "team",
+        current: current.is_none(),
+    };
+    let each = menu.teams.iter().map(|team| Area {
+        href: format!("/teams/{team}"),
+        label: team.clone(),
+        icon: "link",
+        current: current == Some(team.as_str()),
+    });
+    std::iter::once(all).chain(each).collect()
+}
+
+/// The menu of a page of the teams, with its side menu.
+async fn teams_menu<S: Broker>(store: &S, headers: &HeaderMap, current: Option<&str>) -> Menu {
+    let menu = menu(store, headers).await;
+    let side = team_areas(&menu, current);
+    menu.at("teams", side)
 }
 
 /// A service on the page of its team.
@@ -125,7 +172,7 @@ async fn teams_page<S: Broker>(State(state): State<AppState<S>>, headers: Header
             teams.retain(|team| !team.removed);
             let found = TeamsPage {
                 database: signed_in(store),
-                menu: menu(store, &headers).await,
+                menu: teams_menu(store, &headers, None).await,
                 teams,
             };
             page(StatusCode::OK, &found)
@@ -192,7 +239,7 @@ async fn team_page<S: Broker>(
         Ok((Some(services), others)) => {
             let found = TeamPage {
                 database: signed_in(store),
-                menu: menu(store, &headers).await,
+                menu: teams_menu(store, &headers, Some(&team)).await,
                 team,
                 services,
                 others,
@@ -220,19 +267,6 @@ struct IndexPage {
     database: DatabaseView,
     menu: Menu,
     services: Vec<ServiceInfo>,
-}
-
-#[derive(Template)]
-#[template(path = "service.html")]
-struct ServicePage {
-    database: DatabaseView,
-    menu: Menu,
-    service: String,
-    versions: Vec<VersionInfo>,
-    deployments: Vec<Deployment>,
-    callers: Vec<CallRow>,
-    callees: Vec<CallRow>,
-    runs: Vec<Run>,
 }
 
 #[derive(Template)]
@@ -264,56 +298,16 @@ fn signed_in<S: Store>(store: &S) -> DatabaseView {
     DatabaseView::of(store.database_status(), true)
 }
 
-/// One call between two services, made by one active version.
-struct CallRow {
-    consumer: String,
-    version: String,
-    provider: String,
-    call: String,
-    used: String,
-}
-
-/// The calls of the definitions, limited to those towards one of the `providers` when given.
-fn call_rows(active: &[ActiveClients], providers: Option<&[&str]>) -> Vec<CallRow> {
-    let text =
-        |value: &Value, field: &str| value.get(field).and_then(Value::as_str).map(str::to_owned);
-    let mut rows = Vec::new();
-    for clients in active {
-        let mut used = clients.environments.clone();
-        if clients.latest {
-            used.push("latest".into());
-        }
-        let used = used.join(", ");
-        let calls = clients.definition.get("calls").and_then(Value::as_array);
-        for call in calls.into_iter().flatten() {
-            let target = text(call, "provider");
-            let wanted = |names: &[&str]| target.as_deref().is_some_and(|t| names.contains(&t));
-            if !providers.is_none_or(wanted) {
-                continue;
-            }
-            rows.push(CallRow {
-                consumer: clients.service.clone(),
-                version: clients.version.clone(),
-                provider: target.unwrap_or_else(|| "(no provider name)".into()),
-                call: format!(
-                    "{} {}",
-                    text(call, "method").unwrap_or_default(),
-                    text(call, "path").unwrap_or_default()
-                ),
-                used: used.clone(),
-            });
-        }
-    }
-    rows
-}
-
 /// One line of the outage history.
 struct OutageRow {
-    at: String,
+    at: DateTime<Utc>,
     service: String,
     event: &'static str,
+    /// The colour and the icon of the event; the words say the same.
+    tone: &'static str,
+    icon: &'static str,
     by: String,
-    severity: &'static str,
+    severity: Option<Severity>,
     affected: Vec<String>,
 }
 
@@ -324,35 +318,67 @@ impl From<FaultEvent> for OutageRow {
             .iter()
             .flatten()
             .map(|component| format!("{} ({})", component.name, component.severity.as_str()));
+        let (label, tone, icon) = match event.kind {
+            EventKind::Set => ("marked faulty", "warn", "warn"),
+            EventKind::Clear => ("mark cleared", "ok", "check"),
+            EventKind::Outage => ("outage declared", "fail", "alert"),
+        };
         Self {
-            at: event.at.to_rfc3339(),
-            event: match event.kind {
-                EventKind::Set => "marked faulty",
-                EventKind::Clear => "mark cleared",
-                EventKind::Outage => "outage declared",
-            },
+            at: event.at,
+            event: label,
+            tone,
+            icon,
             by: format!("{} {}", event.actor_type, event.actor),
-            severity: event.severity.map_or("-", Severity::as_str),
+            severity: event.severity,
             affected: affected.collect(),
             service: event.service,
         }
     }
 }
 
+/// The one service a history is narrowed to.
+#[derive(serde::Deserialize)]
+struct OneService {
+    service: Option<String>,
+}
+
+impl OneService {
+    /// The name asked for; a text that is no service name narrows nothing.
+    fn name(self) -> Option<ServiceName> {
+        self.service.and_then(|name| ServiceName::new(name).ok())
+    }
+}
+
 #[derive(Template)]
-#[template(path = "history.html")]
-struct HistoryPage {
+#[template(path = "history_outages.html")]
+struct OutagesPage {
     database: DatabaseView,
     menu: Menu,
+    only: Option<String>,
     outages: Vec<OutageRow>,
+}
+
+#[derive(Template)]
+#[template(path = "history_broken.html")]
+struct BrokenPage {
+    database: DatabaseView,
+    menu: Menu,
+    only: Option<String>,
     runs: Vec<FailedRun>,
-    /// The audit history, for those who may see the settings; `None` for everyone else.
-    changes: Option<Vec<ChangeRow>>,
+}
+
+#[derive(Template)]
+#[template(path = "history_changes.html")]
+struct ChangesPage {
+    database: DatabaseView,
+    menu: Menu,
+    tabs: Vec<Area>,
+    changes: Vec<ChangeRow>,
 }
 
 /// One line of the audit history.
 struct ChangeRow {
-    at: String,
+    at: DateTime<Utc>,
     by: String,
     kind: &'static str,
     subject: String,
@@ -363,7 +389,7 @@ struct ChangeRow {
 impl From<AuditEvent> for ChangeRow {
     fn from(event: AuditEvent) -> Self {
         Self {
-            at: event.at.to_rfc3339(),
+            at: event.at,
             by: format!("{} {}", event.actor_type, event.actor),
             kind: match event.kind {
                 AuditKind::Setting => "setting",
@@ -378,58 +404,150 @@ impl From<AuditEvent> for ChangeRow {
     }
 }
 
-/// Which configuration changes are shown.
-#[derive(serde::Deserialize)]
-struct HistoryFilter {
-    kind: Option<String>,
+/// The menu of a history area. The configuration changes name accounts and the database: only
+/// who may see the settings is offered them.
+async fn history_menu<S: Broker>(store: &S, headers: &HeaderMap, current: &str) -> Menu {
+    let administrator = session::authenticate(store, headers)
+        .await
+        .and_then(|session| session.require(Right::ViewSettings))
+        .is_ok();
+    let areas = [
+        ("outages", "Outages", "alert"),
+        ("broken", "Broken contracts", "cross"),
+        ("changes", "Configuration changes", "gear"),
+    ];
+    let side = areas
+        .into_iter()
+        .filter(|(slug, ..)| administrator || *slug != "changes")
+        .map(|(slug, label, icon)| Area {
+            href: format!("/history/{slug}"),
+            label: label.into(),
+            icon,
+            current: slug == current,
+        })
+        .collect();
+    menu(store, headers).await.at("history", side)
 }
 
-async fn history_page<S: Broker>(
+async fn outages_page<S: Broker>(
     State(state): State<AppState<S>>,
-    Query(filter): Query<HistoryFilter>,
+    Query(one): Query<OneService>,
     headers: HeaderMap,
 ) -> Response {
     if let Some(refused) = refusal(&state, &headers).await {
         return private(refused);
     }
     let store = state.store.as_ref();
-    let menu = menu(store, &headers).await;
-    // The entries name accounts and the database: administrators only.
-    let administrator = session::authenticate(store, &headers)
-        .await
-        .and_then(|session| session.require(Right::ViewSettings))
-        .is_ok();
-    // An unknown kind filters nothing.
-    let kind = filter
-        .kind
-        .and_then(|kind| serde_json::from_value(kind.into()).ok());
-    let loaded = async {
-        let changes = match administrator {
-            true => Some(store.audit_events(kind, None, HISTORY_DEFAULT).await?),
-            false => None,
-        };
-        let outages = store.fault_events(None, None, HISTORY_DEFAULT).await?;
-        let runs = store.failed_runs(None, None, HISTORY_DEFAULT).await?;
-        Ok::<_, StoreError>(HistoryPage {
-            database: signed_in(store),
-            menu,
-            outages: outages.into_iter().map(OutageRow::from).collect(),
-            runs,
-            changes: changes.map(|found| found.into_iter().map(ChangeRow::from).collect()),
-        })
-    };
-    private(match loaded.await {
-        Ok(found) => page(StatusCode::OK, &found),
+    let only = one.name();
+    let events = store.fault_events(only.as_ref(), None, HISTORY_DEFAULT);
+    private(match events.await {
+        Ok(outages) => {
+            let found = OutagesPage {
+                database: signed_in(store),
+                menu: history_menu(store, &headers, "outages").await,
+                only: only.map(String::from),
+                outages: outages.into_iter().map(OutageRow::from).collect(),
+            };
+            page(StatusCode::OK, &found)
+        }
         Err(error) => failure(store, &error),
     })
+}
+
+async fn broken_page<S: Broker>(
+    State(state): State<AppState<S>>,
+    Query(one): Query<OneService>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(refused) = refusal(&state, &headers).await {
+        return private(refused);
+    }
+    let store = state.store.as_ref();
+    let only = one.name();
+    let runs = store.failed_runs(only.as_ref(), None, HISTORY_DEFAULT);
+    private(match runs.await {
+        Ok(runs) => {
+            let found = BrokenPage {
+                database: signed_in(store),
+                menu: history_menu(store, &headers, "broken").await,
+                only: only.map(String::from),
+                runs,
+            };
+            page(StatusCode::OK, &found)
+        }
+        Err(error) => failure(store, &error),
+    })
+}
+
+/// Which configuration changes are shown.
+#[derive(serde::Deserialize)]
+struct HistoryFilter {
+    kind: Option<String>,
+}
+
+/// The kinds the changes can be narrowed to.
+fn kind_tabs(chosen: Option<&str>) -> Vec<Area> {
+    [
+        (None, "all"),
+        (Some("setting"), "settings"),
+        (Some("team_removed"), "removed teams"),
+        (Some("service_reassigned"), "reassigned services"),
+        (Some("version_changed"), "changed versions"),
+    ]
+    .into_iter()
+    .map(|(kind, label)| Area {
+        href: kind.map_or_else(
+            || "/history/changes".into(),
+            |kind| format!("/history/changes?kind={kind}"),
+        ),
+        label: label.into(),
+        icon: "gear",
+        current: kind == chosen,
+    })
+    .collect()
+}
+
+async fn changes_page<S: Broker>(
+    State(state): State<AppState<S>>,
+    Query(filter): Query<HistoryFilter>,
+    headers: HeaderMap,
+) -> Response {
+    let forbidden = (StatusCode::FORBIDDEN, "Your role does not allow this area");
+    if let Err(refused) = require(&state, &headers, Right::ViewSettings, forbidden).await {
+        return private(refused);
+    }
+    let store = state.store.as_ref();
+    // An unknown kind filters nothing.
+    let kind: Option<AuditKind> = filter
+        .kind
+        .as_deref()
+        .and_then(|kind| serde_json::from_value(kind.into()).ok());
+    let tabs = kind_tabs(kind.and(filter.kind.as_deref()));
+    private(
+        match store.audit_events(kind, None, HISTORY_DEFAULT).await {
+            Ok(changes) => {
+                let found = ChangesPage {
+                    database: signed_in(store),
+                    menu: history_menu(store, &headers, "changes").await,
+                    tabs,
+                    changes: changes.into_iter().map(ChangeRow::from).collect(),
+                };
+                page(StatusCode::OK, &found)
+            }
+            Err(error) => failure(store, &error),
+        },
+    )
 }
 
 /// Routes of the web pages.
 pub fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
         .route("/", get(index::<S>))
-        .route("/services/{service}", get(service_page::<S>))
-        .route("/history", get(history_page::<S>))
+        .route("/services/{service}", get(service::service_page::<S>))
+        .route("/history", get(async || Redirect::to("/history/outages")))
+        .route("/history/outages", get(outages_page::<S>))
+        .route("/history/broken", get(broken_page::<S>))
+        .route("/history/changes", get(changes_page::<S>))
         .route("/teams", get(teams_page::<S>))
         .route("/teams/{team}", get(team_page::<S>))
         .merge(ui::routes())
@@ -473,15 +591,17 @@ fn failure<S: Store>(store: &S, error: &StoreError) -> Response {
     )
 }
 
-/// The answer to someone who may not view the data: sign in, change the password, or wait for a
-/// role. Without a database the page only says so.
-pub(crate) async fn refusal<S: Broker>(
+/// The session of a page that needs `right`, or the answer to someone who may not have it: sign
+/// in, change the password, or the `forbidden` page. Without a database the page only says so.
+pub(crate) async fn require<S: Broker>(
     state: &AppState<S>,
     headers: &HeaderMap,
-) -> Option<Response> {
+    right: Right,
+    forbidden: (StatusCode, &'static str),
+) -> Result<Session, Response> {
     let store = state.store.as_ref();
     if matches!(store.database_status(), DatabaseStatus::NotConnected { .. }) {
-        return Some(message(
+        return Err(message(
             DatabaseView::of(store.database_status(), false),
             Menu::default(),
             StatusCode::SERVICE_UNAVAILABLE,
@@ -490,18 +610,16 @@ pub(crate) async fn refusal<S: Broker>(
     }
     let checked = session::authenticate(store, headers)
         .await
-        .and_then(|session| session.require(Right::ViewData));
-    let refused = checked.err()?;
+        .and_then(|session| session.require(right).map(|()| session));
+    let refused = match checked {
+        Ok(session) => return Ok(session),
+        Err(refused) => refused,
+    };
     let menu = menu(store, headers).await;
-    Some(match refused {
+    Err(match refused {
         ApiError::Unauthenticated => Redirect::to("/login").into_response(),
         ApiError::PasswordChangeRequired => Redirect::to("/account").into_response(),
-        ApiError::RoleForbidden => message(
-            signed_in(store),
-            menu,
-            StatusCode::FORBIDDEN,
-            "Your account has no role yet: ask an administrator",
-        ),
+        ApiError::RoleForbidden => message(signed_in(store), menu, forbidden.0, forbidden.1),
         other => {
             // The detail of an internal error is only logged.
             tracing::error!(error = ?other, "page failed");
@@ -514,6 +632,20 @@ pub(crate) async fn refusal<S: Broker>(
             )
         }
     })
+}
+
+/// The answer to someone who may not view the data, if the caller is one.
+pub(crate) async fn refusal<S: Broker>(
+    state: &AppState<S>,
+    headers: &HeaderMap,
+) -> Option<Response> {
+    let forbidden = (
+        StatusCode::FORBIDDEN,
+        "Your account has no role yet: ask an administrator",
+    );
+    require(state, headers, Right::ViewData, forbidden)
+        .await
+        .err()
 }
 
 /// What a signed-in reader sees stays out of every cache.
@@ -547,66 +679,8 @@ async fn index<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) 
     })
 }
 
-async fn load<S: Broker>(
-    store: &S,
-    menu: Menu,
-    service: &ServiceName,
-) -> Result<Option<ServicePage>, StoreError> {
-    if !store.service_exists(service).await? {
-        return Ok(None);
-    }
-    // Calls that use the alias are calls to this service too.
-    let alias = store
-        .map_data()
-        .await?
-        .services
-        .into_iter()
-        .find(|node| node.name == service.as_str())
-        .and_then(|node| node.alias);
-    let mut names = vec![service.as_str()];
-    names.extend(alias.as_deref());
-    Ok(Some(ServicePage {
-        database: signed_in(store),
-        menu,
-        service: service.to_string(),
-        versions: store.versions(service).await?,
-        deployments: store.deployments(service).await?,
-        callers: call_rows(&store.callers_of(service).await?, Some(&names)),
-        callees: call_rows(&store.clients_of(service).await?, None),
-        runs: store.runs(service, RUNS_SHOWN).await?,
-    }))
-}
-
-async fn service_page<S: Broker>(
-    State(state): State<AppState<S>>,
-    Path(service): Path<String>,
-    headers: HeaderMap,
-) -> Response {
-    if let Some(refused) = refusal(&state, &headers).await {
-        return private(refused);
-    }
-    let menu = menu(state.store.as_ref(), &headers).await;
-    let loaded = match ServiceName::new(service) {
-        Ok(service) => load(state.store.as_ref(), menu.clone(), &service).await,
-        Err(_) => Ok(None),
-    };
-    let store = state.store.as_ref();
-    private(match loaded {
-        Ok(Some(found)) => page(StatusCode::OK, &found),
-        Ok(None) => message(
-            signed_in(store),
-            menu,
-            StatusCode::NOT_FOUND,
-            "Unknown service",
-        ),
-        Err(error) => failure(store, &error),
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
     use crate::store::DatabaseInfo;
 
@@ -634,26 +708,5 @@ mod tests {
         let html = page.render().unwrap();
         assert!(!html.contains("<script>"), "{html}");
         assert!(html.contains("&#60;script&#62;"), "{html}");
-    }
-
-    #[test]
-    fn call_rows_filter_by_provider() {
-        let active = [ActiveClients {
-            service: "a".into(),
-            version: "1".into(),
-            latest: true,
-            environments: vec!["prod".into()],
-            definition: json!({"calls": [
-                {"provider": "b", "method": "GET", "path": "/x"},
-                {"provider": null, "method": "POST", "path": "/y"}
-            ]}),
-        }];
-        let all = call_rows(&active, None);
-        assert_eq!(all.len(), 2);
-        assert_eq!(all[1].provider, "(no provider name)");
-        let to_b = call_rows(&active, Some(&["b", "bee"]));
-        assert_eq!(to_b.len(), 1);
-        assert_eq!(to_b[0].call, "GET /x");
-        assert_eq!(to_b[0].used, "prod, latest");
     }
 }

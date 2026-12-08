@@ -1,37 +1,42 @@
 {% extends "base.html" %}
 {% block title %}Team {{ team }} - Contract broker{% endblock %}
-{% block head %}{% if others.is_some() %}<script src="/static/app.js" defer></script>{% endif %}{% endblock %}
+{% block head %}{% if others.is_some() %}<script src="/static/app.js" defer></script>
+  <script src="/static/config.js" defer></script>{% endif %}{% endblock %}
 {% block content %}
-<h1>Team {{ team }}</h1>
+<div class="page-head"><h1>Team {{ team }}</h1></div>
 {% if services.is_empty() %}
-<p>No service is registered to this team yet.</p>
+<section class="card"><p>No service is registered to this team yet.</p></section>
 {% else %}
-<table class="wide">
-  <thead><tr><th>Service</th><th>Latest version</th><th>API</th></tr></thead>
-  <tbody>
-  {% for service in &services %}
-    <tr>
-      <td><a href="/services/{{ service.name }}">{{ service.name }}</a></td>
-      <td>{{ service.latest.as_deref().unwrap_or("-") }}</td>
-      <td><a href="/api?service={{ service.name }}">endpoints</a></td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Service</th><th>Latest version</th><th>API</th></tr></thead>
+    <tbody>
+    {% for service in &services %}
+      <tr>
+        <td><a href="/services/{{ service.name }}">{{ service.name }}</a></td>
+        <td>{{ service.latest.as_deref().unwrap_or("-") }}</td>
+        <td><a href="/api/reference?service={{ service.name }}">reference</a> · <a href="/api?service={{ service.name }}">endpoints</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endif %}
 {% if let Some(others) = &others %}
 <noscript><p>Assigning a service needs JavaScript.</p></noscript>
 <p id="message" role="status" hidden></p>
-<h2>Assign a service to this team</h2>
-{% if others.is_empty() %}
-<p>No other service to assign.</p>
-{% else %}
-<form id="assign-service" data-team="{{ team }}" method="post">
-  <label>Service <select name="service" required>
-    {% for (name, owner) in others %}<option value="{{ name }}">{{ name }} ({{ owner.as_deref().unwrap_or("no team") }})</option>{% endfor %}
-  </select></label>
-  <button type="submit">Assign to this team</button>
-</form>
-{% endif %}
+<section class="card">
+  <h2>Assign a service to this team</h2>
+  {% if others.is_empty() %}
+  <p>No other service to assign.</p>
+  {% else %}
+  <form id="assign-service" data-team="{{ team }}" method="post">
+    <label>Service <select name="service" required>
+      {% for (name, owner) in others %}<option value="{{ name }}">{{ name }} ({{ owner.as_deref().unwrap_or("no team") }})</option>{% endfor %}
+    </select></label>
+    <button type="submit">Assign to this team</button>
+  </form>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}

@@ -1,13 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Services</h1>
+<div class="page-head"><h1>Services</h1></div>
 {% if services.is_empty() %}
-<p>No service has been published yet.</p>
+<section class="card"><p>No service has been published yet.</p></section>
 {% else %}
-<ul>
-  {% for service in services %}
-  <li><a href="/services/{{ service.name }}">{{ service.name }}</a></li>
-  {% endfor %}
-</ul>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Service</th><th>Team</th><th>Endpoints</th></tr></thead>
+    <tbody>
+    {% for service in services %}
+      <tr>
+        <td><a href="/services/{{ service.name }}">{{ service.name }}</a></td>
+        <td>{% if let Some(team) = &service.team %}<a href="/teams/{{ team }}">{{ team }}</a>{% else %}<span class="muted">none</span>{% endif %}</td>
+        <td><a href="/api/reference?service={{ service.name }}">reference</a> · <a href="/api?service={{ service.name }}">endpoints</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endif %}
 {% endblock %}

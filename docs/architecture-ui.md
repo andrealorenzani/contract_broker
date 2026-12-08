@@ -70,3 +70,30 @@ Errors: from 0.6.1 a plain connection from another machine is closed at once (se
 - Map page: renders 500 services with their lines in under 1 s in a current browser; filtering is client-side and instant.
 - API endpoint query: under 300 ms for 10 000 endpoint rows on the reference database (assumption).
 - The configuration sections load in one request each.
+
+## Interface redesign (1.1.0, planned)
+
+Business rules: [interface](business-ui.md) (REQ-078, REQ-171), [service page](business-ui.md) (REQ-168), [faults](business-map.md) (REQ-169, REQ-170), [reference](business-map.md) (REQ-167). Decisions ADR-202 to ADR-211 in the private notes; the batches are in the plan.
+
+**Layout.** One top menu: Teams (dropdown of team names, kept), Map, API, History, Configuration, then the signed-in user name. The entry of the open page is marked (`aria-current`). An entry with several areas shows them in a side menu on the left (220 px); below 720 px the side menu becomes a horizontal strip above the content. The heading of a page is the name of its area; no heading repeats the menu name.
+
+| Entry | Routes and areas (side menu) |
+|---|---|
+| Teams | `/teams` (all teams, the side menu lists them), `/teams/{team}` (services of the team) |
+| Map | `/map`: one area; the side panel of a service holds its fault controls (REQ-169) |
+| API | `/api`: endpoints table with filters; each row links to `/api/reference?service=&version=` (the Swagger-style reference) and the full document (REQ-076) |
+| History | `/history/outages`, `/history/broken` (one area per kind, REQ-069, REQ-070); `/history` redirects to the first |
+| Configuration | `/config` redirects to the first area the role allows; `/config/teams`, `/config/users`, `/config/running`, `/config/database`, `/config/startup`, `/config/certificates`; a forbidden area answers 403 |
+| Service | `/services/{service}`, not in the menu, reached from the map, the API and the team page |
+
+**Service page** (REQ-168), in this order: a header with the name, team, alias, latest version and the graphic status (a faulty badge with its icon and severity text; red and yellow notification counts); four link tiles with icons (map filtered to the service, API filtered to it, outage and broken-contract history, team); the **fault area** (state, severity dropdown WARNING, HIGH, CRITICAL defaulted to HIGH, description with a 500-character counter, "Mark as faulty" and "Clear fault"; readers see the state only); the **verification area** (one row per check: icon, text status `passed`, `failed` or `warning`, check, consumer, provider, call, counterpart version, message); then versions, deployments, who calls it and what it calls, with every service name a link.
+
+**Map** (REQ-170): a faulty node carries a severity badge with text; the side panel shows the description in full and the same fault fields as the service page.
+
+**OpenAPI reference** (REQ-167, ADR-203, ADR-211): own rendering in `static/reference.js`, not a viewer library. Operations grouped by tag, each one a collapsible row with its method (as text on a coloured badge), path and summary; expanded: parameters table, request body and responses with their schema trees (local `$ref` followed, depth 8, cycles named). Plain text only; no request leaves the broker.
+
+**Look** (ADR-207): light and dark from the system setting (`prefers-color-scheme`), no toggle; icons are an inline SVG sprite in the base page, always with a text label; contrast at least 4.5:1; keyboard reachable controls with a visible focus ring; usable from 320 px width; tables scroll sideways inside their box.
+
+**Scripts** (ADR-206): `static/app.js` holds the shared helpers; `config.js`, `map.js`, `service.js` and `reference.js` load only on their pages. The Content Security Policy is unchanged: `script-src 'self'`, `style-src 'self'`, no inline script or style.
+
+**Non-functional targets (1.1.0, assumptions):** the reference page renders 300 operations and 500 schemas in under 1 s; the added static assets are at most 120 KB of source; no page makes a request outside the broker.

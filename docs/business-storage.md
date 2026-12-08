@@ -25,3 +25,12 @@ The broker keeps all its data in the database the operator chooses, not in Postg
 - The in-memory store cannot serve several clients: it works only when every listen address is loopback.
 - DynamoDB access depends on the AWS credentials the operator provides outside the broker.
 - A remote database reached with the opt-out of REQ-071 sends its data without encryption on the network; the operator takes that risk.
+
+## Requirements (1.1.0)
+
+- REQ-174 (implemented): A DynamoDB endpoint that is not a loopback address must use HTTPS, as REQ-071 requires for every remote database; a plain HTTP endpoint of that kind is refused at set-up and at start-up unless the operator uses the REQ-071 opt-out. Accepted when a test refuses a plain non-loopback DynamoDB endpoint without the opt-out, accepts it with the opt-out, and accepts a loopback one.
+- REQ-178 (implemented): The broker can be built with only the database engines it needs, chosen with cargo features; the default build includes every engine, as the release executables do. Accepted when a build with one engine feature compiles, and the default build still offers every engine.
+
+## Decisions (1.1.0)
+
+- The DynamoDB endpoint follows REQ-071 with its opt-out (MINOR); the open item of 0.3.0 is closed by this rule.

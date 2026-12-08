@@ -1,0 +1,16 @@
+<div class="page-head">
+  <h1>Database</h1>
+  <p>A change is tested, saved and used at once. A database that does not exist is created. Data is not moved from the previous one.</p>
+</div>
+<section class="card">
+  <h2>Connected now</h2>
+  <div class="scroll"><table><tbody id="setting-rows" data-keys="database_engine database_host database_name"></tbody></table></div>
+</section>
+<section class="card">
+  <h2>Change</h2>
+  <p class="muted">An empty password keeps the saved one for the same server and user.</p>
+  <form id="database-settings" class="form-grid" method="post">
+    {% include "database_fields.html" %}
+    <div class="actions"><button type="submit">Test and save</button></div>
+  </form>
+</section>

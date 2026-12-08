@@ -9,24 +9,25 @@
   {% block head %}{% endblock %}
 </head>
 <body>
-  <header>
-    <a class="brand" href="/">Contract broker</a>
-    <nav>
+  {% include "icons.html" %}
+  <header class="top">
+    <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Contract broker</a>
+    <nav aria-label="Main">
       {% if menu.view %}
-      <details class="teams">
-        <summary>Teams</summary>
+      <details class="teams{% if menu.section == "teams" %} current{% endif %}">
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg>Teams</summary>
         <ul>
           <li><a href="/teams">All teams</a></li>
           {% for team in &menu.teams %}<li><a href="/teams/{{ team }}">{{ team }}</a></li>{% endfor %}
         </ul>
       </details>
-      <a href="/map">Map</a>
-      <a href="/api">API</a>
-      <a href="/history">History</a>
+      <a href="/map"{% if menu.section == "map" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Map</a>
+      <a href="/api"{% if menu.section == "api" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg>API</a>
+      <a href="/history"{% if menu.section == "history" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>History</a>
       {% endif %}
-      {% if menu.manage %}<a href="/config">Configuration</a>{% endif %}
+      {% if menu.manage %}<a href="/config"{% if menu.section == "config" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-config"/></svg>Configuration</a>{% endif %}
     </nav>
-    {% if let Some(user) = &menu.user %}<a class="user" href="/account">{{ user }}</a>{% else %}<a class="user" href="/login">Sign in</a>{% endif %}
+    {% if let Some(user) = &menu.user %}<a class="user" href="/account"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>{{ user }}</a>{% else %}<a class="user" href="/login"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Sign in</a>{% endif %}
   </header>
   {% if let Some(info) = &database.details %}
   <p class="database">Database: {{ info.label() }}</p>
@@ -35,9 +36,12 @@
   {% else %}
   <p class="no-database" role="alert">No database is connected{% if let Some(reason) = &database.reason %}: {{ reason }}{% endif %}. Nothing can be read or written.</p>
   {% endif %}
-  <main>
-  {% block content %}{% endblock %}
-  </main>
+  <div class="shell{% if !menu.side.is_empty() %} with-side{% endif %}{% block shell %}{% endblock %}">
+    {% if !menu.side.is_empty() %}{% include "side_menu.html" %}{% endif %}
+    <main>
+    {% block content %}{% endblock %}
+    </main>
+  </div>
   {% include "splash.html" %}
 </body>
 </html>

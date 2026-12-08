@@ -158,7 +158,7 @@ class HttpClient5AnalysisTest {
 
   // covers: REQ-120
   @Test
-  void theResponseIsNotRecordedAndAPassedRequestIsUnresolved() {
+  void anUnreadResponseIsNotRecordedAndAPassedRequestIsUnresolved() {
     assertNull(call(result, "get").response());
     assertTrue(failure(result, "passed").reason().contains("cannot be read"));
   }

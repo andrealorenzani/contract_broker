@@ -1,0 +1,22 @@
+<div class="page-head">
+  <h1>Start-up settings</h1>
+  <p>Checked as at start-up, saved in the settings file and used at the next start.</p>
+</div>
+<section class="card">
+  <h2>In force now</h2>
+  <div class="scroll"><table><tbody id="setting-rows" data-keys="transport listen tls_certificate http_listen"></tbody></table></div>
+</section>
+<section class="card">
+  <h2>For the next start</h2>
+  <p class="muted">An empty field removes the saved value. A value set by a flag or an environment variable cannot be changed here.</p>
+  <p id="setting-sources" class="muted"></p>
+  <form id="startup-settings" class="form-grid" method="post">
+    <label>Listen address <input name="listen"></label>
+    <label>Plain HTTP address <span class="hint">127.0.0.1 only; empty: none</span><input name="http_listen"></label>
+    <label class="full">Certificate file <input name="tls_certificate"></label>
+    <label class="full">Key file <input name="tls_key"></label>
+    <label class="full">Trusted proxies <span class="hint">IP addresses, separated by commas; empty: none</span><input name="trusted_proxies"></label>
+    <p class="muted full">For a request that comes from a trusted proxy, the client address is the one the proxy forwards in X-Forwarded-For; it is used by the limits on registrations and sign-ins. A proxy that is not listed counts as one client for everybody behind it: five failed sign-ins through it block it for 15 minutes.</p>
+    <div class="actions"><button type="submit">Save for the next start</button></div>
+  </form>
+</section>

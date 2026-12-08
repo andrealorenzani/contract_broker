@@ -1,39 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Set up - Contract broker{% endblock %}
-{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>
+  <script src="/static/config.js" defer></script>{% endblock %}
 {% block content %}
 <noscript><p>This page needs JavaScript.</p></noscript>
 <p id="message" role="status" hidden></p>
-<h1>Set up the database</h1>
-<p id="saved-reason" hidden></p>
-<p>Choose where the broker keeps its data. The connection is checked before anything is saved; a database that does not exist is created.</p>
-<form id="setup" method="post">
-  <label>Engine
-    <select name="engine">
-      <option value="postgres">PostgreSQL</option>
-      <option value="mysql">MySQL</option>
-      <option value="sqlite">SQLite (a file)</option>
-      <option value="cassandra">Cassandra</option>
-      <option value="dynamodb">DynamoDB</option>
-      <option value="redis">Redis</option>
-      {% if memory %}<option value="memory">memory (no database server)</option>{% endif %}
-    </select>
-  </label>
-  <label data-engines="postgres mysql redis">Host <input name="host" required maxlength="253"></label>
-  <label data-engines="postgres mysql redis">Port (empty: the usual one) <input name="port" type="number" min="1" max="65535"></label>
-  <label data-engines="cassandra">Contact points (host:port, separated by commas) <input name="contact_points" required></label>
-  <label data-engines="sqlite">File <input name="file" required maxlength="4096"></label>
-  <label data-engines="dynamodb">Region <input name="region" required maxlength="48"></label>
-  <label data-engines="dynamodb">Endpoint (only for DynamoDB Local) <input name="endpoint" maxlength="253"></label>
-  <label data-engines="postgres mysql redis cassandra dynamodb">Database (keyspace, table prefix or key namespace) <input name="name" required maxlength="48"></label>
-  <label data-engines="postgres mysql redis cassandra">User <input name="user" maxlength="253"></label>
-  <label data-engines="postgres mysql redis cassandra">Password <input name="password" type="password" autocomplete="new-password"></label>
-  <label data-engines="cassandra">Replication factor (empty: 1) <input name="replication_factor" type="number" min="1" max="10"></label>
-  <label data-engines="cassandra">Data centre (for NetworkTopologyStrategy) <input name="data_center" maxlength="48"></label>
-  <label data-engines="postgres mysql redis cassandra dynamodb"><input name="allow_unencrypted" type="checkbox"> Allow a connection without encryption to another machine</label>
-  <p data-engines="dynamodb">The AWS credentials come from the environment, the profile or the role of the machine. The broker stores none.</p>
-  <p data-engines="memory">Nothing is kept after a restart.</p>
-  <button id="test-database" type="button">Test</button>
-  <button type="submit">Test and save</button>
-</form>
+<div class="page-head">
+  <h1>Set up the database</h1>
+  <p>Choose where the broker keeps its data. The connection is checked before anything is saved; a database that does not exist is created.</p>
+</div>
+<p id="saved-reason" role="alert" hidden></p>
+<section class="card">
+  <form id="setup" class="form-grid" method="post">
+    {% include "database_fields.html" %}
+    <div class="actions">
+      <button id="test-database" type="button">Test</button>
+      <button type="submit">Test and save</button>
+    </div>
+  </form>
+</section>
 {% endblock %}

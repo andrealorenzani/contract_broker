@@ -1,6 +1,6 @@
 [package]
 name = "contract_broker"
-version = "1.0.3"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
@@ -9,11 +9,24 @@ repository = "https://github.com/andrealorenzani/contract_broker"
 description = "Broker that keeps endpoint and client definitions of services and checks their contracts"
 publish = false
 
+# The database engines of the build (REQ-178): all of them unless chosen with
+# `--no-default-features --features <engine>`. The memory store is always part of it.
+[features]
+default = ["postgres", "mysql", "sqlite", "cassandra", "dynamodb", "redis"]
+postgres = ["sql", "sqlx/postgres", "dep:url"]
+mysql = ["sql", "sqlx/mysql"]
+sqlite = ["sql", "sqlx/sqlite"]
+cassandra = ["dep:scylla", "dep:rustls-native-certs"]
+dynamodb = ["dep:aws-config", "dep:aws-sdk-dynamodb", "dep:url"]
+redis = ["dep:redis"]
+# What the three SQL engines share; not to be chosen by itself.
+sql = ["dep:sqlx"]
+
 [dependencies]
 argon2 = "0.6.0"
 askama = "0.16.1"
-aws-config = "1.13.4"
-aws-sdk-dynamodb = { version = "1.141.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-config = { version = "1.13.4", optional = true }
+aws-sdk-dynamodb = { version = "1.141.0", default-features = false, features = ["default-https-client", "rt-tokio"], optional = true }
 axum = "0.8.9"
 base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
@@ -25,17 +38,17 @@ hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service"
 open = "5.4"
 rand = "0.10.4"
 rcgen = { version = "0.14.11", default-features = false, features = ["crypto", "pem", "ring"] }
-redis = { version = "1.8.4", default-features = false, features = ["tokio-comp", "tokio-rustls-comp", "script", "connection-manager"] }
+redis = { version = "1.8.4", default-features = false, features = ["tokio-comp", "tokio-rustls-comp", "script", "connection-manager"], optional = true }
 rmcp = { version = "3.12.1", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 rpassword = "7.5.5"
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std"] }
-rustls-native-certs = "0.8.5"
+rustls-native-certs = { version = "0.8.5", optional = true }
 rustls-pki-types = "1.16.0"
-scylla = { version = "1.10.0", features = ["rustls-023"] }
+scylla = { version = "1.10.0", features = ["rustls-023"], optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-sqlx = { version = "0.9.1", default-features = false, features = ["chrono", "json", "macros", "migrate", "mysql", "postgres", "runtime-tokio", "sqlite", "tls-rustls-ring-native-roots"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["chrono", "json", "macros", "migrate", "runtime-tokio", "tls-rustls-ring-native-roots"], optional = true }
 thiserror = "2.0.21"
 time = "0.3"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
@@ -45,7 +58,7 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["timeout"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-url = "2.5.9"
+url = { version = "2.5.9", optional = true }
 uuid = { version = "1.29.3", features = ["v7"] }
 x509-parser = "0.18.1"
 

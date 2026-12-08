@@ -2,6 +2,20 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 1.1.0 — 2026-12-08 01:11 +0000
+- Added: a side menu on each top-menu entry that has several areas; the Configuration menu has six areas (teams, users, running settings, database, start-up settings, certificates); History has one area per kind of history, with `/history` redirecting to the outages area; a service page with a fault form, a verification area and the links to its map, API, history and team; a view-only API reference page.
+- Added: fault severity (`WARNING`, `HIGH` or `CRITICAL`, `HIGH` by default) and a description of up to 500 characters, in the REST API, MCP, the command line (`admin fault list` shows both) and the map, where the severity is a badge and the description is in the side panel.
+- Added: the response type and fields are recorded for HttpClient 5, `camel-http` and `camel-ahc` calls where the code gives a response type.
+- Added: each database engine is an optional cargo feature of the broker; the default build includes all of them.
+- Security: a broker reached over the network refuses MCP clients unless the name or address they use is an accepted host name; a database endpoint that is not loopback must use HTTPS.
+- Changed: the examples use HTTPS on the broker's default port and trust its certificate through the CA certificate setting.
+- Changed: a signed-out visit to the configuration page goes to the sign-in page.
+- Fixed: a locked crate version that was yanked is replaced; two flaky tests are deterministic; the Java coverage figure covers all modules together.
+- Changed: planned scope of the interface and checks: the Configuration menu opens six separate areas (teams, users, running settings, database, start-up settings, certificates), every top-menu entry has its own page, a service page opens from the map, the API page and the team page, faults carry a severity and a description, the API page shows a Swagger-style reference, and the dependency and workflow checks, the examples' HTTPS defaults, the container build and the project page's generated tables are added (REQ-167 to REQ-181, REQ-088, REQ-108).
+- Changed: architecture of 1.1.0 (ADR-202 to ADR-220): the design of the new pages and of the Swagger-style API reference served by the broker itself, the security checks and the single TLS crypto provider rule, the dependency and workflow checks, the build-tool, container and project page designs.
+- Workflow: the release clean-up runs before the tag, and the splash picture source is kept during the clean-up.
+- Workflow: continuous integration checks the dependencies for advisories and licences and lints the workflow file; the project page libraries table and timeline are produced by `scripts/page-data.py` from the build files and the changelog.
+
 ## 1.0.3 — 2026-12-07 23:56 +0000
 - Workflow: while developing only the specific tests of a change are run; the whole suite runs after the last documentation step and before every commit, fixed and repeated until it passes.
 - Workflow: builds and tests run under a memory limit (`scripts/limited.sh`, 7 GB), so a runaway process is stopped alone.

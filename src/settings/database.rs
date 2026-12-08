@@ -4,16 +4,21 @@
 //! The database of the settings: the engine and its fields, as the set-up form sends them, as
 //! the settings file keeps them (one table per engine) or as an address in a flag or variable.
 
-use std::{fmt, net::IpAddr, str::FromStr};
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+use std::str::FromStr;
+use std::{fmt, net::IpAddr};
 
 use serde::{Deserialize, Serialize};
-use sqlx::{mysql::MySqlConnectOptions, postgres::PgConnectOptions};
+#[cfg(feature = "mysql")]
+use sqlx::mysql::MySqlConnectOptions;
+#[cfg(feature = "postgres")]
+use sqlx::postgres::PgConnectOptions;
 
 use super::{SettingsError, invalid};
 use crate::{
     config::DatabaseUrl,
     model::{DatabaseName, Engine},
-    store::{DatabaseInfo, mysql},
+    store::DatabaseInfo,
 };
 
 /// Longest host, user or database name.
@@ -172,6 +177,28 @@ impl DatabaseSettings {
         tls_rule(hosts, self.allow_unencrypted)
     }
 
+    /// Refuses a DynamoDB endpoint that would carry requests in clear to another machine
+    /// without the opt-out (REQ-174). Checked when the fields are saved and again before every
+    /// connection, since the settings file can be edited by hand.
+    pub(crate) fn check_endpoint(&self) -> Result<(), SettingsError> {
+        let plain = self.endpoint.strip_prefix("http://");
+        let local = plain.is_some_and(|rest| {
+            let authority = rest.split('/').next().unwrap_or_default();
+            !authority.contains('@') && is_loopback(host_of(authority))
+        });
+        let allowed = self.endpoint.is_empty()
+            || self.endpoint.starts_with("https://")
+            || local
+            || (self.allow_unencrypted && plain.is_some());
+        if !allowed {
+            return Err(invalid(
+                "endpoint",
+                "use https://, or http:// on this machine (or allow unencrypted connections)",
+            ));
+        }
+        Ok(())
+    }
+
     /// Refuses missing, oversized or malformed fields of the chosen engine.
     pub fn validate(&self) -> Result<(), SettingsError> {
         let named = || {
@@ -179,6 +206,9 @@ impl DatabaseSettings {
                 .map(drop)
                 .map_err(|error| invalid("database name", &error.to_string()))
         };
+        if !self.engine.compiled() {
+            return Err(invalid("engine", &self.engine.not_compiled()));
+        }
         if self.port == Some(0) {
             return Err(invalid("port", "use 1 to 65535"));
         }
@@ -239,19 +269,7 @@ impl DatabaseSettings {
                 }
                 if !self.endpoint.is_empty() {
                     text("endpoint", &self.endpoint, TEXT_MAX)?;
-                    let secure = self.endpoint.starts_with("https://");
-                    let local = self.endpoint.strip_prefix("http://").is_some_and(|rest| {
-                        let authority = rest.split('/').next().unwrap_or_default();
-                        !authority.contains('@') && is_loopback(host_of(authority))
-                    });
-                    let allowed = self.allow_unencrypted && self.endpoint.starts_with("http://");
-                    if !(secure || local || allowed) {
-                        return Err(invalid(
-                            "endpoint",
-                            "use https://, or http:// on this machine (or allow unencrypted \
-                             connections)",
-                        ));
-                    }
+                    self.check_endpoint()?;
                 }
                 named()
             }
@@ -326,6 +344,7 @@ fn redis_info(url: &str) -> Option<DatabaseInfo> {
 pub(crate) const URL_NAMESPACE: &str = "contract_broker";
 
 /// The file of a `sqlite:` address.
+#[cfg(feature = "sqlite")]
 pub(crate) fn sqlite_file(url: &str) -> Option<&str> {
     let rest = url.strip_prefix("sqlite:")?;
     let rest = rest.strip_prefix("//").unwrap_or(rest);
@@ -353,17 +372,21 @@ impl DatabaseConfig {
         match self {
             Self::Fields(fields) => Some(fields.info()),
             Self::Url(url) | Self::UnencryptedUrl(url) => match self.engine()? {
+                #[cfg(feature = "postgres")]
                 Engine::Postgres => PgConnectOptions::from_str(&url.0)
                     .ok()
                     .map(|options| DatabaseInfo::of(&options)),
+                #[cfg(feature = "mysql")]
                 Engine::Mysql => MySqlConnectOptions::from_str(&url.0)
                     .ok()
-                    .map(|options| mysql::info(&options)),
+                    .map(|options| crate::store::mysql::info(&options)),
+                #[cfg(feature = "sqlite")]
                 Engine::Sqlite => {
                     sqlite_file(&url.0).map(|f| crate::store::sqlite::info(f.as_ref()))
                 }
                 Engine::Redis => redis_info(&url.0),
-                Engine::Cassandra | Engine::Dynamodb | Engine::Memory => None,
+                // An address of a SQL engine this build lacks cannot be read either.
+                _ => None,
             },
         }
     }

@@ -22,7 +22,9 @@ use super::{
 };
 use crate::{
     map::{AffectedComponent, Fault, MapData},
-    model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
+    model::{
+        Environment, FaultDetails, ProviderName, Role, ServiceName, TeamName, Username, Version,
+    },
     throttle::Throttle,
 };
 
@@ -183,7 +185,7 @@ impl MapStore for Backend {
         fn resolve_name(name: &ServiceName) -> Option<ServiceName>;
         fn map_data() -> MapData;
         fn faults() -> Vec<Fault>;
-        fn set_fault(service: &ServiceName, actor: &Actor) -> ();
+        fn set_fault(service: &ServiceName, actor: &Actor, details: &FaultDetails) -> ();
         fn clear_fault(service: &ServiceName, actor: &Actor) -> bool;
     });
 }

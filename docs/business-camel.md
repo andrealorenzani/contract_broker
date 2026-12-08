@@ -10,10 +10,10 @@ Teams that build integrations with Apache Camel call REST services from routes a
 ## Requirements
 
 - REQ-116 (implemented): The plugin analyses Apache Camel 4 projects that run on Spring Boot 3.x or later through `camel-spring-boot-starter`, with routes written in the Java DSL (`RouteBuilder`). The same two goals, publish and verify, and the same checks apply as for Spring Boot projects.
-- REQ-117 (implemented): Each HTTP or HTTPS endpoint of `camel-http` that a route calls (`to` and `toD` with a readable URI, and `ProducerTemplate` calls with a readable URI) is an outgoing call with its target provider, method, path, query parameters, headers and request body, as REQ-013 records them, with one limit: the response fields and types of these calls are not recorded (ADR-143, ADR-144), so a breaking change of a response field is not detected for them. A URI built only at runtime is unresolved (REQ-028).
+- REQ-117 (implemented): Each HTTP or HTTPS endpoint of `camel-http` that a route calls (`to` and `toD` with a readable URI, and `ProducerTemplate` calls with a readable URI) is an outgoing call with its target provider, method, path, query parameters, headers and request body, as REQ-013 records them, and the response fields and types where the code gives a response type (REQ-181). A URI built only at runtime is unresolved (REQ-028).
 - REQ-118 (implemented): The endpoints of the Camel REST DSL (`rest()` with its verbs, paths, path and query parameters, and its consumed and produced types) form the endpoint definition of the service, an OpenAPI document generated statically as REQ-011 requires.
 - REQ-119 (implemented): `@ContractProvider("name")` decorates Camel calls in the same way as REQ-014: on a `RouteBuilder` class, on a method that builds an endpoint or a route, or on the `@Bean` that builds the Camel HTTP component or the `ProducerTemplate`. The nearest one wins. `@ContractServiceName` works unchanged.
-- REQ-120 (implemented): The plugin analyses calls made with Apache HttpClient 5 through its classic API (`CloseableHttpClient` with `HttpGet`, `HttpPost` and the other request classes, or `ClassicRequestBuilder`), and records each call as REQ-013 requires, with one limit: the response fields and types of these calls are not recorded (ADR-143, ADR-144), so a breaking change of a response field is not detected for them. The provider is named as in REQ-014.
+- REQ-120 (implemented): The plugin analyses calls made with Apache HttpClient 5 through its classic API (`CloseableHttpClient` with `HttpGet`, `HttpPost` and the other request classes, or `ClassicRequestBuilder`), and records each call as REQ-013 requires, and the response fields and types where the code gives a response type (REQ-181). The provider is named as in REQ-014.
 - REQ-121 (implemented): The plugin analyses Retrofit interfaces: methods annotated `@GET`, `@POST`, `@PUT`, `@PATCH`, `@DELETE`, `@HEAD` or `@HTTP`, with `@Path`, `@Query`, `@Header` and `@Body`, recorded as REQ-013 requires. The provider is named with `@ContractProvider` on the interface or on the `@Bean` that builds the Retrofit client (REQ-014).
 - REQ-122 (implemented): The `example/` folder holds a Camel producer and consumer for the same booking case as the Spring Boot example (REQ-061). Its POMs publish and verify it as the Spring Boot example does (REQ-080).
 
@@ -36,7 +36,7 @@ Teams that build integrations with Apache Camel call REST services from routes a
 
 - A Camel URI or Retrofit path that is built from values known only at runtime is reported as unresolved (REQ-028), not guessed.
 - Camel routes that call through a `direct:` or `seda:` route to an HTTP route are followed only as far as they are in the same project (assumption).
-- Response fields and types of `camel-http` and HttpClient 5 calls are not recorded (ADR-143, ADR-144); a breaking change of a response field is not detected for them.
+- Response fields and types are recorded only where the code gives a response type (REQ-181); for a call without one, a breaking change of a response field is not detected.
 
 ## Standalone Camel and XML routes (0.6.0)
 
@@ -50,7 +50,7 @@ Some Camel teams run Camel without Spring Boot, and many keep their routes in XM
 ### Requirements
 
 - REQ-127 (implemented): The plugin analyses Apache Camel 4 projects that do not use Spring Boot, with routes in the Java DSL (`RouteBuilder` classes of the project), with the same publish and verify goals and the same rules as REQ-116 to REQ-119.
-- REQ-128 (implemented): The plugin analyses Camel routes written in XML (the Camel XML DSL) in Spring Boot and in standalone projects: `to` and `toD` with a readable URI, and `rest` verbs with their paths, parameters and types, recorded as REQ-117 and REQ-118 record them, with the same limit on response fields. Route files are the XML files of the project's main sources and resources whose root element is a Camel route element.
+- REQ-128 (implemented): The plugin analyses Camel routes written in XML (the Camel XML DSL) in Spring Boot and in standalone projects: `to` and `toD` with a readable URI, and `rest` verbs with their paths, parameters and types, recorded as REQ-117 and REQ-118 record them, with the response fields where the code gives a response type (REQ-181). Route files are the XML files of the project's main sources and resources whose root element is a Camel route element.
 - REQ-129 (implemented): The provider of an XML route is named with `@ContractProvider` on the class that loads its file (through `@ImportResource`, or the class that starts the Camel context), nearest one wins as in REQ-014 and REQ-119; `@ContractServiceName` works unchanged. An XML route loaded by no decorated class falls under the strict default for an undeclared provider.
 - REQ-130 (implemented): A project that uses neither Spring Boot 3.x nor Apache Camel 4 still stops the build with a clear message (REQ-017). Standalone Apache Camel 3 projects are analysed (REQ-162); a Camel 3 project that uses Spring Boot also stops the build with a clear message.
 
@@ -98,3 +98,11 @@ The next analysis batch after certificates and sign-in (see [roadmap tasks](road
 ### Known limitations (expected)
 
 - YAML and Camel 3 routes built at runtime are reported as unresolved (REQ-028), not guessed.
+
+## Requirements (1.1.0)
+
+- REQ-181 (implemented): The response type and fields of the calls made with Apache HttpClient 5 (REQ-120), `camel-http` (REQ-117) and `camel-ahc` (REQ-163) are recorded in the same way as for the other libraries, so a breaking change of a response field is reported for them too. Accepted when a fixture with a response field removed from a service's published document fails the verify goal for each of the three libraries.
+
+## Decisions (1.1.0)
+
+- Only the response-field gap of these libraries is closed; the other analysis limits (other components, the JDK and Jersey clients, async HttpClient, Camel 3 with Spring Boot) stay as they are (MINOR).

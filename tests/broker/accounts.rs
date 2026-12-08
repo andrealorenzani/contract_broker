@@ -3,11 +3,6 @@
 
 //! Registration, sign-in, sessions, passwords and the first administrator.
 
-use std::{
-    io::Write,
-    sync::{Arc, Mutex},
-};
-
 use axum::http::{Method, StatusCode, header};
 use contract_broker::{
     app as broker,
@@ -17,7 +12,7 @@ use contract_broker::{
 use serde_json::{Value, json};
 use sqlx::Row;
 
-use crate::support::{App, Browser, Db, PASSWORD, Reply};
+use crate::support::{App, Browser, Db, PASSWORD, Reply, collect_log, collected_log};
 
 const JSON: (&str, &str) = ("content-type", "application/json");
 
@@ -330,36 +325,13 @@ async fn a_reset_password_is_temporary_and_ends_the_sessions() {
     assert_eq!(teams.status, StatusCode::OK, "{}", teams.text);
 }
 
-/// Collects the log lines.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Log {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 // covers: REQ-038
 #[tokio::test]
 async fn the_initial_administrator_must_change_its_password_first() {
     let app = App::new().await;
-    let log = Log::default();
-    let writer = log.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::INFO)
-        .with_ansi(false)
-        .with_writer(move || writer.clone())
-        .finish();
-    let guard = tracing::subscriber::set_default(subscriber);
+    collect_log();
     broker::bootstrap(&app.db.store).await.unwrap();
-    drop(guard);
-    let written = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let written = collected_log();
     assert!(
         written.contains("initial administrator account 'admin'"),
         "{written}"

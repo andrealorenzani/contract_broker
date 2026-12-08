@@ -39,7 +39,7 @@ Put the annotation on the `RouteBuilder` class, so that every HTTP call of its r
 
 ```java
 @Component
-@ContractProvider("BookingEngine")
+@ContractProvider("CamelBookingEngine")
 public class GuestRoutes extends RouteBuilder {
   @Override
   public void configure() {
@@ -72,7 +72,7 @@ CloseableHttpClient bookings() {
 }
 ```
 
-The request classes (`HttpGet`, `HttpPost`, ...) and `ClassicRequestBuilder` are read, with their headers, query parameters and form or string bodies. A call is recorded at `execute` and `executeOpen`. The response is not recorded: the fields of a response are not checked.
+The request classes (`HttpGet`, `HttpPost`, ...) and `ClassicRequestBuilder` are read, with their headers, query parameters and form or string bodies. A call is recorded at `execute` and `executeOpen`. The response type and its fields are recorded where the code gives a response type (REQ-181); not for Gson, `readTree`, XML and YAML routes, data format objects, Future replies or fields, see [limitations](usage-limitations.md).
 
 ## Retrofit 2 and 3
 

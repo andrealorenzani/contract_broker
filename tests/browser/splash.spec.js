@@ -6,6 +6,7 @@
 
 const fs = require("node:fs");
 const { test, expect } = require("@playwright/test");
+const { signIn } = require("./support");
 
 const KEY = "contract-broker.splash";
 const VERSION = fs
@@ -29,7 +30,7 @@ test("closes with Escape and is remembered", async ({ page }) => {
   await expect(page.locator("#splash")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#splash")).toBeHidden();
-  await page.goto("/config");
+  await page.goto("/account");
   await expect(page.locator("#splash")).toBeHidden();
 });
 
@@ -41,9 +42,10 @@ test("opens again after the version changes", async ({ page }) => {
 });
 
 test("the configuration page opens the same dialog once", async ({ page }) => {
-  await page.goto("/config");
+  await signIn(page);
+  await page.goto("/config/teams");
   await expect(page.locator("#splash")).toBeVisible();
   await page.locator("#splash [data-close]").click();
-  await page.goto("/config");
+  await page.goto("/config/users");
   await expect(page.locator("#splash")).toBeHidden();
 });

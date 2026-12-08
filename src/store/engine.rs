@@ -9,19 +9,24 @@ use serde_json::Value;
 
 use chrono::{DateTime, Utc};
 
+#[cfg(feature = "mysql")]
+use super::mysql::MySqlStore;
+#[cfg(feature = "postgres")]
+use super::postgres::PgStore;
+#[cfg(feature = "sqlite")]
+use super::sqlite::SqliteStore;
 use super::{
     Access, AccountStore, ActiveClients, Actor, AdminStore, AuditEvent, AuditKind, Consumer,
     Credentials, DatabaseStatus, Deployment, DocumentKind, FailedRun, FaultEvent, HistoryStore,
     MapStore, NewRun, NewSession, Publication, Registration, Result, Run, SecurityStore,
     ServiceInfo, SessionRecord, Store, TeamOverview, TokenInfo, User, VersionInfo,
     kv::{AnyKv, KvStore},
-    mysql::MySqlStore,
-    postgres::PgStore,
-    sqlite::SqliteStore,
 };
 use crate::{
     map::{AffectedComponent, Fault, MapData},
-    model::{Environment, ProviderName, Role, ServiceName, TeamName, Username, Version},
+    model::{
+        Environment, FaultDetails, ProviderName, Role, ServiceName, TeamName, Username, Version,
+    },
     throttle::Throttle,
 };
 
@@ -29,27 +34,33 @@ use crate::{
 #[derive(Debug)]
 pub enum AnyStore {
     /// PostgreSQL.
+    #[cfg(feature = "postgres")]
     Postgres(PgStore),
     /// MySQL.
+    #[cfg(feature = "mysql")]
     Mysql(MySqlStore),
     /// SQLite.
+    #[cfg(feature = "sqlite")]
     Sqlite(SqliteStore),
     /// Redis, DynamoDB, Cassandra or memory.
     Kv(KvStore<AnyKv>),
 }
 
+#[cfg(feature = "postgres")]
 impl From<PgStore> for AnyStore {
     fn from(store: PgStore) -> Self {
         Self::Postgres(store)
     }
 }
 
+#[cfg(feature = "mysql")]
 impl From<MySqlStore> for AnyStore {
     fn from(store: MySqlStore) -> Self {
         Self::Mysql(store)
     }
 }
 
+#[cfg(feature = "sqlite")]
 impl From<SqliteStore> for AnyStore {
     fn from(store: SqliteStore) -> Self {
         Self::Sqlite(store)
@@ -65,8 +76,11 @@ impl From<KvStore<AnyKv>> for AnyStore {
 macro_rules! each {
     ($self:ident, $store:ident => $call:expr) => {
         match $self {
+            #[cfg(feature = "postgres")]
             AnyStore::Postgres($store) => $call,
+            #[cfg(feature = "mysql")]
             AnyStore::Mysql($store) => $call,
+            #[cfg(feature = "sqlite")]
             AnyStore::Sqlite($store) => $call,
             AnyStore::Kv($store) => $call,
         }
@@ -88,8 +102,11 @@ impl AnyStore {
     /// Closes the connections.
     pub async fn close(&self) {
         match self {
+            #[cfg(feature = "postgres")]
             Self::Postgres(store) => store.close().await,
+            #[cfg(feature = "mysql")]
             Self::Mysql(store) => store.close().await,
+            #[cfg(feature = "sqlite")]
             Self::Sqlite(store) => store.close().await,
             Self::Kv(_) => {}
         }
@@ -193,7 +210,7 @@ impl MapStore for AnyStore {
         fn resolve_name(name: &ServiceName) -> Option<ServiceName>;
         fn map_data() -> MapData;
         fn faults() -> Vec<Fault>;
-        fn set_fault(service: &ServiceName, actor: &Actor) -> ();
+        fn set_fault(service: &ServiceName, actor: &Actor, details: &FaultDetails) -> ();
         fn clear_fault(service: &ServiceName, actor: &Actor) -> bool;
     });
 }

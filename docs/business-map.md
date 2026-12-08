@@ -53,3 +53,14 @@ Example: service A declares `@ContractServiceName("BookingEngine")` in its main 
 - A service with no published client definition appears on the map without lines.
 - Notifications are not sent to people; a team must look at the map or the API to see them.
 - Removing a team takes its services and their lines off the map until their team's build registers them again (REQ-081).
+
+## Requirements (1.1.0)
+
+- REQ-167 (implemented): The API page shows the OpenAPI document of the chosen service version as a Swagger-style reference: operations grouped by tag, each one expandable, with its parameters, request body and response schemas. The view is served by the broker and needs no outside address, so it works on a machine without internet access. The link to the full document (REQ-076) stays. Requests cannot be sent from it. Accepted when a test loads a document with two tags and finds every operation and schema, and the page refers to no external address.
+- REQ-169 (implemented): A faulty service has a description and a severity. The description is free text, optional, at most 500 characters. The severity is `WARNING`, `HIGH` or `CRITICAL` (the values of REQ-067), with the dropdown defaulted to `HIGH`. A writer or an administrator sets both on the service page (REQ-168) and in the map's side panel (REQ-056). They are stored with who set them and when, and survive a restart; clearing the fault removes them. The REST API and MCP return both fields (REQ-058, REQ-059). Accepted when a fault set without a severity is stored as `HIGH`, a description of 501 characters is refused, and the API returns the description and the severity.
+- REQ-170 (implemented): The map shows, for each faulty service, its severity as a badge on the node and its description in the side panel, in full. The notifications of REQ-057 keep their colours; the severity does not change them. Accepted when the map data for a faulty service carries its description and severity, and the side panel shows both.
+
+## Decisions (1.1.0)
+
+- The fault severity uses the values and the default of REQ-067 (MINOR); it is shown, and it does not change the red and yellow notifications (MINOR).
+- The API page shows the document with a Swagger-style view that the broker serves itself. The "try it out" calls of Swagger UI are not included (MINOR).

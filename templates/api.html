@@ -1,28 +1,38 @@
 {% extends "base.html" %}
 {% block title %}API - Contract broker{% endblock %}
-{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>
+  <script src="/static/api.js" defer></script>{% endblock %}
+{% block shell %} wide-page{% endblock %}
 {% block content %}
 <noscript><p>This page needs JavaScript.</p></noscript>
 <p id="message" role="status" hidden></p>
-<h1>API</h1>
-<form id="api-filters" class="filters" method="post">
-  <label>Service <select name="service" id="api-service"><option value="">All services</option></select></label>
-  <label>Team <select name="team" id="api-team"><option value="">All teams</option></select></label>
-  <label>Method
-    <select name="method">
-      <option value="">All methods</option>
-      <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
-      <option>DELETE</option><option>HEAD</option><option>OPTIONS</option><option>TRACE</option>
-    </select>
-  </label>
-  <label>Path contains <input name="path" type="search"></label>
-  <label>Version (empty: latest) <input name="version"></label>
-  <label>API version <input name="apiVersion" placeholder="v2 or unversioned"></label>
-  <button type="submit">Filter</button>
-</form>
-<p id="api-state" role="status"></p>
-<table class="wide">
-  <thead><tr><th>Service</th><th>Team</th><th>Version</th><th>Method</th><th>Path</th><th>API version</th><th>Summary</th><th>Document</th></tr></thead>
-  <tbody id="api-rows"></tbody>
-</table>
+<div class="page-head">
+  <h1>Endpoints</h1>
+  <p>Open a version or a path for the <a href="/api/reference">API reference</a>: operations by tag with parameters, bodies and schemas.</p>
+</div>
+<p><a id="api-reference" class="button-link" href="/api/reference" hidden><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg>Open the API reference of this service</a></p>
+<section class="card">
+  <form id="api-filters" method="post">
+    <label>Service <select name="service" id="api-service"><option value="">All services</option></select></label>
+    <label>Team <select name="team" id="api-team"><option value="">All teams</option></select></label>
+    <label>Method
+      <select name="method">
+        <option value="">All methods</option>
+        <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
+        <option>DELETE</option><option>HEAD</option><option>OPTIONS</option><option>TRACE</option>
+      </select>
+    </label>
+    <label>Path contains <input name="path" type="search"></label>
+    <label>Version (empty: latest) <input name="version"></label>
+    <label>API version <input name="apiVersion" placeholder="v2 or unversioned"></label>
+    <button type="submit">Filter</button>
+  </form>
+  <p id="api-state" role="status" class="muted"></p>
+</section>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Service</th><th>Team</th><th>Version</th><th>Method</th><th>Path</th><th>API version</th><th>Summary</th><th>Document</th></tr></thead>
+    <tbody id="api-rows"></tbody>
+  </table>
+</div>
 {% endblock %}

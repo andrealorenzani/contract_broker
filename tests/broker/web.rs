@@ -3,7 +3,7 @@
 
 use axum::http::{Method, StatusCode, header};
 use contract_broker::{app as broker, model::Role};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::support::{App, Browser, Reply};
 
@@ -57,13 +57,14 @@ async fn the_data_pages_need_a_signed_in_account_that_may_view_them() {
 
 // covers: REQ-007, REQ-039, REQ-040
 #[tokio::test]
-async fn the_sign_in_and_configuration_pages_load_one_own_script() {
+async fn the_sign_in_and_configuration_pages_load_their_own_scripts() {
     let app = App::new().await;
+    let admin = app.signed_in("chief", Role::Admin).await;
     for (path, marker) in [
         ("/login", "id=\"sign-in\""),
-        ("/config", "id=\"team-rows\""),
+        ("/config/teams", "id=\"team-rows\""),
     ] {
-        let page = app.get(path).await;
+        let page = app.browse(&admin, Method::GET, path, None).await;
         assert_eq!(page.status, StatusCode::OK, "{path}");
         assert!(page.text.contains(marker), "{}", page.text);
         let csp = page.headers[header::CONTENT_SECURITY_POLICY]
@@ -86,6 +87,12 @@ async fn the_sign_in_and_configuration_pages_load_one_own_script() {
     }
     for (path, kind) in [
         ("/static/app.js", "text/javascript; charset=utf-8"),
+        ("/static/account.js", "text/javascript; charset=utf-8"),
+        ("/static/api.js", "text/javascript; charset=utf-8"),
+        ("/static/config.js", "text/javascript; charset=utf-8"),
+        ("/static/map.js", "text/javascript; charset=utf-8"),
+        ("/static/reference.js", "text/javascript; charset=utf-8"),
+        ("/static/service.js", "text/javascript; charset=utf-8"),
         ("/static/splash.js", "text/javascript; charset=utf-8"),
         ("/static/style.css", "text/css; charset=utf-8"),
         ("/static/splash_screen.png", "image/png"),
@@ -104,12 +111,13 @@ async fn every_page_carries_the_splash_and_the_image_is_the_delivered_file() {
     let app = App::new().await;
     let reader = app.signed_in("reader", Role::Reader).await;
     let version = env!("CARGO_PKG_VERSION");
+    let admin = app.signed_in("chief", Role::Admin).await;
     for (path, scripted) in [
         ("/login", true),
-        ("/config", true),
+        ("/config/certificates", true),
         ("/static/splash.js", false),
     ] {
-        let page = app.get(path).await;
+        let page = app.browse(&admin, Method::GET, path, None).await;
         assert_eq!(page.status, StatusCode::OK, "{path}");
         if scripted {
             assert!(
@@ -182,8 +190,9 @@ async fn the_pages_show_services_callers_deployments_and_results() {
         "mail",
         "GET /to-mail", // callee
         "prod",         // deployment
-        "broken_contract",
-        "fail: version 7.1 in test", // result
+        "broken contract",
+        "failed: version 7.1 in test", // result
+        "href=\"/api/reference?service=orders#GET /to-orders\"",
     ] {
         assert!(
             page.text.contains(expected),
@@ -228,4 +237,127 @@ async fn the_pages_show_services_callers_deployments_and_results() {
         "{}",
         broken.text
     );
+}
+
+// covers: REQ-167
+#[tokio::test]
+async fn the_reference_page_is_for_readers_and_reads_the_published_document() {
+    let app = App::new().await;
+    let (token, _) = app.db.team("red", &["orders"]).await;
+    // The document the browser check renders: two tags and nested references.
+    let document: Value = serde_json::from_str(include_str!("../browser/orders-api.json")).unwrap();
+    let path = "/api/v1/services/orders/versions/2.4/endpoints";
+    let published = app.put(path, &token, &document).await;
+    assert_eq!(
+        published.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        published.text
+    );
+    assert_eq!(app.get(path).await.json(), document);
+
+    let anonymous = app.get("/api/reference?service=orders").await;
+    assert_eq!(anonymous.status, StatusCode::SEE_OTHER);
+    let newcomer = app.signed_in("newcomer", Role::Untrusted).await;
+    let refused = open(&app, &newcomer, "/api/reference").await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let reader = app.signed_in("reader", Role::Reader).await;
+    let page = open(&app, &reader, "/api/reference?service=orders").await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.text);
+    assert!(page.text.contains("/static/reference.js"), "{}", page.text);
+    assert!(page.text.contains("id=\"reference\""), "{}", page.text);
+    // The query is read by the script only: nothing of it is written into the page.
+    let hostile = open(&app, &reader, "/api/reference?service=%3Cb%3Ehostile").await;
+    assert!(!hostile.text.contains("hostile"), "{}", hostile.text);
+    let csp = page.headers[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap();
+    assert!(
+        csp.starts_with("default-src 'none'; script-src 'self';"),
+        "{csp}"
+    );
+}
+
+// covers: REQ-168, REQ-169, REQ-170
+#[tokio::test]
+async fn a_writer_marks_a_service_from_its_page_and_everyone_reads_why() {
+    let app = App::new().await;
+    let (token, _) = app.db.team("red", &["billing", "orders"]).await;
+    app.publish_endpoints(&token, "orders", "7.1").await;
+    app.publish_clients(&token, "billing", "3.2", &["orders"])
+        .await;
+    let writer = app.signed_in("walter", Role::Writer).await;
+    let reader = app.signed_in("reader", Role::Reader).await;
+
+    let before = open(&app, &writer, "/services/orders").await;
+    assert_eq!(before.status, StatusCode::OK, "{}", before.text);
+    for text in [
+        "<option selected>HIGH</option>",
+        "data-service=\"orders\"",
+        "/static/service.js",
+        "href=\"/map?service=orders\"",
+        "href=\"/api/reference?service=orders\"",
+        "href=\"/history/outages?service=orders\"",
+        "href=\"/history/broken?service=orders\"",
+        "href=\"/teams/red\"",
+    ] {
+        assert!(before.text.contains(text), "{text}: {}", before.text);
+    }
+
+    let fault = json!({"severity": "CRITICAL", "description": "Disk <full>\nsince noon"});
+    let marked = app
+        .browse(
+            &writer,
+            Method::PUT,
+            "/api/v1/admin/services/orders/fault",
+            Some(fault),
+        )
+        .await;
+    assert_eq!(marked.status, StatusCode::NO_CONTENT, "{}", marked.text);
+    let page = open(&app, &reader, "/services/orders").await.text;
+    for text in [
+        "Faulty: CRITICAL",
+        "Disk &#60;full&#62;\nsince noon",
+        "account walter",
+        "1 yellow notification",
+    ] {
+        // `orders` calls nobody, so it has no notification of its own.
+        let expected = text != "1 yellow notification";
+        assert_eq!(page.contains(text), expected, "{text}: {page}");
+    }
+    assert!(!page.contains("<form"), "{page}");
+    let caller = open(&app, &reader, "/services/billing").await.text;
+    assert!(caller.contains("1 red notification"), "{caller}");
+    assert!(
+        caller.contains("It calls <a href=\"/services/orders\">orders</a>"),
+        "{caller}"
+    );
+    let map = app.get("/api/v1/map").await.json();
+    let orders = map["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|service| service["name"] == "orders")
+        .unwrap();
+    assert_eq!(orders["faulty"]["severity"], "CRITICAL");
+    assert_eq!(orders["faulty"]["description"], "Disk <full>\nsince noon");
+
+    // The history narrowed to one service.
+    let history = open(&app, &reader, "/history/outages?service=orders")
+        .await
+        .text;
+    assert!(history.contains("marked faulty"), "{history}");
+    assert!(history.contains("Show every service"), "{history}");
+    let other = open(&app, &reader, "/history/outages?service=billing")
+        .await
+        .text;
+    assert!(other.contains("Nothing was declared."), "{other}");
+    let broken = open(&app, &reader, "/history/broken?service=orders")
+        .await
+        .text;
+    assert!(broken.contains("Show every service"), "{broken}");
+    let all = open(&app, &reader, "/history/broken?service=a%20b")
+        .await
+        .text;
+    assert!(!all.contains("Show every service"), "{all}");
 }

@@ -610,7 +610,13 @@ impl SqlStore {
         Ok(found)
     }
 
-    async fn mark(&self, service: &ServiceName, event: FaultEvent, actor: &Actor) -> Result<()> {
+    async fn mark(
+        &self,
+        service: &ServiceName,
+        event: FaultEvent,
+        actor: &Actor,
+        details: &FaultDetails,
+    ) -> Result<()> {
         let mut tx = self.begin().await?;
         match actor.token() {
             Some(token) => {
@@ -625,6 +631,8 @@ impl SqlStore {
             .bind(service.as_str())
             .bind(actor.to_string())
             .bind(event.at.timestamp_micros())
+            .bind(&details.description)
+            .bind(details.severity.as_str())
             .execute(&mut *tx)
             .await?;
         add_event(&mut tx, &event).await?;
@@ -1595,7 +1603,9 @@ impl MapStore for SqlStore {
     }
 
     async fn faults(&self) -> Result<Vec<Fault>> {
-        sqlx::query("SELECT service, set_by, set_at FROM faults ORDER BY service")
+        sqlx::query(
+            "SELECT service, set_by, set_at, description, severity FROM faults ORDER BY service",
+        )
             .fetch_all(&self.pool)
             .await?
             .iter()
@@ -1604,14 +1614,22 @@ impl MapStore for SqlStore {
                     service: row.try_get("service")?,
                     set_by: row.try_get("set_by")?,
                     set_at: at(row, "set_at")?,
+                    description: row.try_get("description")?,
+                    severity: Severity::parse(&row.try_get::<String, _>("severity")?)
+                        .unwrap_or_default(),
                 })
             })
             .collect()
     }
 
-    async fn set_fault(&self, service: &ServiceName, actor: &Actor) -> Result<()> {
+    async fn set_fault(
+        &self,
+        service: &ServiceName,
+        actor: &Actor,
+        details: &FaultDetails,
+    ) -> Result<()> {
         let event = FaultEvent::new(service.as_str(), EventKind::Set, actor, None);
-        self.mark(service, event, actor).await
+        self.mark(service, event, actor, details).await
     }
 
     async fn declare_outage(
@@ -1622,7 +1640,8 @@ impl MapStore for SqlStore {
     ) -> Result<()> {
         let affected = Some(affected.to_vec());
         let event = FaultEvent::new(service.as_str(), EventKind::Outage, actor, affected);
-        self.mark(service, event, actor).await
+        self.mark(service, event, actor, &FaultDetails::default())
+            .await
     }
 
     async fn clear_fault(&self, service: &ServiceName, actor: &Actor) -> Result<bool> {

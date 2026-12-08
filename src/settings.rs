@@ -14,7 +14,7 @@ use std::{
 
 use crate::{
     config::{DEFAULT_BODY_LIMIT, DatabaseUrl, ServeArgs, listen_address},
-    store::postgres::PoolSettings,
+    store::PoolSettings,
     transport::{self, TransportError},
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -100,7 +100,10 @@ mod database;
 pub use database::{DatabaseConfig, DatabaseSettings, TlsRule, is_loopback, tls_rule};
 pub(crate) mod database_address {
     //! The parts of the addresses that name no server.
-    pub(crate) use super::database::{URL_NAMESPACE, sqlite_file};
+    #[cfg(feature = "redis")]
+    pub(crate) use super::database::URL_NAMESPACE;
+    #[cfg(feature = "sqlite")]
+    pub(crate) use super::database::sqlite_file;
 }
 
 /// Settings of the listener and the service in the file.

@@ -246,8 +246,15 @@ async fn the_histories_are_read_only_paged_and_shown_to_readers() {
         }
     }
 
-    let page = app.browse(&writer, Method::GET, "/history", None).await;
+    let mut page = app
+        .browse(&writer, Method::GET, "/history/outages", None)
+        .await;
     assert_eq!(page.status, StatusCode::OK);
+    let broken = app
+        .browse(&writer, Method::GET, "/history/broken", None)
+        .await;
+    assert_eq!(broken.status, StatusCode::OK);
+    page.text.push_str(&broken.text);
     for text in [
         "outage declared",
         "mark cleared",
@@ -260,8 +267,8 @@ async fn the_histories_are_read_only_paged_and_shown_to_readers() {
         assert!(page.text.contains(text), "{text}: {}", page.text);
     }
     assert!(!page.text.contains("<form"));
-    let anonymous = app.get("/history").await;
-    assert_eq!(anonymous.status, StatusCode::SEE_OTHER);
+    let anonymous = app.get("/history/outages").await;
+    assert_eq!(anonymous.headers["location"], "/login");
 }
 
 async fn command(args: &[&str], settings: &Path, input: &str) -> Result<String, String> {

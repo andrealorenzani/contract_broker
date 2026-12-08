@@ -10,8 +10,8 @@ import java.util.Set;
 
 /**
  * Apache HttpClient 5, classic API: requests built with the request classes or with {@code
- * ClassicRequestBuilder} and sent with {@code CloseableHttpClient.execute}. The response is not
- * followed: the fields the caller reads from it are not recorded.
+ * ClassicRequestBuilder} and sent with {@code CloseableHttpClient.execute}. The response, or the
+ * argument of its response handler, is followed to where it is parsed (see {@link ResponseModel}).
  */
 final class HttpClient5Model {
   private static final String LIBRARY = "httpclient5";
@@ -60,8 +60,7 @@ final class HttpClient5Model {
     }
     if (owner.equals(ClientTypes.HC5_CLIENT) || owner.equals(ClientTypes.HC5_INTERFACE)) {
       if (call.name().equals("execute") || call.name().equals("executeOpen")) {
-        send(engine, call);
-        return Models.runtime(call);
+        return answer(engine, call, send(engine, call));
       }
       return null;
     }
@@ -70,7 +69,8 @@ final class HttpClient5Model {
 
   // Sending.
 
-  private static void send(Engine engine, Invocation call) {
+  /** Records the call and returns the key of the record, or null. */
+  private static String send(Engine engine, Invocation call) {
     Obj client = call.target();
     Obj request = Models.client("request", LIBRARY);
     if (client != null && client.field("provider") != null) {
@@ -94,7 +94,7 @@ final class HttpClient5Model {
     }
     if (sent == null) {
       engine.unresolved(call, request, "the request is built where it cannot be read");
-      return;
+      return null;
     }
     for (var field : sent.fields().entrySet()) {
       request = request.with(field.getKey(), field.getValue());
@@ -102,9 +102,32 @@ final class HttpClient5Model {
     Value uri = sent.field("uri");
     if (uri == null && request.field("base") == null) {
       engine.unresolved(call, request, "the request has no URI that can be read");
-      return;
+      return null;
     }
-    engine.emit(call, request.headersFrom(sent).queryFrom(sent));
+    return engine.emit(call, request.headersFrom(sent).queryFrom(sent));
+  }
+
+  /** What {@code execute} returns: the response, or what the response handler makes of it. */
+  private static Value answer(Engine engine, Invocation call, String key) {
+    if (key == null) {
+      return Models.runtime(call);
+    }
+    for (int i = 0; i < call.args().size(); i++) {
+      if (!call.parameterType(i).name().equals(CORE + "io/HttpClientResponseHandler")) {
+        continue;
+      }
+      Obj handler = call.state().object(call.arg(i));
+      if (handler != null && handler.type().name().endsWith("/BasicHttpClientResponseHandler")) {
+        return new Value.Typed(TypeRef.STRING, null, false, key);
+      }
+      TypeRef response = TypeRef.of(CORE + "ClassicHttpResponse");
+      Value result =
+          engine.accept(
+              call, call.arg(i), "handleResponse",
+              new Value.Typed(response, null, false, key));
+      return ResponseModel.site(call.state(), result) != null ? result : Models.runtime(call);
+    }
+    return new Value.Typed(call.returnType(), null, false, key);
   }
 
   // Hosts.

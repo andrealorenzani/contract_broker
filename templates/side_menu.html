@@ -1,0 +1,6 @@
+<nav class="side" aria-label="Areas">
+  <ul>
+    {% for item in &menu.side %}<li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-{{ item.icon }}"/></svg>{{ item.label }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>

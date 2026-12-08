@@ -113,6 +113,10 @@ pub struct Fault {
     pub set_by: String,
     /// When.
     pub set_at: DateTime<Utc>,
+    /// What was said about it; may be empty.
+    pub description: String,
+    /// How bad it is.
+    pub severity: Severity,
 }
 
 /// What the store knows.
@@ -205,7 +209,7 @@ pub struct Map {
 }
 
 /// Every name and alias with the service it means; a service name wins over an alias.
-fn names(services: &[Node]) -> HashMap<&str, &str> {
+pub(crate) fn names(services: &[Node]) -> HashMap<&str, &str> {
     let mut names: HashMap<&str, &str> = services
         .iter()
         .filter_map(|node| Some((node.alias.as_deref()?, node.name.as_str())))
@@ -387,6 +391,8 @@ mod tests {
                     service: (*service).into(),
                     set_by: "operator".into(),
                     set_at: Utc::now(),
+                    description: String::new(),
+                    severity: Severity::High,
                 })
                 .collect(),
         }

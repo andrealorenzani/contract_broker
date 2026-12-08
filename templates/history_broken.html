@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Broken contracts - Contract broker{% endblock %}
+{% block shell %} wide-page{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Broken contracts</h1>
+  <p>The verification runs that failed, newest first. Entries cannot be changed or removed. Older ones are returned by the REST API.</p>
+</div>
+{% if let Some(service) = &only %}<p class="only">Only <a href="/services/{{ service }}">{{ service }}</a>. <a href="?">Show every service</a></p>{% endif %}
+<div class="scroll">
+  <table>
+    <thead><tr><th>When</th><th>Service</th><th>Version</th><th>Environment</th><th>Findings</th></tr></thead>
+    <tbody>
+    {% for run in runs %}
+      <tr>
+        <td class="nowrap"><time datetime="{{ run.created_at.to_rfc3339() }}">{{ run.created_at.format("%Y-%m-%d %H:%M:%S UTC") }}</time></td>
+        <td><a href="/services/{{ run.service }}">{{ run.service }}</a></td>
+        <td>{{ run.version }}</td>
+        <td>{{ run.environment }}</td>
+        <td>{% for finding in &run.findings %}<div><svg class="icon" aria-hidden="true"><use href="#i-cross"/></svg> <strong>{{ finding.consumer.as_deref().unwrap_or("-") }} to {{ finding.provider.as_deref().unwrap_or("-") }}</strong>: {{ finding.message }}</div>{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">No verification failed.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

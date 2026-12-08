@@ -8,7 +8,7 @@ All in `java/contract-analysis/src/main/java/.../analysis/clients/`; `Engine.lib
 
 | Library | Class | Dispatch | Notes |
 |---|---|---|---|
-| Apache HttpClient 5 (classic) | `HttpClient5Model` | owners under `org/apache/hc/client5/http/classic/methods/`, `ClassicRequestBuilder` (in `org.apache.hc.core5.http.io.support`), `HttpHost`, `CloseableHttpClient`, `HttpClient`, `HttpClientBuilder`, `HttpClients` | request classes (`HttpGet` ... `HttpTrace`) and `ClassicRequestBuilder.get/post/.../create(verb)`; `setUri`, `addHeader`, `setHeader`, `addParameter` (query for `GET`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE`; for `POST`, `PUT`, `PATCH` without entity it is a form body), `setEntity` (`StringEntity` and `UrlEncodedFormEntity` give a `string` body, other entities an empty schema); the call is recorded at `execute` and `executeOpen`, with an `HttpHost` argument as base. The response is not recorded. |
+| Apache HttpClient 5 (classic) | `HttpClient5Model` | owners under `org/apache/hc/client5/http/classic/methods/`, `ClassicRequestBuilder` (in `org.apache.hc.core5.http.io.support`), `HttpHost`, `CloseableHttpClient`, `HttpClient`, `HttpClientBuilder`, `HttpClients` | request classes (`HttpGet` ... `HttpTrace`) and `ClassicRequestBuilder.get/post/.../create(verb)`; `setUri`, `addHeader`, `setHeader`, `addParameter` (query for `GET`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE`; for `POST`, `PUT`, `PATCH` without entity it is a form body), `setEntity` (`StringEntity` and `UrlEncodedFormEntity` give a `string` body, other entities an empty schema); the call is recorded at `execute` and `executeOpen`, with an `HttpHost` argument as base. The response type is read where the body is parsed (see "Response types"). |
 | Retrofit 2 and 3 | `RetrofitModel` | `retrofit2/Retrofit` and `Retrofit$Builder`; interfaces from `InterfaceClients` | `baseUrl(String)` on the builder chain; `create(X.class)` binds the interface to the client in `Proxies.bind` (the same map as `HttpServiceProxyFactory`); `ClientAnalyzer` runs the methods that call `create` first, as for `createClient`. Verbs `@GET`, `@POST`, `@PUT`, `@PATCH`, `@DELETE`, `@HEAD`, `@OPTIONS`, `@HTTP(method, path)`; `@Path`, `@Query`, `@Header`, `@Headers`, `@Body`, `@Field`, `@Part`; `@Url`, `@QueryMap`, `@QueryName`, `@HeaderMap` make the call unresolved. The response type is the first type argument of `Call`, `Response`, `CompletableFuture`, RxJava and `Mono`. |
 | Apache Camel 4 | `CamelModel`, `CamelRest` | any owner under `org/apache/camel/`, and any call that returns a Camel type and is not a method of the project (so `from(...)` inherited from `RouteBuilder` is modelled, a project helper that returns a route is followed) | see below |
 
@@ -24,7 +24,16 @@ All in `java/contract-analysis/src/main/java/.../analysis/clients/`; `Engine.lib
 - `ProducerTemplate` (`send*`, `request*`, `asyncSend*`, `asyncRequest*` with a String URI as first argument; a name with `Body` means `POST`; `sendBodyAndHeader` honours `CamelHttpMethod`; a `Class` argument gives the response type) and `FluentProducerTemplate` (`to`, `withBody`, `withHeader`, then `send` or `request`).
 - Provider: nearest `@ContractProvider` of the method, then the `RouteBuilder` class (the frame stack, as REQ-014), then the template bean, then a `@Bean` that returns `HttpComponent` (`Injection.componentProvider`).
 - REST DSL: `rest(base)` starts a chain (`camelRest`); `get`, `post`, `put`, `delete`, `patch`, `head` and `verb(name, path)` start an operation; `consumes`, `produces`, `type(Class)`, `outType(Class)`, `param()...endParam()` fill it (parameter kinds `path`, `query`, `header`, `body`; Camel 4 names the parameter class `ParamDefinition`, older ones `RestOperationParamDefinition`, both are accepted). `Engine.rest` keeps the richest state of each `verb path`; `ClientAnalyzer.Result.rest()` feeds `EndpointExtractor.extract(service, version, rest)`, which adds the operations to the OpenAPI document. The path is prefixed with `server.servlet.context-path` and `camel.rest.context-path` (or `camel.servlet.mapping.context-path` without `/*`). `to("http://...")` on a REST operation is a call.
-- Limits: the response of Camel and HttpClient 5 calls carries no fields (the caller's reads are not followed); `BindingMode` and JSON data formats are not read; a REST route without `outType` has no response schema; Camel routes in the YAML DSL are not read.
+- Limits: `BindingMode` and data format objects (`unmarshal(new JacksonDataFormat(..))`) are not read; a REST route without `outType` has no response schema; XML and YAML routes record no response type.
+
+## Response types of HttpClient 5 and Camel
+
+`ResponseModel` follows a response body, tagged with the key of its call (`Value.Typed.site`), to where the code gives it a type; `Engine.parsed` records that type as the call's response.
+
+- Followed through: the response of `execute`/`executeOpen`, the argument of a response handler (lambda, method reference or object of the project), `BasicHttpClientResponseHandler`, the reply of a producer template, `Exchange`, `Message`, `HttpEntity`, `EntityUtils`, `InputStreamReader`, `BufferedReader`, `String`.
+- Typed by: Jackson `readValue` (`Class` or `TypeReference`, `ObjectMapper`, `JsonMapper`, Jackson 2 and 3), `readerFor(..).readValue`, `getBody(Class)` of Camel; in a Java route `unmarshal().json(..)` and a `process` step of the project, while the body is still the response (another endpoint other than `log:` and `mock:`, `setBody`, `transform`, `marshal`, `split`, `choice`, `bean` and the like end that).
+- A raw type (`String`, `byte[]`, `InputStream`, `Reader`, `Object`) says nothing. A body parsed into two types (result and error) records no response, so no false break is reported.
+- Not followed: Gson and other parsers, `readTree`, a `Future` reply, a body kept in a field.
 
 ## Which projects are accepted
 
@@ -85,6 +94,7 @@ No offline mode: a goal that needs the broker and cannot reach it fails unless `
 | REQ-118 | `CamelAnalysisTest.theRestDslIsTheEndpointDefinition`, `aRestRouteThatBridgesToHttpIsACall` |
 | REQ-119 | `CamelAnalysisTest.theNearestProviderWinsOnRoutesAndComponents`, `aProducerTemplateBeanNamesItsProvider` |
 | REQ-120 | `HttpClient5AnalysisTest` |
+| REQ-181 | `ResponseTypeAnalysisTest`, `VerifyResponseFieldTest` (the verify goal fails for each of the three libraries) |
 | REQ-121 | `RetrofitAnalysisTest` |
 | REQ-017, REQ-130, REQ-162 | `ConfigurationTest` (`aCamelProjectNeedsCamel4OrSpringBoot3`, `standaloneCamel4And3AreAcceptedAndCamel3WithSpringBootIsRefused`), `SupportedProjectTest` |
 | REQ-127 | `CamelStandaloneTest`, `ConfigurationTest.standaloneCamel4And3AreAcceptedAndCamel3WithSpringBootIsRefused` |

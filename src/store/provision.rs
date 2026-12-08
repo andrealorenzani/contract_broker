@@ -4,35 +4,58 @@
 //! Opens the database of a configuration: uses it when it exists and creates it otherwise.
 //! Error texts never hold the password or the address that carried it.
 
-use std::{future::Future, path::Path, str::FromStr, time::Duration};
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+use std::str::FromStr;
+use std::{future::Future, time::Duration};
 
+#[cfg(feature = "dynamodb")]
 use aws_sdk_dynamodb::{
     config::{
         ConfigBag, Intercept, RuntimeComponents, interceptors::BeforeTransmitInterceptorContextRef,
     },
     error::BoxError,
 };
+#[cfg(feature = "redis")]
 use redis::{ConnectionAddr, IntoConnectionInfo, RedisConnectionInfo};
-use sqlx::{
-    ConnectOptions, Connection,
-    mysql::{MySqlConnectOptions, MySqlSslMode},
-    postgres::{PgConnectOptions, PgSslMode},
-};
+#[cfg(feature = "mysql")]
+use sqlx::mysql::{MySqlConnectOptions, MySqlSslMode};
+#[cfg(feature = "postgres")]
+use sqlx::postgres::{PgConnectOptions, PgSslMode};
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+use sqlx::{ConnectOptions, Connection};
 
+#[cfg(feature = "sql")]
+use super::StoreError;
+#[cfg(feature = "dynamodb")]
+use super::kv::DynamoBackend;
+#[cfg(feature = "redis")]
+use super::kv::RedisBackend;
+#[cfg(feature = "cassandra")]
+use super::kv::{CassandraBackend, CassandraOptions};
+#[cfg(feature = "mysql")]
+use super::mysql::MySqlStore;
+#[cfg(feature = "postgres")]
+use super::postgres::PgStore;
+#[cfg(feature = "sqlite")]
+use super::sqlite::SqliteStore;
 use super::{
-    AnyStore, DatabaseInfo, StoreError,
-    kv::{
-        AnyKv, CassandraBackend, CassandraOptions, DynamoBackend, KvStore, MemoryBackend,
-        RedisBackend,
-    },
-    mysql::MySqlStore,
-    postgres::{PgStore, PoolSettings},
-    sqlite::SqliteStore,
+    AnyStore, DatabaseInfo, PoolSettings,
+    kv::{AnyKv, KvStore, MemoryBackend},
 };
-use crate::{
-    model::{DatabaseName, Engine},
-    settings::{DatabaseConfig, DatabaseSettings, TlsRule, database_address, tls_rule},
-};
+#[cfg(any(feature = "sqlite", feature = "redis"))]
+use crate::settings::database_address;
+#[cfg(any(
+    feature = "postgres",
+    feature = "mysql",
+    feature = "redis",
+    feature = "dynamodb"
+))]
+use crate::settings::{TlsRule, tls_rule};
+#[cfg(any(feature = "cassandra", feature = "dynamodb"))]
+use crate::{model::DatabaseName, settings::DatabaseSettings};
+use crate::{model::Engine, settings::DatabaseConfig};
+#[cfg(feature = "sqlite")]
+use std::path::Path;
 
 /// Longest connection test.
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -67,6 +90,7 @@ fn without_secrets(config: &DatabaseConfig, mut text: String) -> String {
 const OPT_OUT: &str = "--database-allow-unencrypted or \
                        CONTRACTBROKER_DATABASE_ALLOW_UNENCRYPTED=true";
 
+#[cfg(feature = "postgres")]
 /// The `hostaddr` that PostgreSQL connects to instead of the host: of the URL, else of the
 /// environment. The driver has no getter for it.
 fn host_address(url: &str) -> Option<String> {
@@ -81,6 +105,7 @@ fn host_address(url: &str) -> Option<String> {
         .or_else(|| std::env::var("PGHOSTADDR").ok())
 }
 
+#[cfg(feature = "postgres")]
 /// The options of a PostgreSQL URL: TLS with a verified certificate and name whenever the
 /// server that is really contacted is on another machine, whatever the URL asks.
 fn postgres_url(url: &str) -> Result<PgConnectOptions, String> {
@@ -97,6 +122,7 @@ fn postgres_url(url: &str) -> Result<PgConnectOptions, String> {
     })
 }
 
+#[cfg(feature = "mysql")]
 /// The same for MySQL.
 fn mysql_url(url: &str) -> Result<MySqlConnectOptions, String> {
     let options = MySqlConnectOptions::from_str(url).map_err(|_| invalid_url())?;
@@ -109,6 +135,7 @@ fn mysql_url(url: &str) -> Result<MySqlConnectOptions, String> {
     })
 }
 
+#[cfg(feature = "redis")]
 /// Refuses a Redis URL that would reach another machine in clear or without checking its
 /// certificate. The scheme chooses TLS, so it is not changed silently.
 fn check_redis_url(url: &str) -> Result<(), String> {
@@ -136,6 +163,7 @@ fn check_redis_url(url: &str) -> Result<(), String> {
     }
 }
 
+#[cfg(feature = "postgres")]
 fn postgres_options(config: &DatabaseConfig) -> Result<PgConnectOptions, String> {
     Ok(match config {
         DatabaseConfig::Url(url) => postgres_url(&url.0)?,
@@ -159,6 +187,7 @@ fn postgres_options(config: &DatabaseConfig) -> Result<PgConnectOptions, String>
     })
 }
 
+#[cfg(feature = "mysql")]
 fn mysql_options(config: &DatabaseConfig) -> Result<MySqlConnectOptions, String> {
     Ok(match config {
         DatabaseConfig::Url(url) => mysql_url(&url.0)?,
@@ -179,6 +208,7 @@ fn mysql_options(config: &DatabaseConfig) -> Result<MySqlConnectOptions, String>
     })
 }
 
+#[cfg(feature = "sqlite")]
 fn sqlite_file(config: &DatabaseConfig) -> Result<&Path, String> {
     match config {
         DatabaseConfig::Url(url) | DatabaseConfig::UnencryptedUrl(url) => {
@@ -189,6 +219,7 @@ fn sqlite_file(config: &DatabaseConfig) -> Result<&Path, String> {
     .ok_or_else(invalid_url)
 }
 
+#[cfg(feature = "redis")]
 async fn redis_backend(config: &DatabaseConfig) -> Result<RedisBackend, String> {
     let backend = match config {
         DatabaseConfig::Url(url) | DatabaseConfig::UnencryptedUrl(url) => {
@@ -226,6 +257,7 @@ async fn redis_backend(config: &DatabaseConfig) -> Result<RedisBackend, String> 
     backend.map_err(|error| error.to_string())
 }
 
+#[cfg(any(feature = "cassandra", feature = "dynamodb"))]
 fn fields_of(config: &DatabaseConfig) -> Result<&DatabaseSettings, String> {
     match config {
         DatabaseConfig::Fields(fields) => Ok(fields),
@@ -233,10 +265,12 @@ fn fields_of(config: &DatabaseConfig) -> Result<&DatabaseSettings, String> {
     }
 }
 
+#[cfg(any(feature = "cassandra", feature = "dynamodb"))]
 fn name_of(value: &str) -> Result<DatabaseName, String> {
     DatabaseName::new(value).map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "cassandra")]
 fn cassandra_options(fields: &DatabaseSettings) -> Result<CassandraOptions, String> {
     Ok(CassandraOptions {
         nodes: fields.nodes(),
@@ -248,6 +282,7 @@ fn cassandra_options(fields: &DatabaseSettings) -> Result<CassandraOptions, Stri
     })
 }
 
+#[cfg(feature = "dynamodb")]
 /// Whether the request address is plain HTTP to another machine.
 fn is_remote_plain(address: &str) -> bool {
     url::Url::parse(address).is_ok_and(|url| {
@@ -256,11 +291,13 @@ fn is_remote_plain(address: &str) -> bool {
     })
 }
 
+#[cfg(feature = "dynamodb")]
 /// Stops every DynamoDB request that would leave the machine without TLS. The endpoint field is
 /// checked when it is saved; the AWS environment and profile can give another one.
 #[derive(Debug)]
 struct EncryptedOnly;
 
+#[cfg(feature = "dynamodb")]
 impl Intercept for EncryptedOnly {
     fn name(&self) -> &'static str {
         "EncryptedOnly"
@@ -279,11 +316,14 @@ impl Intercept for EncryptedOnly {
     }
 }
 
+#[cfg(feature = "dynamodb")]
 fn encrypted_only(config: aws_sdk_dynamodb::Config) -> aws_sdk_dynamodb::Config {
     config.to_builder().interceptor(EncryptedOnly).build()
 }
 
+#[cfg(feature = "dynamodb")]
 async fn dynamo_backend(fields: &DatabaseSettings) -> Result<DynamoBackend, String> {
+    fields.check_endpoint().map_err(|error| error.to_string())?;
     let endpoint = Some(fields.endpoint.as_str()).filter(|e| !e.is_empty());
     let config = DynamoBackend::default_config(&fields.region, endpoint).await;
     let prefix = name_of(&fields.name)?;
@@ -310,25 +350,35 @@ async fn open_engine(
     pool: PoolSettings,
 ) -> Result<AnyStore, String> {
     let info = config.info().ok_or_else(invalid_url)?;
+    #[cfg(feature = "sql")]
     let text = |error: StoreError| error.to_string();
+    // Only the SQL engines have a pool.
+    #[cfg(not(feature = "sql"))]
+    let _ = pool;
     match engine {
+        #[cfg(feature = "postgres")]
         Engine::Postgres => PgStore::connect_with(postgres_options(config)?, pool)
             .await
             .map(AnyStore::from)
             .map_err(text),
+        #[cfg(feature = "mysql")]
         Engine::Mysql => MySqlStore::connect_with(mysql_options(config)?, pool)
             .await
             .map(AnyStore::from)
             .map_err(text),
+        #[cfg(feature = "sqlite")]
         Engine::Sqlite => SqliteStore::open(sqlite_file(config)?, pool)
             .await
             .map(AnyStore::from)
             .map_err(text),
+        #[cfg(feature = "redis")]
         Engine::Redis => key_value(AnyKv::Redis(redis_backend(config).await?), info).await,
+        #[cfg(feature = "dynamodb")]
         Engine::Dynamodb => {
             let backend = dynamo_backend(fields_of(config)?).await?;
             key_value(AnyKv::Dynamo(Box::new(backend)), info).await
         }
+        #[cfg(feature = "cassandra")]
         Engine::Cassandra => {
             let options = cassandra_options(fields_of(config)?)?;
             let backend = CassandraBackend::connect(&options)
@@ -341,6 +391,9 @@ async fn open_engine(
             key_value(AnyKv::Cassandra(Box::new(backend)), info).await
         }
         Engine::Memory => key_value(AnyKv::Memory(MemoryBackend::default()), info).await,
+        // Reached only in a build without some engine: `compiled` is asked first.
+        #[allow(unreachable_patterns)]
+        missing => Err(missing.not_compiled()),
     }
 }
 
@@ -439,9 +492,19 @@ fn opted_out(config: &DatabaseConfig) -> bool {
         }
 }
 
+/// The engine of the configuration, when this build has it (REQ-178).
+fn compiled_engine(config: &DatabaseConfig) -> Result<Engine, String> {
+    let engine = config.engine().ok_or_else(invalid_url)?;
+    if engine.compiled() {
+        Ok(engine)
+    } else {
+        Err(engine.not_compiled())
+    }
+}
+
 /// Connects to the database, creating it when it is missing, and prepares its schema.
 pub async fn open(config: &DatabaseConfig, pool: PoolSettings) -> Result<AnyStore, String> {
-    let engine = config.engine().ok_or_else(invalid_url)?;
+    let engine = compiled_engine(config)?;
     // The drivers make this future large: kept on the heap, off the stack of the caller.
     let store = within(OPEN_TIMEOUT, Box::pin(open_engine(config, engine, pool)))
         .await
@@ -452,6 +515,7 @@ pub async fn open(config: &DatabaseConfig, pool: PoolSettings) -> Result<AnyStor
     Ok(store)
 }
 
+#[cfg(feature = "postgres")]
 /// Whether the account may create the PostgreSQL database that does not exist yet.
 async fn may_create(options: PgConnectOptions) -> Result<(), String> {
     let text = |error: sqlx::Error| error.to_string();
@@ -471,8 +535,20 @@ async fn may_create(options: PgConnectOptions) -> Result<(), String> {
 }
 
 async fn try_engine(config: &DatabaseConfig, engine: Engine) -> Result<(), String> {
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
     let text = |error: sqlx::Error| error.to_string();
+    // A build without any engine has nothing to look at.
+    #[cfg(not(any(
+        feature = "postgres",
+        feature = "mysql",
+        feature = "sqlite",
+        feature = "redis",
+        feature = "dynamodb",
+        feature = "cassandra"
+    )))]
+    let _ = config;
     match engine {
+        #[cfg(feature = "postgres")]
         Engine::Postgres => {
             let options = postgres_options(config)?;
             match options.connect().await {
@@ -483,12 +559,14 @@ async fn try_engine(config: &DatabaseConfig, engine: Engine) -> Result<(), Strin
                 Err(error) => Err(error.to_string()),
             }
         }
+        #[cfg(feature = "mysql")]
         Engine::Mysql => match mysql_options(config)?.connect().await {
             Ok(connection) => connection.close().await.map_err(text),
             // An unknown database is created when the settings are saved.
             Err(error) if error.to_string().contains("1049") => Ok(()),
             Err(error) => Err(error.to_string()),
         },
+        #[cfg(feature = "sqlite")]
         Engine::Sqlite => {
             let file = sqlite_file(config)?;
             let folder = file.parent().filter(|f| !f.as_os_str().is_empty());
@@ -498,20 +576,25 @@ async fn try_engine(config: &DatabaseConfig, engine: Engine) -> Result<(), Strin
                 Ok(())
             }
         }
+        #[cfg(feature = "redis")]
         Engine::Redis => redis_backend(config).await.map(drop),
         // These two can only be checked by preparing them, which changes nothing that exists.
+        #[cfg(feature = "dynamodb")]
         Engine::Dynamodb => dynamo_backend(fields_of(config)?).await.map(drop),
+        #[cfg(feature = "cassandra")]
         Engine::Cassandra => CassandraBackend::connect(&cassandra_options(fields_of(config)?)?)
             .await
             .map(drop)
             .map_err(|error| error.to_string()),
         Engine::Memory => Ok(()),
+        #[allow(unreachable_patterns)]
+        missing => Err(missing.not_compiled()),
     }
 }
 
 /// Checks that the database can be reached and, if it is missing, created.
 pub async fn test(config: &DatabaseConfig) -> Result<(), String> {
-    let engine = config.engine().ok_or_else(invalid_url)?;
+    let engine = compiled_engine(config)?;
     within(TEST_TIMEOUT, try_engine(config, engine))
         .await
         .map_err(|error| explain(config, format!("cannot connect to the database: {error}")))
@@ -746,6 +829,41 @@ mod tests {
             explain(&allowed("postgres://h/b"), "no TLS".into()),
             "no TLS"
         );
+    }
+
+    // covers: REQ-174
+    #[tokio::test]
+    async fn a_plain_remote_dynamodb_endpoint_is_refused_at_set_up_and_at_start_up() {
+        let fields = |endpoint: &str, allow_unencrypted| DatabaseSettings {
+            engine: Engine::Dynamodb,
+            region: "eu-west-1".into(),
+            name: "b".into(),
+            endpoint: endpoint.into(),
+            allow_unencrypted,
+            ..DatabaseSettings::default()
+        };
+        // Set-up: what `config database set` and the set-up page check.
+        for refused in [
+            "http://db.invalid:8000",
+            "http://127.0.0.1@db.invalid",
+            "ftp://127.0.0.1",
+        ] {
+            assert!(fields(refused, false).validate().is_err(), "{refused}");
+        }
+        for (endpoint, opted_out) in [
+            ("http://db.invalid:8000", true),
+            ("http://127.0.0.1:8000", false),
+            ("http://localhost:8000", false),
+            ("http://[::1]:8000", false),
+            ("https://db.invalid", false),
+        ] {
+            fields(endpoint, opted_out).validate().unwrap();
+        }
+        // Start-up: a settings file edited by hand never passed that check.
+        let edited = fields("http://db.invalid:8000", false);
+        let config = DatabaseConfig::Fields(Box::new(edited));
+        let error = open(&config, PoolSettings::default()).await.unwrap_err();
+        assert!(error.to_string().contains("use https://"), "{error}");
     }
 
     // covers: REQ-062, REQ-071

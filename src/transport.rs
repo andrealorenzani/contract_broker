@@ -280,7 +280,7 @@ fn is_local(address: IpAddr) -> bool {
 /// The router of the plain listener on `address`: the `Host` must name it, so a web page cannot
 /// reach it through a name that resolves to loopback (DNS rebinding).
 pub fn plain_router(router: Router, address: SocketAddr, hosts: HostNames) -> Router {
-    check_host(router, address, hosts)
+    check_host(router, address, hosts, Checked::Everything)
 }
 
 /// Whether the plain listener serves a connection from `peer`: the broker's own machine only.
@@ -307,9 +307,19 @@ async fn add_hsts(mut response: Response) -> Response {
     response
 }
 
-/// Refuses a `Host` that does not name this loopback listener or an accepted name, so a web page cannot reach it
-/// through a name that resolves to loopback (DNS rebinding).
-fn check_host(router: Router, address: SocketAddr, hosts: HostNames) -> Router {
+/// The routes whose `Host` is checked.
+#[derive(Clone, Copy)]
+enum Checked {
+    Everything,
+    /// The MCP endpoint only: it is checked on every listener (REQ-175), while the other routes
+    /// of the HTTPS listener answer to any name.
+    Mcp,
+}
+
+/// Refuses a `Host` that does not name this listener (its address, or loopback on its port) or an
+/// accepted name, so a web page cannot reach it through a name that resolves to it (DNS
+/// rebinding).
+fn check_host(router: Router, address: SocketAddr, hosts: HostNames, checked: Checked) -> Router {
     let port = address.port();
     let allowed: Arc<[String]> = Arc::from([
         address.to_string(),
@@ -321,14 +331,17 @@ fn check_host(router: Router, address: SocketAddr, hosts: HostNames) -> Router {
         let allowed = Arc::clone(&allowed);
         let hosts = hosts.clone();
         async move {
-            let known = request
-                .headers()
-                .get(header::HOST)
-                .and_then(|host| host.to_str().ok())
-                .is_some_and(|host| {
-                    allowed.iter().any(|name| name.eq_ignore_ascii_case(host))
-                        || hosts.accepts(host)
-                });
+            let known = match checked {
+                Checked::Mcp if request.uri().path() != crate::mcp::PATH => true,
+                _ => request
+                    .headers()
+                    .get(header::HOST)
+                    .and_then(|host| host.to_str().ok())
+                    .is_some_and(|host| {
+                        allowed.iter().any(|name| name.eq_ignore_ascii_case(host))
+                            || hosts.accepts(host)
+                    }),
+            };
             if known {
                 next.run(request).await
             } else {
@@ -386,7 +399,7 @@ pub async fn serve(
     serve_with(listener, router, mode, limits, hosts, shutdown).await
 }
 
-/// The same, with the further `Host` names that plain HTTP and the launcher accept.
+/// The same, with the further accepted `Host` names.
 pub async fn serve_with(
     listener: TcpListener,
     router: Router,
@@ -407,12 +420,13 @@ pub async fn serve_with(
                 return Err(io::Error::other(TransportError::NotLoopback(address)));
             }
             tracing::info!("serving HTTPS on {address}, local use only");
-            let router = check_host(router, address, hosts);
+            let router = check_host(router, address, hosts, Checked::Everything);
             (router, Some(TlsAcceptor::from(config)), false)
         }
         Mode::Tls(config) => {
             tracing::info!("serving HTTPS on {address}");
-            let router = router.layer(middleware::map_response(add_hsts));
+            let router = check_host(router, address, hosts, Checked::Mcp)
+                .layer(middleware::map_response(add_hsts));
             (router, Some(TlsAcceptor::from(config)), false)
         }
     };

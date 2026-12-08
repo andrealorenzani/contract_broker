@@ -17,10 +17,12 @@ import name.andrealorenzani.contractbroker.core.model.Location;
 import name.andrealorenzani.contractbroker.core.model.Param;
 import name.andrealorenzani.contractbroker.core.model.Unresolved;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -36,7 +38,16 @@ final class Engine {
   /** Lambdas may nest below the helpers, but not without end. */
   private static final int LAMBDA_DEPTH = 6;
 
-  private static final String PARAMETERIZED = "org/springframework/core/ParameterizedTypeReference";
+  /** The generic type tokens: the type they stand for is the argument of the super class. */
+  private static final Set<String> TYPE_TOKENS =
+      Set.of(
+          "org/springframework/core/ParameterizedTypeReference",
+          "com/fasterxml/jackson/core/type/TypeReference",
+          "tools/jackson/core/type/TypeReference");
+
+  /** Types that hold a body as it came, and say nothing about its fields. */
+  private static final Set<String> RAW_BODIES =
+      Set.of("java/lang/Object", "java/lang/String", "java/io/InputStream", "java/io/Reader");
   private static final String PROXY_FACTORY =
       "org/springframework/web/service/invoker/HttpServiceProxyFactory";
 
@@ -47,6 +58,8 @@ final class Engine {
   private final Observations observations = new Observations();
   private final Proxies proxies = new Proxies();
   private final Map<String, RestOperation> rest = new java.util.TreeMap<>();
+  /** The type each response body is parsed into; empty when the code parses it into several. */
+  private final Map<String, Optional<TypeRef>> parsed = new HashMap<>();
 
   Engine(ProjectClasses classes, ApplicationConfig config) {
     this.classes = classes;
@@ -105,6 +118,10 @@ final class Engine {
 
   private Value library(Invocation call) {
     String owner = call.owner();
+    Value read = ResponseModel.invoke(this, call);
+    if (read != null) {
+      return read;
+    }
     if (Proxies.handles(owner)) {
       return proxies.invoke(call);
     }
@@ -279,6 +296,43 @@ final class Engine {
             });
   }
 
+  /**
+   * Gives a value to a callback of the project: a lambda, a method reference or an object that
+   * has the method. Returns what the callback returns.
+   */
+  Value accept(Invocation call, Value function, String method, Value argument) {
+    if (function instanceof Value.Lambda) {
+      return apply(call, function, argument);
+    }
+    Obj object = call.state().object(function);
+    TypeRef type =
+        object != null
+            ? object.type()
+            : function instanceof Value.Typed typed ? typed.type() : TypeRef.OBJECT;
+    Optional<Member> member =
+        classes
+            .find(type.name())
+            .filter(c -> classes.isProject(c.name))
+            .flatMap(
+                c ->
+                    c.methods.stream()
+                        .filter(
+                            m ->
+                                m.name.equals(method)
+                                    && (m.access & Opcodes.ACC_BRIDGE) == 0
+                                    && Type.getArgumentTypes(m.desc).length == 1)
+                        .findFirst()
+                        .map(m -> new Member(c, m)));
+    if (member.isEmpty() || call.frame().depth() >= LAMBDA_DEPTH
+        || call.frame().isRunning(member.get())) {
+      return new Value.Unknown("a callback that cannot be read", false);
+    }
+    return run(
+        call.frame().call(member.get(), call.instruction()),
+        List.of(function, argument),
+        call.state());
+  }
+
   /** Applies a lambda of the project to one argument. */
   private Value apply(Invocation call, Value function, Value argument) {
     if (!(function instanceof Value.Lambda lambda)) {
@@ -325,7 +379,7 @@ final class Engine {
         type =
             classes
                 .find(object.type().name())
-                .filter(c -> PARAMETERIZED.equals(c.superName) && c.signature != null)
+                .filter(c -> TYPE_TOKENS.contains(c.superName) && c.signature != null)
                 .map(c -> TypeRef.Declaration.parse(c.signature).superType().arg(0))
                 .orElse(null);
       }
@@ -442,7 +496,28 @@ final class Engine {
     if (key == null || type == null) {
       return;
     }
-    JsonNode schema = schemas.json(type);
+    read(key, schemas.json(type));
+  }
+
+  /**
+   * Adds the type the code itself parses a response body into. A type that says nothing about
+   * the fields is ignored. A body parsed into different types (a result and an error, say) has no
+   * known shape: the call then has no response, so that no false break is reported.
+   */
+  void parsed(String key, TypeRef type) {
+    if (key == null || type == null || RAW_BODIES.contains(type.name())
+        || type.name().equals("[]") && type.arg(0).name().equals("byte")) {
+      return;
+    }
+    Optional<TypeRef> known =
+        parsed.merge(
+            key,
+            Optional.of(type),
+            (old, added) -> old.equals(added) ? old : Optional.empty());
+    read(key, known.map(schemas::json).orElse(null));
+  }
+
+  private void read(String key, JsonNode schema) {
     observations.update(
         key,
         o -> {

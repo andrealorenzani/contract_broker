@@ -138,7 +138,7 @@ async fn teams_are_listed_with_their_services_and_have_pages_and_a_menu() {
         assert_eq!(app.get(path).await.status.as_u16(), status, "{path}");
     }
 
-    for path in ["/teams", "/teams/red", "/api", "/map"] {
+    for path in ["/teams", "/teams/red", "/api", "/api/reference", "/map"] {
         assert_eq!(app.get(path).await.status, StatusCode::SEE_OTHER, "{path}");
     }
     let reader = app.signed_in("rita", Role::Reader).await;
@@ -164,22 +164,24 @@ async fn teams_are_listed_with_their_services_and_have_pages_and_a_menu() {
     // The menu: Teams before Map, the team names in it, the user name linking to the account.
     let home = page(&app, &reader, "/").await.text;
     let at = |text: &str| home.find(text).unwrap_or_else(|| panic!("{text}: {home}"));
-    assert!(at("<summary>Teams</summary>") < at("href=\"/map\""));
+    assert!(at("#i-team\"/></svg>Teams</summary>") < at("href=\"/map\""));
     assert!(at("href=\"/map\"") < at("href=\"/api\""));
     at("href=\"/teams/red\"");
-    at("<a class=\"user\" href=\"/account\">rita</a>");
+    at("<a class=\"user\" href=\"/account\">");
+    at("#i-user\"/></svg>rita</a>");
     assert!(!home.contains("href=\"/config\""), "{home}");
     let writer = app.signed_in("walter", Role::Writer).await;
     let home = page(&app, &writer, "/").await.text;
-    assert!(home.contains("<a href=\"/config\">Configuration</a>"));
+    assert!(home.contains("<a href=\"/config\">"), "{home}");
+    assert!(home.contains("#i-config\"/></svg>Configuration</a>"));
     assert!(!home.contains("Account and configuration"));
 
     // An account without a role sees its own account page and no menu entry.
     let nobody = app.signed_in("norole", Role::Untrusted).await;
     let account = page(&app, &nobody, "/account").await;
     assert_eq!(account.status, StatusCode::OK);
-    assert!(account.text.contains("href=\"/account\">norole</a>"));
-    assert!(!account.text.contains("<summary>Teams</summary>"));
+    assert!(account.text.contains("#i-user\"/></svg>norole</a>"));
+    assert!(!account.text.contains("Teams</summary>"));
     assert_eq!(
         page(&app, &nobody, "/teams").await.status,
         StatusCode::FORBIDDEN
@@ -318,21 +320,119 @@ async fn an_administrator_creates_accounts_with_a_temporary_password() {
     assert!(account.text.contains("id=\"change-password\""));
 }
 
-// covers: REQ-040, REQ-078
+// covers: REQ-040, REQ-078, REQ-171
 #[tokio::test]
-async fn the_configuration_page_has_five_sections_and_the_grant_routes_are_gone() {
+async fn each_configuration_area_is_a_page_of_its_own_for_who_may_see_it() {
     let app = App::new().await;
-    let text = app.get("/config").await.text;
-    for (id, title) in [
+    let areas = [
         ("teams", "Teams"),
         ("users", "Users"),
         ("running", "Running settings"),
         ("database", "Database"),
         ("startup", "Start-up settings"),
-    ] {
-        let section = format!("<section id=\"{id}\" class=\"panel\" hidden>\n  <h2>{title}</h2>");
-        assert!(text.contains(&section), "{section}: {text}");
+        ("certificates", "Certificates"),
+    ];
+    let admin = app.signed_in("chief", Role::Admin).await;
+    let writer = app.signed_in("walter", Role::Writer).await;
+    let reader = app.signed_in("rita", Role::Reader).await;
+    let nobody = app.signed_in("norole", Role::Untrusted).await;
+
+    for (browser, entry) in [(&admin, "teams"), (&writer, "teams")] {
+        let reply = page(&app, browser, "/config").await;
+        assert_eq!(reply.status, StatusCode::SEE_OTHER);
+        assert_eq!(reply.headers[header::LOCATION], format!("/config/{entry}"));
     }
+    for browser in [&reader, &nobody] {
+        let reply = page(&app, browser, "/config").await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+        assert!(reply.text.contains("Your role has nothing to configure."));
+    }
+    for (area, title) in areas {
+        let path = format!("/config/{area}");
+        let reply = page(&app, &admin, &path).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        let heading = format!("<h1>{title}</h1>");
+        assert!(reply.text.contains(&heading), "{path}: {}", reply.text);
+        assert!(!reply.text.contains(">Configuration</h"), "{path}");
+        let marked = format!("<a href=\"{path}\" aria-current=\"page\">");
+        assert!(reply.text.contains(&marked), "{path}: {}", reply.text);
+        assert_eq!(reply.headers[header::CACHE_CONTROL], "no-store");
+
+        // The broker refuses the area itself, not only its link.
+        let allowed = area == "teams";
+        for (browser, may) in [(&writer, allowed), (&reader, false), (&nobody, false)] {
+            let reply = page(&app, browser, &path).await;
+            let expected = if may {
+                StatusCode::OK
+            } else {
+                StatusCode::FORBIDDEN
+            };
+            assert_eq!(reply.status, expected, "{path}");
+            assert_eq!(reply.text.contains(&heading), may, "{path}");
+        }
+        let anonymous = app.get(&path).await;
+        assert_eq!(anonymous.headers[header::LOCATION], "/login", "{path}");
+    }
+    // A writer is offered the one area only.
+    let seen = page(&app, &writer, "/config/teams").await.text;
+    assert!(!seen.contains("href=\"/config/users\""), "{seen}");
+    let unknown = page(&app, &admin, "/config/nothing").await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+}
+
+// covers: REQ-171
+#[tokio::test]
+async fn teams_and_history_list_their_areas_in_a_side_menu() {
+    let app = App::new().await;
+    app.db.team("red", &["billing"]).await;
+    app.db.team("blue", &[]).await;
+    let reader = app.signed_in("rita", Role::Reader).await;
+    let admin = app.signed_in("chief", Role::Admin).await;
+    let current = |path: &str| format!("<a href=\"{path}\" aria-current=\"page\">");
+
+    for path in ["/teams", "/teams/red", "/teams/blue"] {
+        let text = page(&app, &reader, path).await.text;
+        assert!(text.contains("class=\"side\""), "{path}: {text}");
+        assert!(text.contains(&current(path)), "{path}: {text}");
+        assert!(text.contains("href=\"/teams/blue\""), "{path}");
+    }
+
+    let moved = page(&app, &reader, "/history").await;
+    assert_eq!(moved.status, StatusCode::SEE_OTHER);
+    assert_eq!(moved.headers[header::LOCATION], "/history/outages");
+    let areas = [
+        ("/history/outages", "Outages and faulty marks"),
+        ("/history/broken", "Broken contracts"),
+        ("/history/changes", "Configuration changes"),
+    ];
+    for (path, title) in areas {
+        let reply = page(&app, &admin, path).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        assert!(
+            reply.text.contains(&current(path)),
+            "{path}: {}",
+            reply.text
+        );
+        for (_, other) in areas {
+            let heading = format!("<h1>{other}</h1>");
+            assert_eq!(
+                reply.text.contains(&heading),
+                other == title,
+                "{path} {other}"
+            );
+        }
+    }
+    // The configuration changes are for administrators, whatever the menu shows.
+    let outages = page(&app, &reader, "/history/outages").await.text;
+    assert!(!outages.contains("href=\"/history/changes\""), "{outages}");
+    let refused = page(&app, &reader, "/history/changes").await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+}
+
+// covers: REQ-040
+#[tokio::test]
+async fn the_grant_routes_are_gone() {
+    let app = App::new().await;
     let writer = app.signed_in("walter", Role::Writer).await;
     app.db.team("red", &[]).await;
     for method in [Method::PUT, Method::DELETE] {
@@ -475,7 +575,7 @@ async fn an_administrator_moves_a_service_and_a_removal_takes_the_services() {
         .await
         .json();
     assert_eq!(outages["outages"][0]["actor"], "red", "{outages}");
-    let history = page(&app, &admin, "/history").await.text;
+    let history = page(&app, &admin, "/history/broken").await.text;
     assert!(
         history.contains("gone wrong") && history.contains("audit"),
         "{history}"

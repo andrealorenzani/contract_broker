@@ -14,6 +14,7 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `contract-maven-plugin` | goals `publish` (phase `package`) and `verify` (phase `test`) |
 | `contract-gradle-plugin` | tasks `contractBrokerPublish` and `contractBrokerVerify`, extension `contractBroker` (shaded jar, tested on Gradle 8.11.1 and 9) |
 | `contract-gradle-marker` | the POM that lets `plugins { id 'name.andrealorenzani.contractbroker' }` resolve the plugin |
+| `contract-coverage` | the aggregated JaCoCo report of all modules (`report-aggregate`); not installed, not published. A new module with classes must be one of its dependencies |
 
 ## Using the plugin
 
@@ -122,7 +123,7 @@ A declared file that cannot be read or converted is a finding of the `brokenCont
 
 - A value computed at run time inside a path is accepted as a path variable only when it fills a segment (or is a number or a UUID); otherwise the call is unresolved.
 - A method that builds a client or URL beyond three helper levels is not followed.
-- OkHttp request bodies and responses are not typed; the responses of HttpClient 5 and Camel calls carry no fields ([libraries](code-libraries.md)).
+- OkHttp request bodies and responses are not typed; the responses of HttpClient 5 and Camel calls are typed only where the code parses them with Jackson or Camel ([libraries](code-libraries.md#response-types-of-httpclient-5-and-camel)).
 - Meta-annotations on controllers and mappings are not followed; `@FeignClient` and other client interfaces must be in the project itself.
 
 ## Comparison rules

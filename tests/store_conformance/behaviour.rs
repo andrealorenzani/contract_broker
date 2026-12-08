@@ -9,7 +9,10 @@ use chrono::{TimeDelta, Utc};
 
 use contract_broker::{
     map,
-    model::{Environment, ProviderName, Role, ServiceName, Severity, TeamName, Username, Version},
+    model::{
+        Environment, FaultDetails, ProviderName, Role, ServiceName, Severity, TeamName, Username,
+        Version,
+    },
     store::{
         AccountStore, Actor, AdminStore, AnyStore, AuditEvent, AuditKind, DocumentKind, EventKind,
         HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, SecurityStore,
@@ -357,8 +360,14 @@ async fn removal_and_reassignment(store: &AnyStore) {
             .unwrap();
     }
     let actor = Actor::Team("olive".into(), olive);
-    store.set_fault(&gone, &actor).await.unwrap();
-    store.set_fault(&moved, &actor).await.unwrap();
+    store
+        .set_fault(&gone, &actor, &FaultDetails::default())
+        .await
+        .unwrap();
+    store
+        .set_fault(&moved, &actor, &FaultDetails::default())
+        .await
+        .unwrap();
 
     // Reassignment: refusals first, then the former token is refused at once.
     assert!(matches!(
@@ -389,7 +398,9 @@ async fn removal_and_reassignment(store: &AnyStore) {
         store
             .set_alias(&moved, Some(&service("Mine")), Some(olive))
             .await,
-        store.set_fault(&moved, &actor).await,
+        store
+            .set_fault(&moved, &actor, &FaultDetails::default())
+            .await,
         store.clear_fault(&moved, &actor).await.map(drop),
         store.declare_outage(&moved, &actor, &[]).await,
     ];
@@ -535,10 +546,11 @@ async fn revocation_and_clearing(store: &AnyStore, keeper: i64) {
         store.register(&target, None, token).await.unwrap();
         let actor = Actor::Team(name.clone(), token);
         let run = failing_run();
+        let details = FaultDetails::default();
         let (a, revoked, b) = tokio::join!(
             store.add_run(&target, &v1, &run, token),
             store.revoke_token(token),
-            store.set_fault(&target, &actor),
+            store.set_fault(&target, &actor, &details),
         );
         assert!(revoked.unwrap());
         let events = store.fault_events(Some(&target), None, 10).await.unwrap();
@@ -551,11 +563,19 @@ async fn revocation_and_clearing(store: &AnyStore, keeper: i64) {
                 "{outcome:?}"
             );
         }
-        assert!(store.set_fault(&target, &actor).await.is_err());
+        assert!(
+            store
+                .set_fault(&target, &actor, &FaultDetails::default())
+                .await
+                .is_err()
+        );
     }
     let target = service("cleared");
     store.register(&target, None, keeper).await.unwrap();
-    store.set_fault(&target, &Actor::Operator).await.unwrap();
+    store
+        .set_fault(&target, &Actor::Operator, &FaultDetails::default())
+        .await
+        .unwrap();
     let (first, second) = tokio::join!(
         store.clear_fault(&target, &Actor::Operator),
         store.clear_fault(&target, &Actor::Operator),
@@ -590,12 +610,13 @@ async fn races(store: &AnyStore) {
         let document = json!({"openapi": "3.0.3"});
         let alias = service(&format!("Raced-{round}"));
         let run = failing_run();
+        let details = FaultDetails::default();
         let (a, changed, b, c, d) = tokio::join!(
             store.publish(&target, &v1, &Publication::Endpoints, &document, racing),
             change,
             store.add_run(&target, &v1, &run, racing),
             store.set_alias(&target, Some(&alias), Some(racing)),
-            store.set_fault(&target, &actor),
+            store.set_fault(&target, &actor, &details),
         );
         changed.unwrap();
         // A write is whole or absent: what is stored matches what was accepted.
@@ -622,7 +643,9 @@ async fn races(store: &AnyStore) {
                 "{outcome:?}"
             );
         }
-        let after = store.set_fault(&target, &actor).await;
+        let after = store
+            .set_fault(&target, &actor, &FaultDetails::default())
+            .await;
         assert!(after.is_err(), "{after:?}");
         if removal {
             assert!(!store.service_exists(&target).await.unwrap());
@@ -929,13 +952,21 @@ async fn runs_and_history(store: &AnyStore, token: i64) {
     );
 }
 
-// covers: REQ-065, REQ-066, REQ-067, REQ-069
+/// The longest description there may be, in characters of several bytes, on several lines.
+fn long_details() -> FaultDetails {
+    let description = format!("down:\n\t{}", "\u{1F525}".repeat(493));
+    FaultDetails::new(Some(description), Some("CRITICAL")).unwrap()
+}
+
+// covers: REQ-065, REQ-066, REQ-067, REQ-069, REQ-169
 async fn faults_and_outages(store: &AnyStore, token: i64) {
     let (pay, ghost) = (service("pay"), service("ghost"));
     store.register(&pay, None, token).await.unwrap();
     let team = Actor::Team("red".into(), token);
     assert!(matches!(
-        store.set_fault(&ghost, &team).await,
+        store
+            .set_fault(&ghost, &team, &FaultDetails::default())
+            .await,
         Err(StoreError::Unknown("service"))
     ));
     assert!(matches!(
@@ -957,16 +988,29 @@ async fn faults_and_outages(store: &AnyStore, token: i64) {
         [("Shop", Severity::Warning), ("shop", Severity::High)]
     );
 
-    store.set_fault(&pay, &Actor::Operator).await.unwrap();
+    let details = long_details();
+    store
+        .set_fault(&pay, &Actor::Operator, &details)
+        .await
+        .unwrap();
+    let marked = store.faults().await.unwrap().remove(0);
+    assert_eq!(marked.description, details.description);
+    assert_eq!(marked.severity, Severity::Critical);
+    // A declaration says nothing: the mark is as if just made.
     store.declare_outage(&pay, &team, &affected).await.unwrap();
     let faults = store.faults().await.unwrap();
     assert_eq!(faults.len(), 1);
     assert_eq!(faults[0].set_by, "team red");
+    assert_eq!(faults[0].description, "");
+    assert_eq!(faults[0].severity, Severity::High);
     assert_eq!(store.map_data().await.unwrap().faults, faults);
     let account = Actor::Account("ada".into());
     assert!(store.clear_fault(&pay, &account).await.unwrap());
     assert!(store.faults().await.unwrap().is_empty());
-    store.set_fault(&service("shop"), &account).await.unwrap();
+    store
+        .set_fault(&service("shop"), &account, &long_details())
+        .await
+        .unwrap();
 
     let events = store.fault_events(Some(&pay), None, 10).await.unwrap();
     let seen: Vec<_> = events
@@ -1105,6 +1149,10 @@ pub async fn survived(store: &AnyStore) {
     // revocations and clearings and one of the republication.
     assert_eq!(store.services().await.unwrap().len(), 18);
     assert_eq!(store.users().await.unwrap().len(), 2);
+    let faults = store.faults().await.unwrap();
+    let shop = faults.iter().find(|fault| fault.service == "shop").unwrap();
+    assert_eq!(shop.description, long_details().description);
+    assert_eq!(shop.severity, Severity::Critical);
     for (name, events, failed) in [("pay", 3, 0), ("shop", 1, 2), ("gone", 1, 1)] {
         let name = service(name);
         let found = store.fault_events(Some(&name), None, 100).await.unwrap();
