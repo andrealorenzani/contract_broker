@@ -71,7 +71,7 @@ Errors: from 0.6.1 a plain connection from another machine is closed at once (se
 - API endpoint query: under 300 ms for 10 000 endpoint rows on the reference database (assumption).
 - The configuration sections load in one request each.
 
-## Interface redesign (1.1.0, planned)
+## Interface redesign (1.1.0)
 
 Business rules: [interface](business-ui.md) (REQ-078, REQ-171), [service page](business-ui.md) (REQ-168), [faults](business-map.md) (REQ-169, REQ-170), [reference](business-map.md) (REQ-167). Decisions ADR-202 to ADR-211 in the private notes; the batches are in the plan.
 

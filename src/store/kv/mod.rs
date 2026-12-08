@@ -16,7 +16,9 @@
 //!   written first under a new identifier; the compare-and-set of this record makes them
 //!   visible;
 //! - `blobs/<id>#<n>`: documents, and records too large for one item, in chunks;
-//! - `faults/<service>`, `events/<service>`, `runs/<service>`, `publications/<service>`.
+//! - `faults/<service>`, `events/<service>`, `runs/<service>`, `publications/<service>`;
+//! - `pairs/<provider>`: the latest run of each consumer of a provider;
+//! - `meta/retention`: the retention settings.
 
 #[cfg(feature = "cassandra")]
 pub mod cassandra;
@@ -25,6 +27,7 @@ pub mod dynamodb;
 pub mod memory;
 #[cfg(feature = "redis")]
 pub mod redis;
+mod retention;
 mod security;
 mod store;
 
@@ -284,6 +287,7 @@ impl<B: KvBackend> KvStore<B> {
             retries: AtomicU64::new(0),
         };
         store.adopt_grants().await?;
+        store.backfill_pairs().await?;
         // Finishes what a stop in the middle of a removal left.
         store.sweep().await?;
         Ok(store)

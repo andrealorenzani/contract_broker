@@ -12,7 +12,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{ATTEMPTS, Action, Blob, Changes, KvBackend, KvStore, Op, decode, encode};
+use super::{
+    ATTEMPTS, Action, Blob, Changes, KvBackend, KvStore, Op, decode, encode,
+    retention::{PAIRS, PAIRS_IN_STEP, Pairs, by_provider},
+};
 use crate::{
     definitions,
     map::{self, AffectedComponent, CallSummary, Fault, MapData, Node, RawCall},
@@ -22,11 +25,12 @@ use crate::{
     },
     store::{
         Access, AccountStore, ActiveClients, ActiveToken, Actor, AdminStore, AuditEvent, AuditKind,
-        Consumer, Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun,
-        FaultEvent, Finding, HistoryStore, MapStore, NewRun, NewSession, Publication, Registration,
-        Result, Run, ServiceInfo, SessionRecord, Status, Store, StoreError, TeamOverview,
-        TokenInfo, User, VersionInfo,
+        BadgePair, Consumer, Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind,
+        FailedRun, FaultEvent, Finding, HistoryStore, MapStore, NewRun, NewSession, Publication,
+        Registration, Result, Run, ServiceInfo, SessionRecord, Status, Store, StoreError,
+        TeamOverview, TokenInfo, User, VersionInfo, Writing,
     },
+    verification,
 };
 
 pub(super) const META: &str = "meta";
@@ -314,29 +318,29 @@ struct Mark {
 }
 
 #[derive(Serialize, Deserialize)]
-struct StoredRun {
-    id: i64,
+pub(super) struct StoredRun {
+    pub(super) id: i64,
     service: String,
     version: String,
     environment: String,
-    outcome: Status,
-    created: DateTime<Utc>,
+    pub(super) outcome: Status,
+    pub(super) created: DateTime<Utc>,
     token_id: i64,
-    findings: Vec<Finding>,
+    pub(super) findings: Vec<Finding>,
     /// The owner at the removal, kept with an archived run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     team: Option<String>,
 }
 
-fn runs_of(service: &str) -> String {
+pub(super) fn runs_of(service: &str) -> String {
     format!("runs/{service}")
 }
 
-fn archive_of(service: &str) -> String {
+pub(super) fn archive_of(service: &str) -> String {
     format!("archive/{service}")
 }
 
-fn events_of(service: &str) -> String {
+pub(super) fn events_of(service: &str) -> String {
     format!("events/{service}")
 }
 
@@ -388,7 +392,7 @@ impl<B: KvBackend> KvStore<B> {
     async fn write_service<R: Send>(
         &self,
         service: &str,
-        token_id: i64,
+        token_id: Option<i64>,
         mut change: impl FnMut(&mut Service) -> Result<R> + Send,
     ) -> Result<R> {
         self.write_service_audited(service, token_id, move |record| {
@@ -401,11 +405,11 @@ impl<B: KvBackend> KvStore<B> {
     async fn write_service_audited<R: Send>(
         &self,
         service: &str,
-        token_id: i64,
+        token_id: Option<i64>,
         mut change: impl FnMut(&mut Service) -> Result<(R, Option<AuditEvent>)> + Send,
     ) -> Result<R> {
         for attempt in 0..ATTEMPTS {
-            let ops = self.permit(service, Some(token_id)).await?;
+            let ops = self.permit(service, token_id).await?;
             let mut record = self.latest::<Service>(SERVICES, service).await?;
             let (result, event) = change(&mut record.value)?;
             let mut changes = Changes {
@@ -422,6 +426,179 @@ impl<B: KvBackend> KvStore<B> {
             self.pause(attempt).await;
         }
         Err(Self::contended())
+    }
+
+    /// Creates the service, with no team, when its name is new.
+    async fn ensure_name(&self, service: &ServiceName) -> Result<()> {
+        self.update::<Names, ()>(META, NAMES, |names| {
+            if let Some(entry) = names.get(service.as_str()) {
+                return if entry.removing {
+                    Err(StoreError::Unknown("service"))
+                } else {
+                    Ok((false, ()))
+                };
+            }
+            if lookup(names, service.as_str()).is_some() {
+                return Err(StoreError::NameTaken(service.to_string()));
+            }
+            let entry = Name {
+                alias: None,
+                team: None,
+                created: Utc::now(),
+                removing: false,
+            };
+            names.insert(service.to_string(), entry);
+            Ok((true, ()))
+        })
+        .await
+    }
+
+    /// One publication, whoever makes it.
+    async fn store_definition(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        publication: &Publication,
+        document: &Value,
+        writer: Writing<'_>,
+    ) -> Result<()> {
+        let token_id = match writer {
+            Writing::Token(id) => Some(id),
+            Writing::Account(_) => None,
+        };
+        // Refused before anything is written, and again when the record is replaced.
+        self.permit(service.as_str(), token_id).await?;
+        let digest = definitions::digest(document);
+        // The digest of a definition stored before digests were kept, read once.
+        let mut undigested = None;
+        let record = self.service(service.as_str()).await?;
+        if let Some(published) = record.version(version.as_str()) {
+            match published.previous(publication) {
+                (_, Some(old)) if *old == digest => return Ok(()),
+                (Some(blob), None) => {
+                    if let Some(bytes) = self.read_blob(blob).await? {
+                        let stored: Value = serde_json::from_slice(&bytes)
+                            .map_err(|error| StoreError::Backend(error.to_string()))?;
+                        undigested = Some(definitions::digest(&stored));
+                    }
+                    if undigested.as_ref() == Some(&digest) {
+                        // It gets its digest now, and nothing else changes.
+                        return self
+                            .write_service(service.as_str(), token_id, |record| {
+                                if let Some(found) = record
+                                    .versions
+                                    .iter_mut()
+                                    .find(|v| v.version == version.as_str())
+                                {
+                                    found.set_digest(publication, &digest);
+                                }
+                                Ok(())
+                            })
+                            .await;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let actor = match writer {
+            Writing::Token(id) => {
+                let team = self.teams_record().await?.writer(id)?.to_owned();
+                Actor::Team(team, id)
+            }
+            Writing::Account(username) => Actor::Account(username.to_owned()),
+        };
+        // Written first; the compare-and-set of the service record makes it visible.
+        let blob = self.write_blob(&encode(document)?).await?;
+        let calls = match publication {
+            Publication::Clients => map::summarize(document),
+            _ => Vec::new(),
+        };
+        let replaced = self
+            .write_service_audited(service.as_str(), token_id, |record| {
+                let now = Utc::now();
+                let position = record
+                    .versions
+                    .iter()
+                    .position(|v| v.version == version.as_str());
+                let position = position.unwrap_or_else(|| {
+                    record.versions.push(Published {
+                        version: version.to_string(),
+                        created: now,
+                        endpoints: None,
+                        endpoints_at: None,
+                        clients: None,
+                        clients_at: None,
+                        externals: BTreeMap::new(),
+                        calls: Vec::new(),
+                        endpoints_sha256: None,
+                        clients_sha256: None,
+                        external_sha256: BTreeMap::new(),
+                    });
+                    record.versions.len() - 1
+                });
+                let target = &mut record.versions[position];
+                let (stored, known) = target.previous(publication);
+                let before = stored.and_then(|_| known.or(undigested.as_ref()).cloned());
+                // Another publication of the same definition may have come in between.
+                if before.as_ref() == Some(&digest) {
+                    return Ok(((Some(blob.clone()), false), None));
+                }
+                let event = before.map(|before| {
+                    AuditEvent::replaced(
+                        &actor,
+                        service.as_str(),
+                        version.as_str(),
+                        &publication.words(),
+                        &before,
+                        &digest,
+                    )
+                });
+                target.set_digest(publication, &digest);
+                let old = match publication {
+                    Publication::Endpoints => {
+                        target.endpoints_at = Some(now);
+                        target.endpoints.replace(blob.clone())
+                    }
+                    Publication::Clients => {
+                        target.clients_at = Some(now);
+                        target.calls.clone_from(&calls);
+                        target.clients.replace(blob.clone())
+                    }
+                    Publication::External(provider) => {
+                        target.externals.insert(provider.to_string(), blob.clone())
+                    }
+                };
+                Ok(((old, true), event))
+            })
+            .await;
+        let (replaced, changed) = match replaced {
+            Ok(replaced) => replaced,
+            Err(refused) => {
+                self.delete_blob(&blob).await?;
+                return Err(refused);
+            }
+        };
+        if let Some(old) = replaced {
+            self.delete_blob(&old).await?;
+        }
+        if !changed {
+            return Ok(());
+        }
+        // The log is written after the commit: a crash in between loses a log line only.
+        let account = match writer {
+            Writing::Token(_) => None,
+            Writing::Account(username) => Some(username),
+        };
+        let entry = serde_json::json!({
+            "version": version, "kind": format!("{publication:?}"), "token_id": token_id,
+            "account": account, "at": Utc::now(),
+        });
+        self.write(
+            &format!("publications/{service}"),
+            &uuid::Uuid::now_v7().to_string(),
+            &entry,
+        )
+        .await
     }
 
     async fn service(&self, name: &str) -> Result<Service> {
@@ -470,6 +647,7 @@ impl<B: KvBackend> KvStore<B> {
         let team = listed.team.clone().unwrap_or_default();
         let runs = runs_of(service);
         for (key, mut run) in self.all::<StoredRun>(&runs).await? {
+            self.forget_pairs(&run).await?;
             if run.outcome == Status::Fail {
                 run.team.get_or_insert_with(|| team.clone());
                 run.findings
@@ -550,7 +728,7 @@ impl<B: KvBackend> KvStore<B> {
     }
 
     /// The names a call may use to mean this service.
-    async fn names_of(&self, service: &ServiceName) -> Result<(String, Option<String>)> {
+    pub(super) async fn names_of(&self, service: &ServiceName) -> Result<(String, Option<String>)> {
         let names = self.names().await?;
         Ok(match lookup(&names, service.as_str()) {
             Some((name, entry)) => (name.clone(), entry.alias.clone()),
@@ -661,7 +839,7 @@ impl<B: KvBackend> KvStore<B> {
     }
 
     /// The services whose history is asked for.
-    async fn history_of(&self, service: Option<&ServiceName>) -> Result<Vec<String>> {
+    pub(super) async fn history_of(&self, service: Option<&ServiceName>) -> Result<Vec<String>> {
         Ok(match service {
             Some(service) => vec![service.to_string()],
             None => {
@@ -694,7 +872,7 @@ impl<B: KvBackend> KvStore<B> {
         self.update(META, ACCOUNTS, change).await
     }
 
-    async fn stored_runs(&self, service: &str) -> Result<Vec<StoredRun>> {
+    pub(super) async fn stored_runs(&self, service: &str) -> Result<Vec<StoredRun>> {
         Ok(self
             .all::<StoredRun>(&runs_of(service))
             .await?
@@ -794,128 +972,12 @@ impl<B: KvBackend> Store for KvStore<B> {
         document: &Value,
         token_id: i64,
     ) -> Result<()> {
-        // Refused before anything is written, and again when the record is replaced.
-        self.permit(service.as_str(), Some(token_id)).await?;
-        let digest = definitions::digest(document);
-        // The digest of a definition stored before digests were kept, read once.
-        let mut undigested = None;
-        let record = self.service(service.as_str()).await?;
-        if let Some(published) = record.version(version.as_str()) {
-            match published.previous(publication) {
-                (_, Some(old)) if *old == digest => return Ok(()),
-                (Some(blob), None) => {
-                    if let Some(bytes) = self.read_blob(blob).await? {
-                        let stored: Value = serde_json::from_slice(&bytes)
-                            .map_err(|error| StoreError::Backend(error.to_string()))?;
-                        undigested = Some(definitions::digest(&stored));
-                    }
-                    if undigested.as_ref() == Some(&digest) {
-                        // It gets its digest now, and nothing else changes.
-                        return self
-                            .write_service(service.as_str(), token_id, |record| {
-                                if let Some(found) = record
-                                    .versions
-                                    .iter_mut()
-                                    .find(|v| v.version == version.as_str())
-                                {
-                                    found.set_digest(publication, &digest);
-                                }
-                                Ok(())
-                            })
-                            .await;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let team = self.teams_record().await?.writer(token_id)?.to_owned();
-        // Written first; the compare-and-set of the service record makes it visible.
-        let blob = self.write_blob(&encode(document)?).await?;
-        let calls = match publication {
-            Publication::Clients => map::summarize(document),
-            _ => Vec::new(),
-        };
-        let replaced = self
-            .write_service_audited(service.as_str(), token_id, |record| {
-                let now = Utc::now();
-                let position = record
-                    .versions
-                    .iter()
-                    .position(|v| v.version == version.as_str());
-                let position = position.unwrap_or_else(|| {
-                    record.versions.push(Published {
-                        version: version.to_string(),
-                        created: now,
-                        endpoints: None,
-                        endpoints_at: None,
-                        clients: None,
-                        clients_at: None,
-                        externals: BTreeMap::new(),
-                        calls: Vec::new(),
-                        endpoints_sha256: None,
-                        clients_sha256: None,
-                        external_sha256: BTreeMap::new(),
-                    });
-                    record.versions.len() - 1
-                });
-                let target = &mut record.versions[position];
-                let (stored, known) = target.previous(publication);
-                let before = stored.and_then(|_| known.or(undigested.as_ref()).cloned());
-                // Another publication of the same definition may have come in between.
-                if before.as_ref() == Some(&digest) {
-                    return Ok(((Some(blob.clone()), false), None));
-                }
-                let event = before.map(|before| {
-                    AuditEvent::version_changed(
-                        &team,
-                        token_id,
-                        service.as_str(),
-                        version.as_str(),
-                        publication,
-                        &before,
-                        &digest,
-                    )
-                });
-                target.set_digest(publication, &digest);
-                let old = match publication {
-                    Publication::Endpoints => {
-                        target.endpoints_at = Some(now);
-                        target.endpoints.replace(blob.clone())
-                    }
-                    Publication::Clients => {
-                        target.clients_at = Some(now);
-                        target.calls.clone_from(&calls);
-                        target.clients.replace(blob.clone())
-                    }
-                    Publication::External(provider) => {
-                        target.externals.insert(provider.to_string(), blob.clone())
-                    }
-                };
-                Ok(((old, true), event))
-            })
-            .await;
-        let (replaced, changed) = match replaced {
-            Ok(replaced) => replaced,
-            Err(refused) => {
-                self.delete_blob(&blob).await?;
-                return Err(refused);
-            }
-        };
-        if let Some(old) = replaced {
-            self.delete_blob(&old).await?;
-        }
-        if !changed {
-            return Ok(());
-        }
-        // The log is written after the commit: a crash in between loses a log line only.
-        let entry = serde_json::json!({
-            "version": version, "kind": format!("{publication:?}"), "token_id": token_id,
-            "at": Utc::now(),
-        });
-        self.write(
-            &format!("publications/{service}"),
-            &uuid::Uuid::now_v7().to_string(),
-            &entry,
+        self.store_definition(
+            service,
+            version,
+            publication,
+            document,
+            Writing::Token(token_id),
         )
         .await
     }
@@ -927,7 +989,7 @@ impl<B: KvBackend> Store for KvStore<B> {
         version: &Version,
         token_id: i64,
     ) -> Result<()> {
-        self.write_service(service.as_str(), token_id, |record| {
+        self.write_service(service.as_str(), Some(token_id), |record| {
             if record.version(version.as_str()).is_none() {
                 return Err(StoreError::Unknown("version"));
             }
@@ -1118,6 +1180,9 @@ impl<B: KvBackend> Store for KvStore<B> {
             team: None,
         };
         let (runs, key) = (runs_of(service.as_str()), format!("{id:020}"));
+        let pairs = by_provider(&run.findings);
+        // The summaries change in the same step as the run, as far as one step can hold them.
+        let (together, after) = pairs.split_at(pairs.len().min(PAIRS_IN_STEP));
         for attempt in 0..ATTEMPTS {
             let mut changes = Changes {
                 ops: self.permit(service.as_str(), Some(token_id)).await?,
@@ -1126,7 +1191,14 @@ impl<B: KvBackend> Store for KvStore<B> {
             let (record, blob) = self.pack(&stored).await?;
             changes.ops.push(Op::new(&runs, &key, Action::Put(record)));
             changes.written.extend(blob);
+            for (provider, consumers) in together {
+                self.pairs_step(&mut changes, provider, id, consumers)
+                    .await?;
+            }
             if self.apply(changes).await? {
+                for (provider, consumers) in after {
+                    self.add_pairs(provider, id, consumers).await?;
+                }
                 return Ok(id);
             }
             self.pause(attempt).await;
@@ -1135,11 +1207,22 @@ impl<B: KvBackend> Store for KvStore<B> {
     }
 
     async fn runs(&self, service: &ServiceName, limit: i64) -> Result<Vec<Run>> {
+        Ok(self.runs_page(service, 0, limit).await?.0)
+    }
+
+    async fn runs_page(
+        &self,
+        service: &ServiceName,
+        offset: i64,
+        limit: i64,
+    ) -> Result<(Vec<Run>, i64)> {
         let mut runs = self.stored_runs(service.as_str()).await?;
         runs.sort_by_key(|run| std::cmp::Reverse(run.id));
-        runs.truncate(usize::try_from(limit).unwrap_or(0));
-        Ok(runs
+        let total = i64::try_from(runs.len()).unwrap_or(i64::MAX);
+        let page = runs
             .into_iter()
+            .skip(usize::try_from(offset).unwrap_or(0))
+            .take(usize::try_from(limit).unwrap_or(0))
             .map(|run| Run {
                 id: run.id,
                 version: run.version,
@@ -1148,7 +1231,35 @@ impl<B: KvBackend> Store for KvStore<B> {
                 created_at: run.created,
                 findings: run.findings,
             })
-            .collect())
+            .collect();
+        Ok((page, total))
+    }
+
+    async fn badge_pairs(&self, service: &ServiceName) -> Result<Vec<BadgePair>> {
+        let (name, alias) = self.names_of(service).await?;
+        let mut rows = Vec::new();
+        for provider in std::iter::once(name).chain(alias) {
+            let consumers: Pairs = self.read(PAIRS, &provider).await?;
+            rows.extend(
+                consumers
+                    .into_iter()
+                    .map(|(consumer, latest)| (consumer, latest.run, latest.failed)),
+            );
+        }
+        Ok(verification::latest_per_consumer(rows))
+    }
+
+    async fn import_endpoints(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        document: &Value,
+        username: &str,
+    ) -> Result<()> {
+        self.ensure_name(service).await?;
+        let writer = Writing::Account(username);
+        self.store_definition(service, version, &Publication::Endpoints, document, writer)
+            .await
     }
 }
 

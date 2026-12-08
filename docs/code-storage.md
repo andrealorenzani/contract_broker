@@ -96,6 +96,15 @@ Command line: `config database set --engine <engine> ...`; the password, when th
 - `GET /api/v1/history/outages` and `/history/broken-contracts` (`api/history.rs`; `service`, `limit` up to 500, `before`), pages `/history/outages` and `/history/broken`. Broken contracts are the failed runs; those of a removed service are copied to an archive first.
 - Severity: `@ContractProvider(severity = ...)` is read with the provider name by the plugin and sent as `calls[].severity`; PostgreSQL rows of older publications are rebuilt at start-up.
 
+## Retention and the latest results
+
+- `verification_latest` (SQL) or collection `pairs` (key-value, one record per provider) keeps the latest run of each consumer and provider; it is written with the run and read for the test badge. Migrations `*_retention.sql` and, once, the key-value start-up fill it from the stored runs.
+- `RetentionStore` (`store/retention.rs`) holds the policy (off by default) and deletes: runs older than `runMonths` or beyond the newest `runLimit` of a service, and, older than `historyMonths`, audit entries, outage events and broken contracts (the failed runs of live services, with their summaries, and the archive of removed services), so no history entry outlives that setting. `retention::spawn` runs a pass at start and every hour, in batches of 1000, and records one audit entry for what it deleted (a failed run deleted for its age counts as a history entry). On the key-value engines (Cassandra included) the same deletions are made record by record.
+
+## Imported definitions
+
+A publication records the token that sent it or, for a browser import, the account (`publications.account_id`, migration `*_publisher.sql`). `Store::import_endpoints` creates a service that does not exist yet, without a team.
+
 ## Tests
 
 `tests/store_conformance/` runs one body of behaviour on every engine, with writes racing removal, reassignment, revocation and clearing, and `transactions.rs` checks `transact` on each key-value engine; `store/kv/tests.rs` slips a change between the reads and the transaction of every write. It it needs Docker (PostgreSQL, MySQL, Redis, Cassandra, DynamoDB Local containers, removed at the end).

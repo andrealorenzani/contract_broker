@@ -1,0 +1,55 @@
+{
+  "swagger": "2.0",
+  "info": {"title": "Edges", "version": "3"},
+  "host": "edges.example.org:8443",
+  "basePath": "/",
+  "x-top": {"a": 1},
+  "paths": {
+    "/a/{key}": {
+      "x-path": 1,
+      "get": {
+        "security": [],
+        "parameters": [
+          {"name": "key", "in": "path", "required": true, "type": "string", "x-p": "v"},
+          {"name": "plain", "in": "query", "type": "array", "items": {"type": "string"}, "allowEmptyValue": true},
+          {"name": "nested", "in": "query", "type": "array", "items": {"type": "array", "items": {"type": "integer", "format": "int32"}}},
+          {"name": "H", "in": "header", "type": "array", "items": {"type": "string"}, "collectionFormat": "csv"},
+          {"name": "flag", "in": "query", "type": "boolean", "default": false, "required": true}
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "x-r": true,
+            "schema": {"type": "object", "required": ["a"], "properties": {"a": {}, "b": {"type": "object"}, "c": {"type": "string", "format": "byte"}, "d": {"type": "string", "format": "binary"}, "e": {"type": "integer", "enum": [1, 2]}, "f": {"type": "string", "maxLength": 5, "x-q": 1}}},
+            "headers": {"X-List": {"type": "array", "items": {"type": "string"}}}
+          }
+        }
+      },
+      "patch": {
+        "consumes": ["application/json", "application/xml"],
+        "parameters": [{"name": "payload", "in": "body", "x-b": 2, "schema": {"type": "object", "properties": {"x": {"$ref": "#/definitions/Alias"}}}}],
+        "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Names"}, "examples": {"text/csv": "a,b"}}}
+      },
+      "head": {"responses": {"200": {"description": ""}}},
+      "options": {"summary": "o", "responses": {"200": {"description": "ok"}}}
+    },
+    "/form": {
+      "post": {
+        "parameters": [{"name": "a", "in": "formData", "type": "string", "default": "z", "enum": ["z"]}],
+        "responses": {"200": {"description": "ok"}}
+      },
+      "put": {
+        "parameters": [{"name": "up", "in": "formData", "type": "file"}],
+        "responses": {"200": {"description": "ok"}}
+      }
+    }
+  },
+  "definitions": {
+    "Alias": {"$ref": "#/definitions/Names"},
+    "Names": {"type": "array", "items": {"type": "string"}, "example": ["a"]},
+    "Bag": {"type": "object", "additionalProperties": {"$ref": "#/definitions/Names"}, "x-m": "n"},
+    "Loose": {"properties": {"y": {"type": "number", "format": "float", "maximum": 5, "exclusiveMaximum": true}}},
+    "Cat": {"allOf": [{"$ref": "#/definitions/Loose"}], "description": "cat", "x-discriminator-value": "c"}
+  },
+  "securityDefinitions": {"q": {"type": "apiKey", "name": "k", "in": "query", "x-s": 1}}
+}

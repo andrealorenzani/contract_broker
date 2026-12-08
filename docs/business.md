@@ -20,9 +20,9 @@ Sub-documents:
 - [Splash screen](business-splash.md): the version splash of the broker's pages and of the configuration page (0.6.0).
 - [Project page](business-page.md): the GitHub project page with its sections, timeline, downloads and libraries (0.6.0).
 - [Left for later](business-later.md): roadmap items not in 0.4.1, with the reason (owner decision, external account, other systems, new scope).
-- [Certificates and sign-in](business-certificates.md): certificate form and renewal, several authority files for the plugin, sign-in lock, trusted proxies (1.0.1, planned).
-- [API versions and re-submission](business-versions.md): API version read from the path, repeated publication of a version (1.0.1, planned).
-- [Gradle and Kotlin](business-build-tools.md): Spring Boot projects built with Gradle and written in Kotlin (1.0.1, planned).
+- [Certificates and sign-in](business-certificates.md): certificate form and renewal, several authority files for the plugin, sign-in lock, trusted proxies (1.0.1).
+- [API versions and re-submission](business-versions.md): API version read from the path, repeated publication of a version (1.0.1).
+- [Gradle and Kotlin](business-build-tools.md): Spring Boot projects built with Gradle and written in Kotlin (1.0.1).
 
 ## Purpose and problems solved
 
@@ -150,7 +150,7 @@ Requested by the owner as one version, in this order: certificates and sign-in f
 - **Provider naming**: `@ContractProvider("order-service")` on a client class, a client method, a Feign or `@HttpExchange` interface, or the `@Bean` that builds the HTTP client. The nearest one wins.
 - **Exposed endpoints**: the OpenAPI definition is generated statically by the plugin.
 - **Counterpart versions by environment**: versions are recorded as deployed to environments (for example `test`, `prod`). The check targets the configured environment and falls back to the latest published version.
-- **Strict by default**: a broken contract, an unannotated call, an unresolved call, an undeclared provider and an unreachable broker each fail the build. Each is configurable (fail, warn, ignore).
+- **Strict by default**: a broken contract, an unannotated call, an unresolved call and an unreachable broker each fail the build; an undeclared provider is external (REQ-188). Each is configurable (fail, warn, ignore).
 - **Compatibility depth**: path, method, parameters, headers, request body, and the response fields and types the client deserialises.
 - **Security**: a team write token is required for writes; the token identifies the team and writes only the services its team owns; an unknown service is registered to the token's team (from 0.4.0, no service grants; a removed team takes its services with it, and an administrator can reassign a service: REQ-081, REQ-082). REST reads are open, over HTTPS from any machine (user decision: only writes need a token). Tokens are created and revoked by a writer or administrator on the configuration page, one per team (from 0.1.0). Passwords and session cookies travel only over HTTPS or over plain HTTP on loopback (REQ-043 to REQ-045); from 0.4.0 to 0.6.0 write tokens were accepted over plain HTTP too; from 0.6.1 plain HTTP is accepted only on `127.0.0.1`, and the Maven plugin accepts `http://` only to that address (REQ-015). The double-click launcher serves HTTPS on loopback with a locally generated certificate, the browser warning accepted by the operator (REQ-046); the `certificate` command makes the local set on request (REQ-146).
 - **Storage**: PostgreSQL in 0.0.1 to 0.2.0. From 0.3.0 the operator chooses among six engines or an in-memory store (see [database engines](business-storage.md)).
@@ -208,3 +208,14 @@ Version 1.1.0 (MINOR) builds the owner's interface request first, then the roadm
 - Batch 5, verification (implemented): REQ-181, response fields and types for HttpClient 5, `camel-http` and `camel-ahc` where the code gives a response type.
 - Batch 6, quality work with no requirement: make the two flaky tests deterministic (the account test on the first sign-in password change, and the Cassandra concurrent-replacement conformance test); an aggregate JaCoCo report over all Java modules, so the Java coverage figure is the true one.
 - Not in 1.1.0: the roadmap items that need an owner decision, an external account, another operating system or hardware, or a release. The roadmap records each one with its reason.
+
+## Scope of 1.2.0
+
+Version 1.2.0 (MINOR) cleans up the service page and the API reference, as the owner asked, and adds the three features the owner chose from the roadmap. Status: implemented (REQ-182 to REQ-193).
+
+- Service page clean-up: REQ-182 (test badge: each consumer's latest run, any environment), REQ-183 (report as faulty), REQ-184 (last five runs, whatever their outcome), REQ-185 (full page of runs), REQ-186 (version, deployments, callers and callees) — see [interface](business-ui.md).
+- API reference: REQ-187 (four buttons in the service section) — see [API page](business-map.md). REQ-193 (`Add external API` button in the API menu: one, many or a folder of Swagger 2.0, OpenAPI 3.0 or 3.1 files, JSON or YAML, converted by the broker when needed; any writer or administrator, into any service) — see [API page](business-map.md).
+- External providers: REQ-188 (an undeclared provider is external and listed in the build output; one, many or a folder of definition files) — see [verification](business-verification.md).
+- Retention, off by default: REQ-189 (verification runs: older than 6 months or beyond 200 newer runs per consumer and service; no exception for the latest run) and REQ-190 (all audit history older than 6 months, failed runs included) — see [verification](business-verification.md) and [audit history](business-history.md). An administrator switches it on and sets the limits on the configuration page.
+- Pagination: REQ-191 (REST API lists, paged on request, unpaged by default) — see [broker](business-broker.md); REQ-192 (user and team lists) — see [interface](business-ui.md).
+- Not in 1.2.0: Spring Boot 2.x support (not chosen by the owner).

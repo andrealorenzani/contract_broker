@@ -39,8 +39,9 @@ When the database has no administrator, the broker creates the account `admin` w
 ## Configuration page
 
 - `/login`: sign-in.
-- `/config`: the Configuration entry, with a side menu of six areas, each at its own address: `/config/teams` (teams and write tokens, for `writer` and `admin`), `/config/users` (users, roles and passwords, for `admin`), `/config/running` (running settings), `/config/database`, `/config/startup` (start-up settings) and `/config/certificates` (the settings areas, for `admin`). The account panel is shown to every role. A signed-out visit to `/config` goes to the sign-in page.
+- `/config`: the Configuration entry, with a side menu of seven areas, each at its own address: `/config/teams` (teams and write tokens, for `writer` and `admin`), `/config/users` (users, roles and passwords, for `admin`), `/config/running` (running settings), `/config/database`, `/config/startup` (start-up settings) and `/config/certificates` and `/config/retention` (the settings areas, for `admin`). The account panel is shown to every role. A signed-out visit to `/config` goes to the sign-in page.
 - `/` and the service pages: the data pages, for `reader` and higher.
+- Retention (`/config/retention`, administrator; off after the upgrade and by default): a switch that turns deletion on, and its limits. Verification runs older than `runMonths` (6 by default, 1 to 120) or beyond the newest `runLimit` (200 by default, 1 to 10000) are deleted, per consumer and service, with their broken-contract evidence; audit history older than `historyMonths` (6 by default) is deleted too. The change takes effect at once. A consumer whose runs all age out has no test result until its next run.
 - A team has one active write token. The page replaces it in one step and shows the new token once.
 - A database setting takes effect at once, after a connection test. The other settings (listen address, certificate and key, loopback plain HTTP port, body limit, pool size, request timeout) take effect at the next start. The page never shows the database password or a token.
 

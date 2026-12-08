@@ -30,7 +30,7 @@ public abstract class ContractBrokerExtension {
   /** Mode of a call that cannot be read. */
   public abstract Property<String> getUnresolvedCall();
 
-  /** Mode of a provider unknown to the broker. */
+  /** Retired and without effect: an undeclared provider is external. */
   public abstract Property<String> getUndeclaredProvider();
 
   /** Mode of a broker that cannot be reached. */
@@ -50,6 +50,12 @@ public abstract class ContractBrokerExtension {
 
   /** API files of external providers: provider name to file path. */
   public abstract MapProperty<String, String> getExternalSwaggers();
+
+  /**
+   * A folder inside the project with API files of external providers, each named after its
+   * provider.
+   */
+  public abstract Property<String> getExternalSwaggerDirectory();
 
   /** Longest wait for the broker, in seconds. */
   public abstract Property<Integer> getTimeoutSeconds();

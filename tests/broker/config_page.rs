@@ -66,6 +66,19 @@ fn routes() -> Vec<(Method, &'static str, Option<Value>, Role)> {
         (M::GET, "certificates/authority", None, Admin),
         (M::POST, "certificates/reload", Some(json!({})), Admin),
         (M::PUT, "settings/startup", Some(json!({})), Admin),
+        (M::GET, "settings/retention", None, Admin),
+        (
+            M::PUT,
+            "services/imported/versions/1/import",
+            Some(json!({"format": "json", "document": "{\"openapi\":\"3.0.3\",\"paths\":{}}"})),
+            Writer,
+        ),
+        (
+            M::PUT,
+            "settings/retention",
+            Some(json!({"enabled": false, "runMonths": 6, "runLimit": 200, "historyMonths": 6})),
+            Admin,
+        ),
         (
             M::PUT,
             "settings/database",

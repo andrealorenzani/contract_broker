@@ -135,50 +135,48 @@ public final class VerifyRunner {
     }
   }
 
+  /**
+   * The calls to the other providers. One that the broker has no definition of is external, whether
+   * the build declares it or not: it is validated against a stored file, or listed as not validated.
+   */
   private void checkProviders(BrokerClient broker, List<Call> calls)
       throws BrokerException, UnreachableBrokerException {
     Map<String, Optional<Resolved>> providers = new HashMap<>();
     Map<String, Optional<JsonNode>> files = new HashMap<>();
     for (Call call : calls) {
       String provider = call.provider();
-      // Providers with a file in the POM are already checked.
+      // Providers with a file of the build are already checked.
       if (provider == null || settings.externalSwaggers().containsKey(provider)) {
         continue;
       }
       boolean external =
           "external".equals(call.providerSource()) || settings.declaresExternal(provider);
-      if (external) {
-        Optional<JsonNode> file = files.get(provider);
-        if (file == null) {
-          file = broker.external(settings.service(), build.version(), provider);
-          files.put(provider, file);
-          if (file.isEmpty()) {
-            log.info(
-                "Calls to the external provider " + provider + " are not validated: the POM "
-                    + "declares no API file and the broker has none for " + settings.service()
-                    + " " + build.version() + ".");
-          }
+      if (!external) {
+        Optional<Resolved> definition = providers.get(provider);
+        if (definition == null) {
+          definition = broker.resolveEndpoints(provider, settings.environment());
+          providers.put(provider, definition);
         }
-        file.ifPresent(
-            document ->
-                compare(call, document, settings.service(), provider, "external file"));
-        continue;
+        if (definition.isPresent()) {
+          compare(
+              call, definition.get().definition(), settings.service(), provider,
+              definition.get().describeVersion());
+          continue;
+        }
       }
-      Optional<Resolved> definition = providers.get(provider);
-      if (definition == null) {
-        definition = broker.resolveEndpoints(provider, settings.environment());
-        providers.put(provider, definition);
+      Optional<JsonNode> file = files.get(provider);
+      if (file == null) {
+        file = broker.external(settings.service(), build.version(), provider);
+        files.put(provider, file);
+        if (file.isEmpty()) {
+          log.info(
+              "Calls to the external provider " + provider + " are not validated: the build "
+                  + "gives no API file for it and the broker has none for " + settings.service()
+                  + " " + build.version() + ".");
+        }
       }
-      if (definition.isEmpty()) {
-        report.problem(
-            Check.UNDECLARED_PROVIDER, settings.service(), provider, call.signature(), null,
-            "the broker has no definition of " + provider + " for " + settings.environment()
-                + " and it is not declared external (call at " + call.location() + ")");
-      } else {
-        compare(
-            call, definition.get().definition(), settings.service(), provider,
-            definition.get().describeVersion());
-      }
+      file.ifPresent(
+          document -> compare(call, document, settings.service(), provider, "external file"));
     }
   }
 

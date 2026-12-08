@@ -11,6 +11,19 @@
   <p>Open a version or a path for the <a href="/api/reference">API reference</a>: operations by tag with parameters, bodies and schemas.</p>
 </div>
 <p><a id="api-reference" class="button-link" href="/api/reference" hidden><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg>Open the API reference of this service</a></p>
+{% if may_import %}
+<section class="card" aria-label="Import">
+  <button id="import-open" type="button" class="primary" aria-expanded="false" aria-controls="import-form">Add external API</button>
+  <form id="import-form" class="form-grid" method="post" hidden>
+    <p class="full muted">Swagger 2.0 or OpenAPI 3 files, JSON or YAML. Each file becomes the definition of the service named after it, without the extension.</p>
+    <label>Version <input id="import-version" required maxlength="128"></label>
+    <label>Files <input id="import-files" type="file" multiple accept=".json,.yaml,.yml"></label>
+    <label>Or a folder <input id="import-folder" type="file" webkitdirectory></label>
+    <div class="actions"><button id="import-start" type="submit">Import</button></div>
+  </form>
+  <ul id="import-outcome" role="status"></ul>
+</section>
+{% endif %}
 <section class="card">
   <form id="api-filters" method="post">
     <label>Service <select name="service" id="api-service"><option value="">All services</option></select></label>

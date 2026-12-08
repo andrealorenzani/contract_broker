@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Andrea Lorenzani
 
-//! The page of one service: its state, links to what is related, the faulty mark, the
-//! verification results and what it calls or is called by. A reader gets a page without a script;
-//! who may mark faults gets the form, which calls the JSON API.
+//! The page of one service: its state and test badge, links to what is related, the faulty mark,
+//! the latest verification results and, folded, its versions and calls; and the page of all its
+//! verification runs. A reader gets a page without a script; who may mark faults gets the form,
+//! which calls the JSON API.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use askama::Template;
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::Response,
 };
@@ -27,10 +28,13 @@ use crate::{
         StoreError, VersionInfo,
     },
     ui,
+    verification::{self, Badge},
 };
 
 /// Verification runs shown on a service page.
-const RUNS_SHOWN: i64 = 20;
+const RUNS_SHOWN: i64 = 5;
+/// Verification runs of one page of all of them.
+const RUNS_PER_PAGE: i64 = 100;
 
 /// Every name and alias of a known service, with the service it means.
 type Known<'a> = HashMap<&'a str, &'a str>;
@@ -184,8 +188,6 @@ struct Results {
     version: String,
     environment: String,
     at: String,
-    /// The newest run of its environment is shown open.
-    latest: bool,
     failed: usize,
     warnings: usize,
     passed: usize,
@@ -194,14 +196,12 @@ struct Results {
 
 /// The runs, newest first.
 fn results(runs: Vec<Run>, service: &str, known: &Known) -> Vec<Results> {
-    let mut seen = HashSet::new();
     runs.into_iter()
         .map(|run| {
             let count = |status| run.findings.iter().filter(|f| f.status == status).count();
             Results {
                 id: run.id,
                 look: look(run.outcome),
-                latest: seen.insert(run.environment.clone()),
                 failed: count(Status::Fail),
                 warnings: count(Status::Warn),
                 passed: count(Status::Pass),
@@ -250,6 +250,10 @@ pub(crate) struct ServicePage {
     consumers: usize,
     providers: usize,
     results: Vec<Results>,
+    /// How many runs the service has in all.
+    total: i64,
+    /// The state of the test badge.
+    tests: Badge,
 }
 
 impl ServicePage {
@@ -289,7 +293,8 @@ async fn load<S: Broker>(
     names.extend(alias.as_deref());
     let callers = call_rows(&store.callers_of(service).await?, Some(&names), &known);
     let callees = call_rows(&store.clients_of(service).await?, None, &known);
-    let runs = store.runs(service, RUNS_SHOWN).await?;
+    let (runs, total) = store.runs_page(service, 0, RUNS_SHOWN).await?;
+    let tests = verification::badge(&store.badge_pairs(service).await?);
     let results = results(runs, name, &known);
     let consumers: BTreeSet<&str> = callers.iter().map(|row| row.consumer.as_str()).collect();
     let consumers = consumers.len();
@@ -327,6 +332,8 @@ async fn load<S: Broker>(
         consumers,
         providers,
         results,
+        total,
+        tests,
     }))
 }
 
@@ -350,6 +357,83 @@ pub(super) async fn service_page<S: Broker>(
     private(match loaded {
         // Only who may change the mark gets a script.
         Ok(Some(found)) if found.may_mark => ui::scripted(&found),
+        Ok(Some(found)) => page(StatusCode::OK, &found),
+        Ok(None) => message(
+            signed_in(store),
+            menu,
+            StatusCode::NOT_FOUND,
+            "Unknown service",
+        ),
+        Err(error) => failure(store, &error),
+    })
+}
+
+#[derive(Template)]
+#[template(path = "service_runs.html")]
+struct RunsPage {
+    database: DatabaseView,
+    menu: Menu,
+    service: String,
+    results: Vec<Results>,
+    total: i64,
+    number: i64,
+    pages: i64,
+    previous: Option<i64>,
+    next: Option<i64>,
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct PageNumber {
+    page: Option<String>,
+}
+
+async fn load_runs<S: Broker>(
+    store: &S,
+    menu: Menu,
+    service: &ServiceName,
+    number: i64,
+) -> Result<Option<RunsPage>, StoreError> {
+    if !store.service_exists(service).await? {
+        return Ok(None);
+    }
+    let data = store.map_data().await?;
+    let known = map::names(&data.services);
+    let offset = (number - 1).saturating_mul(RUNS_PER_PAGE);
+    let (runs, total) = store.runs_page(service, offset, RUNS_PER_PAGE).await?;
+    let pages = ((total + RUNS_PER_PAGE - 1) / RUNS_PER_PAGE).max(1);
+    Ok(Some(RunsPage {
+        database: signed_in(store),
+        menu,
+        service: service.to_string(),
+        results: results(runs, service.as_str(), &known),
+        total,
+        number,
+        pages,
+        previous: (number > 1).then(|| (number - 1).min(pages)),
+        next: (number < pages).then(|| number + 1),
+    }))
+}
+
+/// Every verification run of a service, 100 to a page.
+pub(super) async fn runs_page<S: Broker>(
+    State(state): State<AppState<S>>,
+    Path(service): Path<String>,
+    Query(query): Query<PageNumber>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(refused) = refusal(&state, &headers).await {
+        return private(refused);
+    }
+    let store = state.store.as_ref();
+    let menu = menu(store, &headers).await;
+    // An address that names no page shows the first one.
+    let number = query.page.and_then(|text| text.parse::<u32>().ok());
+    let number = i64::from(number.unwrap_or(1).max(1));
+    let loaded = match ServiceName::new(service) {
+        Ok(service) => load_runs(store, menu.clone(), &service, number).await,
+        Err(_) => Ok(None),
+    };
+    private(match loaded {
         Ok(Some(found)) => page(StatusCode::OK, &found),
         Ok(None) => message(
             signed_in(store),
@@ -423,6 +507,8 @@ pub(crate) mod tests {
             consumers: 0,
             providers: 0,
             results: results(vec![run], "orders", &known),
+            total: 1,
+            tests: Badge::SomeFail,
         }
     }
 

@@ -100,7 +100,7 @@ Not chosen, with reason: a Rust Swagger 2.0 converter (conversion stays on the p
 - Rust: edition 2024, `rust-version = "1.100"` in `Cargo.toml` (the project's stated floor); each chosen crate is checked to build on that version (`cargo check` with the pinned lockfile).
 - Java: `maven.compiler.release` 17; the build runs with JDK 17 in CI and with JDK 21 locally (the default JDK 26 early-access is not used for the build).
 
-## Test determinism and Java coverage (1.1.0, planned)
+## Test determinism and Java coverage (1.1.0)
 
 - Tests that depended on timing (the first sign-in password change of an account, the concurrent replacements of the Cassandra conformance test) use fixed rounds, joins and barriers instead of sleeps (ADR-218).
 - Java coverage is one aggregate JaCoCo report over all modules, in the unpublished module `java/contract-coverage` (`report-aggregate`); `scripts/java-coverage.sh` reads it. The 85% gate is unchanged; the figure may fall to the true value, and tests are added to restore it.

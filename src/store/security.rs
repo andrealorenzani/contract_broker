@@ -9,7 +9,7 @@ use std::{future::Future, time::Duration};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{Actor, Publication, Result};
+use super::{Actor, Result};
 use crate::throttle::Throttle;
 
 /// Documents of an unfinished publication are removed once they are this old: a younger one
@@ -75,25 +75,19 @@ pub struct AuditEvent {
 }
 
 impl AuditEvent {
-    /// The entry of a publication that replaced the definition of a version (REQ-159). The
-    /// old and new values are the beginnings of the two digests.
-    pub(crate) fn version_changed(
-        team: &str,
-        token_id: i64,
+    /// The entry of a publication that replaced the definition of a version (REQ-159); `what`
+    /// names the definition, and the old and new values are the beginnings of the two digests.
+    pub(crate) fn replaced(
+        actor: &Actor,
         service: &str,
         version: &str,
-        publication: &Publication,
+        what: &str,
         old: &str,
         new: &str,
     ) -> Self {
-        let what = match publication {
-            Publication::Endpoints => "endpoints".to_owned(),
-            Publication::Clients => "clients".to_owned(),
-            Publication::External(provider) => format!("file for {provider}"),
-        };
         let short = |digest: &str| digest.chars().take(12).collect::<String>();
         Self::new(
-            &Actor::Team(team.to_owned(), token_id),
+            actor,
             AuditKind::VersionChanged,
             format!("{service} {version} {what}"),
             Some(short(old)),
@@ -153,7 +147,7 @@ pub trait SecurityStore: Send + Sync {
     /// Forgets the attempts of `key`, as after a successful sign-in.
     fn forget_attempts(&self, key: &str) -> impl Future<Output = Result<()>> + Send;
 
-    /// Adds an entry to the audit history; there is no way to change or remove one.
+    /// Adds an entry to the audit history; only retention removes one.
     fn add_audit(&self, event: &AuditEvent) -> impl Future<Output = Result<()>> + Send;
 
     /// Audit entries, newest first, older than the cursor `before`.

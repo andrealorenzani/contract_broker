@@ -24,6 +24,8 @@ pub enum Right {
     ViewSettings,
     /// Mark services as faulty and clear the mark.
     MarkFaults,
+    /// Import API files in the browser, for any service: accounts belong to no team.
+    ImportDefinitions,
 }
 
 /// Whether the role has the right.
@@ -33,7 +35,11 @@ pub fn allows(role: Role, right: Right) -> bool {
         Role::Reader => matches!(right, Right::ViewData),
         Role::Writer => matches!(
             right,
-            Right::ViewData | Right::ManageTeams | Right::RemoveTeams | Right::MarkFaults
+            Right::ViewData
+                | Right::ManageTeams
+                | Right::RemoveTeams
+                | Right::MarkFaults
+                | Right::ImportDefinitions
         ),
         Role::Admin => true,
     }
@@ -43,7 +49,7 @@ pub fn allows(role: Role, right: Right) -> bool {
 mod tests {
     use super::*;
 
-    // covers: REQ-036, REQ-040, REQ-056, REQ-081, REQ-082
+    // covers: REQ-036, REQ-040, REQ-056, REQ-081, REQ-082, REQ-193
     #[test]
     fn the_full_matrix_of_roles_and_rights() {
         let rights = [
@@ -54,15 +60,19 @@ mod tests {
             Right::MarkFaults,
             Right::RemoveTeams,
             Right::AssignServices,
+            Right::ImportDefinitions,
         ];
         let expected = [
-            (Role::Untrusted, [false; 7]),
+            (Role::Untrusted, [false; 8]),
             (
                 Role::Reader,
-                [true, false, false, false, false, false, false],
+                [true, false, false, false, false, false, false, false],
             ),
-            (Role::Writer, [true, true, false, false, true, true, false]),
-            (Role::Admin, [true; 7]),
+            (
+                Role::Writer,
+                [true, true, false, false, true, true, false, true],
+            ),
+            (Role::Admin, [true; 8]),
         ];
         for (role, row) in expected {
             for (right, allowed) in rights.into_iter().zip(row) {

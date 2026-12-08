@@ -25,6 +25,9 @@ One binary, `contract_broker`, with two modes: the HTTP service and the administ
 | `settings`, `control`, `launcher` | the settings file and its sources, the set-up and settings changes while running, the double-click start: [start and settings](code-start.md) |
 | `map`, `mcp` | the interaction map, faulty services and their impact; the MCP endpoint |
 | `health`, `throttle`, `splash` | `/health` and the `health` command; sign-in and registration limits; the splash screen |
+| `verification` | the pairs of a verification run and the test badge of a service (pure) |
+| `retention` | the retention policy checks and the hourly deletion pass: [storage](code-storage.md) |
+| `document`, `swagger` | the text of an imported file (JSON or YAML, with limits) and Swagger 2.0 to OpenAPI 3 (pure); used by `api::import` |
 
 ## Running
 
@@ -108,7 +111,9 @@ A team writes only the services it owns; a service gets its owner by registratio
 
 ## REST API
 
-Contract routes, bodies and error codes: [architecture of the broker](architecture-broker.md). Account and administration routes: [configuration page](architecture-config-page.md). Answers of the lists are objects (`services`, `versions`, `deployments`, `verifications`, `consumers`, `users`, `teams`, `settings`, `endpoints`); a resolved definition is `{"service", "version", "source", "definition"}`. The verification list holds the latest 50 runs, the web page the latest 20.
+Contract routes, bodies and error codes: [architecture of the broker](architecture-broker.md). Account and administration routes: [configuration page](architecture-config-page.md). Answers of the lists are objects (`services`, `versions`, `deployments`, `verifications`, `consumers`, `users`, `teams`, `settings`, `endpoints`); a resolved definition is `{"service", "version", "source", "definition"}`. The verification list holds the latest 50 runs; the service page shows the latest 5.
+
+The lists of services, versions, deployments and verifications take `page` and `size` (`size` 1 to 500, 100 by default); a paged answer carries `X-Total-Count`, and without the two parameters the answer is as before. The user and team lists of the configuration page take `page`, with 100 a page.
 
 Further routes (paths under `/api/v1`):
 
@@ -119,6 +124,8 @@ Further routes (paths under `/api/v1`):
 | `GET /endpoints?service&team&method&path&version&apiVersion` | open | at most 1000 endpoints and `truncated`; latest version unless one is given; `apiVersion` is `v<digits>` or `unversioned` |
 | `POST /admin/users` | administrator | 201, the password is temporary |
 | `PUT /admin/settings/running`, `.../startup` | administrator | 204, saved to the settings file |
+| `GET\|PUT /admin/settings/retention`, body `{"enabled","runMonths","runLimit","historyMonths"}` | administrator | the policy (off by default; 1 to 120 months, 1 to 10000 runs) |
+| `PUT /admin/services/{service}/versions/{version}/import`, body `{"format":"json"\|"yaml","document":"..."}` | writer, administrator | 200 `{"service","version","notes"}`; 422 not a definition; 413 too large |
 | `PUT /admin/services/{service}/team`, body `{"team":"..."}` | administrator | 204; 404 unknown service, unknown or removed team |
 | `DELETE /admin/teams/{team}` | writer, administrator | 204, the team and its services are removed |
 | `GET\|POST /admin/certificates`, `POST .../renew`, `GET .../authority`, `POST .../reload` | administrator | the certificate set ([certificates](code-security.md)) |
@@ -142,4 +149,5 @@ curl -b jar -H 'Content-Type: application/json' -H "X-CSRF-Token: $TOKEN" \
 - Other changes that must not race (last administrator, tokens, a new session against a password reset) lock the rows they depend on.
 - Names start with a letter or digit and hold only letters, digits, `.`, `_`, `-` (100 characters, versions 128, usernames 3 to 64, lower case). Maven versions with `+` are refused.
 - A verification run may name a version that was never published (a build is verified before it is published).
+- An imported file is at most 10 MiB; YAML tags and a document of more than 1,000,000 values (aliases expanded) are refused (`document::parse`); a Swagger 2.0 file is converted by `swagger::convert`, which gives the result of the plugin's converter on the shared fixtures (`tests/fixtures/swagger2/`, checked by a Rust and a Java test) and refuses by name what it does not handle. Writers and administrators import, for any service (accounts belong to no team).
 - A document is accepted only if it can be read back: at most 127 arrays and objects inside one another, also inside a `$serde_json::private::RawValue` object, which the parser expands; no U+0000 (`definitions::parse`).

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Verification results of {{ service }} - Contract broker{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Verification results of <a href="/services/{{ service }}">{{ service }}</a></h1>
+  <p>{{ total }} run{% if total != 1 %}s{% endif %} in all, newest first; page {{ number }} of {{ pages }}.</p>
+</div>
+{% include "run_rows.html" %}
+{% if results.is_empty() %}<p class="card">No verification result on this page.</p>{% endif %}
+<nav class="pager" aria-label="Pages">
+  {% if let Some(page) = previous %}<a class="button-link" href="/services/{{ service }}/runs?page={{ page }}">Previous</a>{% endif %}
+  {% if let Some(page) = next %}<a class="button-link" href="/services/{{ service }}/runs?page={{ page }}">Next</a>{% endif %}
+</nav>
+{% endblock %}

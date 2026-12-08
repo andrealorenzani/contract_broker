@@ -94,6 +94,14 @@ async fn conforms(config: &DatabaseConfig) {
     again.close().await;
 }
 
+/// Retention and what came with it, on a database that went through [`conforms`]. It empties the
+/// histories, so it comes after every other look at them.
+async fn retains(config: &DatabaseConfig) {
+    let store = provision::open(config, pool()).await.unwrap();
+    behaviour::retention(&store).await;
+    store.close().await;
+}
+
 /// More records than one page of the database: every one is read.
 async fn reads_every_page(backend: &impl KvBackend) {
     const RECORDS: usize = 501;
@@ -122,6 +130,7 @@ async fn memory_behaves_and_forgets() {
     let memory = config(json!({"engine": "memory"}));
     let store = provision::open(&memory, pool()).await.unwrap();
     behaviour::run(&store).await;
+    behaviour::retention(&store).await;
     assert_eq!(engine_of(&store), Engine::Memory);
     provision::test(&memory).await.unwrap();
     let again = provision::open(&memory, pool()).await.unwrap();
@@ -144,6 +153,7 @@ async fn sqlite_creates_its_file_and_behaves() {
     let store = provision::open(&url, pool()).await.unwrap();
     behaviour::survived(&store).await;
     store.close().await;
+    retains(&fields).await;
     let missing = config(json!({"engine": "sqlite", "file": folder.join("none/broker.db")}));
     assert!(
         provision::test(&missing)
@@ -177,6 +187,7 @@ async fn postgres_creates_the_database_or_names_the_missing_right() {
         .await;
     provision::test(&main).await.unwrap();
     conforms(&main).await;
+    retains(&main).await;
 
     let url = format!(
         "postgres://postgres:secret-pw@{}:{}/postgres",
@@ -232,6 +243,7 @@ async fn mysql_creates_the_database_or_names_the_missing_right() {
     let store = provision::open(&by_url, pool()).await.unwrap();
     behaviour::survived(&store).await;
     store.close().await;
+    retains(&main).await;
     let mut admin = MySqlConnection::connect(&url).await.unwrap();
     for statement in [
         "CREATE USER 'clerk' IDENTIFIED BY 'secret-pw'",
@@ -256,6 +268,7 @@ async fn redis_behaves_in_its_namespace() {
         )
     };
     conforms(&fields("contracts")).await;
+    retains(&fields("contracts")).await;
     let url = format!("redis://{}:{}", server.host, server.port);
     let backend = RedisBackend::connect(url.as_str(), "tx").await.unwrap();
     transactions::run(&backend).await;
@@ -303,6 +316,7 @@ async fn dynamodb_creates_its_table_and_behaves() {
     };
     behaviour::run(&store).await;
     behaviour::survived(&open().await.unwrap()).await;
+    behaviour::retention(&store).await;
     let sdk = aws_sdk_dynamodb::Config::builder()
         .behavior_version(BehaviorVersion::latest())
         .region(Region::new("eu-west-1"))
@@ -337,6 +351,7 @@ async fn cassandra_creates_its_keyspace_and_behaves() {
     let fields = config(json!({"engine": "cassandra", "name": "contracts",
         "contact_points": format!("{}:{}", server.host, server.port)}));
     conforms(&fields).await;
+    retains(&fields).await;
     cassandra_moves_old_records(&format!("{}:{}", server.host, server.port)).await;
 }
 

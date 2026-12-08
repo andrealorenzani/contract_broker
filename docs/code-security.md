@@ -6,7 +6,7 @@
 
 ## Audit history
 
-Table `audit_events` (SQL) or collection `audit` (key-value). Team removal, service reassignment and a republication that changes a definition (`AuditEvent::version_changed`) write their entry in the same transaction as the change; other changes right after it. Passwords, tokens and keys are never given to it. The history page shows it to administrators only (`/history?kind=...`); there is no REST route.
+Table `audit_events` (SQL) or collection `audit` (key-value). Team removal, service reassignment and a republication that changes a definition (`AuditEvent::replaced`) write their entry in the same transaction as the change; other changes right after it. Passwords, tokens and keys are never given to it. The history page shows it to administrators only (`/history?kind=...`); there is no REST route.
 
 ## Certificates and host names
 

@@ -21,6 +21,7 @@ use crate::{
     app::AppError,
     config::RuntimeSettings,
     control::{Control, LAUNCH_PREFIX, open_database},
+    retention,
     settings::{Context, SettingsError, Source, Sourced, write_private},
     store::{DatabaseStatus, Store, backend::Backend},
     transport::{self, HostNames, Limits, Mode, local_cert},
@@ -132,6 +133,8 @@ pub async fn run(
         },
     };
     let connected = matches!(backend.database_status(), DatabaseStatus::Connected(_));
+    // It does nothing until set-up has connected a database.
+    let _retention = retention::spawn(backend.clone());
 
     let mut bytes = [0_u8; 32];
     SysRng.try_fill_bytes(&mut bytes)?;

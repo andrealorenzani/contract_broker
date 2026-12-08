@@ -1,0 +1,23 @@
+swagger: "2.0"
+info: {title: Files, version: "2"}
+host: files.example.org
+paths:
+  /files:
+    post:
+      consumes: [multipart/form-data]
+      parameters:
+        - {name: file, in: formData, type: file, required: true, description: the file}
+        - {name: label, in: formData, type: string}
+        - {name: tags, in: formData, type: array, items: {type: string}, collectionFormat: multi}
+      responses:
+        201: {description: stored}
+  /login:
+    post:
+      consumes: [application/x-www-form-urlencoded]
+      parameters:
+        - {name: user, in: formData, type: string, required: true}
+        - {name: pin, in: formData, type: integer, format: int32}
+      responses:
+        200:
+          description: ok
+          schema: {type: file}

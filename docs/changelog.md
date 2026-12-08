@@ -2,6 +2,14 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 1.2.0 — 2026-12-08 19:21 +0000
+- Changed: requirements REQ-182 to REQ-193 are built: the service page clean-up, the API reference buttons, external providers declared in bulk or treated as external, `Add external API` in the API menu, retention and list paging.
+- Added: the service page clean-up: a test badge (grey for "No test results"), report a service as faulty, the last five runs and the full run list in grouped sections; the API reference buttons; `Add external API` in the API menu; external providers declared in bulk or treated as external; any writer can import definitions in the UI.
+- Added: retention of verification runs and audit history, off by default; when on, it also deletes old failed runs.
+- Added: paging of the REST and configuration lists.
+- Changed: the `undeclaredProvider` build option is retired: it is ignored with a warning, and a misspelled provider name now passes.
+- Changed: architecture of the 1.2.0 requirements (ADR-221 to ADR-237): the service page clean-up, retention of verification runs and audit history (off by default), paging of the lists, external APIs in bulk, and the Swagger 2.0 and OpenAPI 3 import on the broker from the browser, with a grey test badge for "No test results".
+
 ## 1.1.0 — 2026-12-08 01:11 +0000
 - Added: a side menu on each top-menu entry that has several areas; the Configuration menu has six areas (teams, users, running settings, database, start-up settings, certificates); History has one area per kind of history, with `/history` redirecting to the outages area; a service page with a fault form, a verification area and the links to its map, API, history and team; a view-only API reference page.
 - Added: fault severity (`WARNING`, `HIGH` or `CRITICAL`, `HIGH` by default) and a description of up to 500 characters, in the REST API, MCP, the command line (`admin fault list` shows both) and the map, where the severity is a badge and the description is in the side panel.

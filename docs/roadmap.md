@@ -15,6 +15,7 @@ Reason: a leaked token, an unprotected sign-in or a weak certificate lets the wr
 - **Cassandra private certificate authority** — Cassandra trusts only the operating system's root certificates, so a private certificate authority cannot secure its connections. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.4.1, known limitation; 0.3.0).
 - **Database password protection** — the database password is kept in the local settings file, protected only by file permissions; the operating system's secret store would be safer. Owner decision: yes (which store). *Waits: owner decision.* (source: 0.2.0, business future work).
 - **Sign-in for REST reads** — reads of the REST API need no account, so an untrusted account can read everything it shows; requiring an account would close the gap. Owner decision: yes (reads stay open by the 0.4.0 decision until the owner changes it). *Waits: owner decision.* (source: 0.1.0, business decision).
+- **Import replacement by any writer** — any writer can replace any team's service definition through the import; restricting it to the team needs account-to-team membership. Owner decision: yes. *Waits: owner decision.* (source: 1.2.0, known limitation).
 - **Two-factor sign-in** — the sign-in uses a password only; a second factor would protect the configuration page. Owner decision: yes. *Waits: owner decision.* (source: 0.1.0, business future work).
 - **Password policy beyond length** — only a length rule (at least 12 characters); complexity or breach checks would strengthen passwords. Owner decision: yes. *Waits: owner decision.* (source: 0.1.0, business future work).
 - **E-mail confirmation of registration** — accounts are created without proof of an e-mail address; a confirmation step would limit fake accounts. Owner decision: yes. *Waits: owner decision.* (source: 0.1.0, business future work).
@@ -27,18 +28,15 @@ Reason: a leaked token, an unprotected sign-in or a weak certificate lets the wr
 
 Reason: the stored history and the database must stay correct and bounded as use grows, and the broker must not refuse valid setups.
 
-- **Retention of the audit history** — outages, broken contracts and configuration changes are kept without a time limit and cannot be deleted; a retention rule would bound them. Owner decision: yes (retention rule and who may delete). *Waits: owner decision.* (source: 0.3.0 and 0.4.1).
-- **Archive never deleted** — the broken-contract archive of a removed team keeps its findings with no time limit and no way to edit or delete them. Owner decision: yes (retention rule and who may delete). *Waits: owner decision.* (source: 0.4.0, known limitation).
-- **Cassandra core partition growth** — the `core` partition holds the verification results and the outage history and is never purged; a purge rule or a split would bound it. Owner decision: yes (retention rule). *Waits: owner decision.* (source: 0.4.0, known limitation).
-- **Retention of verification runs** — verification runs are kept without limit, so the database grows; a retention rule would bound it. Owner decision: yes (retention rule). *Waits: owner decision.* (source: 0.0.1, known limitation).
 - **Fault start and end times** — faults keep only the current state, with no history of when a fault started or ended. Owner decision: yes (whether to keep the times). *Waits: owner decision.* (source: 0.2.0, known limitation).
 - **Contention on the shared records** — with 50 simultaneous writers DynamoDB Local reached a p95 of about 4 s and 798 retries, caused by the shared meta record (REQ-115, measured); a layout with fewer shared records would cut the retries. Owner decision: yes (whether to change the layout). *Waits: owner decision.* (source: 0.4.1, measurement of REQ-115).
 - **DynamoDB billing mode** — DynamoDB tables use on-demand billing, so the cost of each request falls on the owner's AWS account; a choice of billing mode would let the owner control it. Owner decision: yes. *Waits: owner decision.* (source: 0.3.0, architecture decision).
 - **Key-value backfill alignment** — former grants go to the team with the first name in byte order on key-value engines, but to the team with the lowest id on SQL engines; one rule would make the upgrade the same on every engine. Owner decision: yes (which rule to keep). *Waits: owner decision.* (source: 0.4.0, deviation as built).
 - **Moving data between database engines** — changing the engine or the database does not move existing data; a migration would let an operator switch engines without losing the history. *Waits: owner decision.* (source: 0.3.0, out of scope).
 - **Redis cluster** — 0.3.0 supports a single Redis server only; cluster support would need its own key layout and client set-up. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.3.0, known limitation).
+- **Paging of the remaining lists** — only verification runs are paged in the database; other lists are read whole and sliced, and the endpoint and client documents, the teams list and the API page endpoint listing are not paged. (source: 1.2.0, architecture decision).
+- **Key-value engines delete and page by reading** — the key-value engines delete expired runs in one unbatched call and page runs by reading them all; an ordered index and batched deletion would bound them. (source: 1.2.0, architecture decision).
 - **Map size** — the interaction map is not aimed at thousands of services; filtering or paging the map would be needed for very large catalogues. *Waits: owner decision.* (source: 0.2.0, known limitation).
-- **Pagination of the lists** — the REST API list responses and the user and team lists of the configuration page are not paged, which would matter for large catalogues. *Waits: owner decision.* (source: 0.0.1 and 0.1.0, known limitation).
 - **Competing writes on Cassandra** — several broker instances on one Cassandra cluster can still time out on competing lightweight transactions; each broker now serialises its own writes, not those of the other instances. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, known limitation)
 
 ## 3. Verification and analysis
@@ -56,8 +54,6 @@ Reason: the checks are the product's main value for teams; each gap is a missed 
 - **Shallow constant propagation** — constant propagation stops at depth 3, so some real URL constructions are reported as unresolved; measure the unresolved calls on a real project before deepening it. *Waits: a real project, measurement or release.* (source: 0.0.1, architecture risk).
 - **Calls computed only at runtime** — calls whose target is known only at runtime are reported as unresolved; a better way to resolve them would reduce the unresolved findings. *Waits: a real project, measurement or release.* (source: 0.0.1, known limitation).
 - **Path parameters matched by position** — path template parameters are compared by position, not by name; the user documentation states it until names are compared. *Waits: owner decision.* (source: 0.0.1, known limitation).
-- **Strict defaults for many external providers** — teams with many external providers may be blocked until each is declared or given a Swagger file; a bulk declaration would ease the first adoption. *Waits: owner decision.* (source: 0.0.1, known limitation).
-- **External providers without a declared file** — an external provider with no file in the POM is validated only if the broker holds a file for that service and exact version. *Waits: owner decision.* (source: 0.0.1, known limitation).
 - **Verify reads only declared files** — `verify` reads only the declared files of the providers the build calls; `publish` catches the other broken files. *Waits: owner decision.* (source: 0.0.1, known limitation).
 - **Meta-annotations and interface dispatch** — annotations used as meta-annotations and calls through interface dispatch are not read; client interfaces and controllers are read only from the project's own classes. *Waits: owner decision.* (source: 0.0.1, known limitation).
 - **Typed bodies for OkHttp and WebClient** — request and response bodies of OkHttp and WebClient BodyInserters are untyped, so they are not compared. *Waits: owner decision.* (source: 0.0.1, known limitation).
@@ -65,7 +61,6 @@ Reason: the checks are the product's main value for teams; each gap is a missed 
 - **Breaking-change comparison scope** — enum values, nullability, cookies and non-JSON content are not compared yet. *Waits: owner decision.* (source: 0.0.1, known limitation).
 - **Kotlin metadata by version** — suspend return types and nullability are read from the Kotlin metadata and are tested with the Kotlin 2.x fixture only; other Kotlin versions need their own checks. *Waits: a real project, measurement or release.* (source: 1.0.1, risk of REQ-165) (planned for 1.0.1, REQ-165) — Kotlin projects are not tested. (source: 0.0.1, known limitation).
 - **Spring Boot 2.x support** — projects on Spring Boot 2.x are refused today. *Waits: owner decision.* (source: 0.0.1, out of scope).
-- **Broker-side Swagger 2.0 conversion** — only the Maven plugin converts Swagger 2.0 files; the broker could convert them too. *Waits: owner decision.* (source: 0.0.1, postponed in the architecture decisions).
 - **Other protocols** — gRPC, GraphQL and messaging contracts are not checked. *Waits: owner decision.* (source: 0.0.1, out of scope).
 - **Runtime or replay verification** — checks that run the application or replay traffic would catch what static analysis misses. *Waits: owner decision.* (source: 0.0.1, out of scope).
 - **Outage reports by monitoring tools** — a provider's outage needs a token whose scope covers that provider; a shared reporting token for monitoring tools would need a new scope. *Waits: owner decision.* (source: 0.3.0, architecture security).
@@ -83,6 +78,7 @@ Reason: they make the broker easier to run and to read for large teams; none is 
 - **Map folding for crowded maps** — a large map wrapped per team can become hard to read; folding groups or services would keep it usable. *Waits: owner decision.* (source: 0.4.0, postponed from the 0.4.0 request).
 - **Commas in caCertificate paths** — the trusted certificate list is comma-separated, so a path with a comma is not supported; an XML list is the future form if asked. *Waits: owner decision.* (source: 1.0.1, known limitation of REQ-154)
 - **Favicon** — the web pages have no favicon, so browsers show a generic icon. Owner decision: yes (the icon design). *Waits: owner decision.* (source: 0.4.0, open item; 1.1.0).
+- **Browser Swagger 2.0 conversion coverage** — the browser converts only what the shared fixtures cover and refuses the rest by name; it does not reproduce the build's extra validation notes. (source: 1.2.0, known limitation).
 - **Narrow screens scroll wide tables sideways** — on a narrow screen the wide tables of the pages scroll sideways instead of wrapping. (source: 1.1.0, found in the interface work).
 - **API reference order and search** — the API reference shows the operations and the properties in the order of the document, not in the author's order, and cannot search schema names. (source: 1.1.0, REQ-167).
 - **Copy link per API operation** — the API reference has no link that points to one operation. (source: 1.1.0, REQ-167).
@@ -121,6 +117,7 @@ Reason: the downloads and the container image must work on the machines users ha
 Reason: the checks that prove the product works on a clean machine and in real browsers, and the tests that must be deterministic.
 
 - **Project page tests at the next release** — the project page tests fail between the release snapshot and the page regeneration, because they require the page to name the newest folder in `releases/`; fix this before the next release. (source: 1.1.0, release flow).
+- **Doc-replace list lines** — `scripts/doc-replace.sh adr` fails on "- ADR-NNN" list lines. (source: 1.2.0, tooling).
 - **Export check of the development files** — the export check fails: the template of the build workflow must be reviewed, and the page data script must be listed among the files it copies. (source: 1.1.0, export check).
 - **Set-up page in browsers** — check by hand that the browsers accept the local redirect page that opens the set-up address (REQ-089, ADR-187); the page is a file address and has not been tried in a browser. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, ADR-187)
 - **Windows job for key-permission tests** — the Windows key rules (REQ-150) are tested in a CI job on a Windows runner; the Windows key permission tests run only in CI and have never been executed; check that the job runs green. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, build plan)
@@ -139,6 +136,7 @@ Reason: the checks that prove the product works on a clean machine and in real b
 - **Compact the architecture design notes at release** — the design notes, about 530 lines, are compacted at each release. *Waits: a real project, measurement or release.* (source: 0.6.0, architecture).
 - **Compact the superseded 0.4.0 page sections at release** — the page sections superseded by the 1.1.0 interface are removed at the next release, when the snapshot is taken. (source: 1.1.0, documentation clean-up).
 - **Snap and Flatpak browsers** — a browser installed as a Snap or Flatpak package may not open `setup-open.html` in the hidden settings folder; check the set-up page with those browsers. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, known limitation)
+- **Measurements of import, paging and retention** — the import time, the paging cost and the retention pass time are assumptions until they are measured on a real catalogue. *Waits: a real project, measurement or release.* (source: 1.2.0, architecture assumptions).
 
 ## Accepted limitations
 
@@ -157,6 +155,7 @@ Reason: the owner accepted these, or they follow from the design; no roadmap ite
 - **Leaked team token** — it writes for its team's services until an administrator revokes it (0.0.1, design).
 - **Removing a team removes its services** — the archive and the histories stay; services return only when another team registers them again (REQ-081, owner decision 0.4.0).
 - **Splash shown once per origin** — the splash is remembered per browser and per origin (scheme, host and port), so each listener shows it once (0.6.0, architecture decision).
+- **Misspelled external provider names are not caught** — a provider with no declaration is external, so a misspelled name is treated as external and is not reported; the build output lists it (1.2.0, owner accepted, REQ-188).
 - **Reads open without an account** — see the security item "Sign-in for REST reads" for the open decision (0.4.0, owner answer Q1).
 
 ## Not planned

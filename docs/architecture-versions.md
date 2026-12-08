@@ -1,4 +1,4 @@
-# Architecture: API versions and republication (1.0.1, planned)
+# Architecture: API versions and republication (1.0.1)
 
 Business rules: [versions, REQ-157 to REQ-160](business-versions.md); the service version and "last publish wins" are [REQ-008](business-broker.md). Decisions ADR-192 and ADR-193.
 

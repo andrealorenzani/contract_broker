@@ -18,7 +18,7 @@ use super::{
     Credentials, DatabaseStatus, Deployment, DocumentKind, EventKind, FailedRun, FaultEvent,
     Finding, HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, Run, ServiceInfo,
     SessionRecord, Status, Store, TeamOverview, TokenInfo, User, VersionInfo, history::merge_runs,
-    AuditEvent, AuditKind, SecurityStore,
+    AuditEvent, AuditKind, BadgePair, RetentionPolicy, RetentionStore, SecurityStore, Writing,
 };
 use crate::{
     definitions,
@@ -28,6 +28,7 @@ use crate::{
         Version,
     },
     throttle::{Tally, Throttle},
+    verification,
 };
 
 type Tx = Transaction<'static, Db>;
@@ -254,6 +255,8 @@ async fn archive_runs(tx: &mut Tx, service: &str, team: &str) -> Result<()> {
 /// Deletes a service and everything stored for it, children first.
 async fn delete_service(tx: &mut Tx, service: &str) -> Result<()> {
     for statement in [
+        "DELETE FROM verification_latest WHERE run_id IN
+             (SELECT id FROM verification_runs WHERE service = ?)",
         "DELETE FROM verification_findings WHERE run_id IN
              (SELECT id FROM verification_runs WHERE service = ?)",
         "DELETE FROM verification_runs WHERE service = ?",
@@ -610,6 +613,168 @@ impl SqlStore {
         Ok(found)
     }
 
+    /// One publication, whoever makes it.
+    async fn store_definition(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        publication: &Publication,
+        document: &Value,
+        writer: Writing<'_>,
+    ) -> Result<()> {
+        let text = encode(document)?;
+        let digest = definitions::digest(document);
+        let mut tx = self.begin().await?;
+        // The team and the token of a build, or the account of a browser import.
+        let (team, token_id, account_id) = match writer {
+            Writing::Token(token_id) => {
+                let team = writing(&mut tx, token_id).await?;
+                owned(&mut tx, service.as_str(), team).await?;
+                (Some(team), Some(token_id), None)
+            }
+            Writing::Account(username) => {
+                ensure_service(&mut tx, service.as_str()).await?;
+                lock_service(&mut tx, service.as_str()).await?;
+                let id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
+                    .bind(username)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .ok_or(StoreError::Unknown("user"))?;
+                (None, None, Some(id))
+            }
+        };
+        sqlx::query(sql(&[
+            INSERT_IGNORE,
+            " service_versions (service, version, created_at) VALUES (?, ?, ?)",
+        ]))
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+        let previous = previous(&mut tx, service.as_str(), version.as_str(), publication).await?;
+        if let Some((Some(old), None)) = &previous
+            && definitions::digest(&decode(old)?) == digest
+        {
+            // Published before the digests were kept: it gets one now, and nothing else.
+            set_digest(&mut tx, service.as_str(), version.as_str(), publication, &digest).await?;
+            tx.commit().await?;
+            return Ok(());
+        }
+        let replaced = match previous {
+            Some((_, Some(old))) if old == digest => return Ok(()),
+            Some((Some(old), None)) => Some(definitions::digest(&decode(&old)?)),
+            Some((_, old)) => old,
+            None => None,
+        };
+        let (kind, provider) = match publication {
+            Publication::Endpoints => ("endpoints", None),
+            Publication::Clients => ("clients", None),
+            Publication::External(provider) => ("external_swagger", Some(provider.as_str())),
+        };
+        let column = match publication {
+            Publication::Endpoints => Some(
+                "UPDATE service_versions SET endpoints = ?, endpoints_at = ?
+                  WHERE service = ? AND version = ?",
+            ),
+            Publication::Clients => Some(
+                "UPDATE service_versions SET clients = ?, clients_at = ?
+                  WHERE service = ? AND version = ?",
+            ),
+            Publication::External(_) => None,
+        };
+        if let Some(update) = column {
+            sqlx::query(update)
+                .bind(&text)
+                .bind(now())
+                .bind(service.as_str())
+                .bind(version.as_str())
+                .execute(&mut *tx)
+                .await?;
+        } else {
+            sqlx::query(UPSERT_EXTERNAL)
+                .bind(service.as_str())
+                .bind(version.as_str())
+                .bind(provider)
+                .bind(&text)
+                .bind(now())
+                .execute(&mut *tx)
+                .await?;
+        }
+        set_digest(&mut tx, service.as_str(), version.as_str(), publication, &digest).await?;
+        if let Some(old) = replaced {
+            let actor = match (writer, team, token_id) {
+                (Writing::Token(_), Some(team), Some(token_id)) => {
+                    let name: String = sqlx::query_scalar("SELECT name FROM teams WHERE id = ?")
+                        .bind(team)
+                        .fetch_one(&mut *tx)
+                        .await?;
+                    Actor::Team(name, token_id)
+                }
+                (Writing::Account(username), ..) => Actor::Account(username.to_owned()),
+                _ => Actor::Operator,
+            };
+            let event = AuditEvent::replaced(
+                &actor,
+                service.as_str(),
+                version.as_str(),
+                &publication.words(),
+                &old,
+                &digest,
+            );
+            insert_audit(&mut *tx, &event).await?;
+        }
+        if *publication == Publication::Clients {
+            record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
+        }
+        sqlx::query(
+            "INSERT INTO publications
+                 (service, version, kind, provider, token_id, account_id, published_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .bind(kind)
+        .bind(provider)
+        .bind(token_id)
+        .bind(account_id)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn run_rows(&self, service: &ServiceName, offset: i64, limit: i64) -> Result<Vec<Run>> {
+        let mut runs: Vec<Run> = sqlx::query(
+            "SELECT id, version, environment, outcome, created_at FROM verification_runs
+              WHERE service = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+        )
+        .bind(service.as_str())
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(Run {
+                id: row.try_get("id")?,
+                version: row.try_get("version")?,
+                environment: row.try_get("environment")?,
+                outcome: Status::from_db(&row.try_get::<String, _>("outcome")?),
+                created_at: at(row, "created_at")?,
+                findings: Vec::new(),
+            })
+        })
+        .collect::<Result<_>>()?;
+        let ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
+        let mut findings = self.findings(&ids, false).await?;
+        for run in &mut runs {
+            run.findings = findings.remove(&run.id).unwrap_or_default();
+        }
+        Ok(runs)
+    }
+
     async fn mark(
         &self,
         service: &ServiceName,
@@ -725,103 +890,20 @@ impl Store for SqlStore {
         document: &Value,
         token_id: i64,
     ) -> Result<()> {
-        let text = encode(document)?;
-        let digest = definitions::digest(document);
-        let mut tx = self.begin().await?;
-        let team = writing(&mut tx, token_id).await?;
-        owned(&mut tx, service.as_str(), team).await?;
-        sqlx::query(sql(&[
-            INSERT_IGNORE,
-            " service_versions (service, version, created_at) VALUES (?, ?, ?)",
-        ]))
-        .bind(service.as_str())
-        .bind(version.as_str())
-        .bind(now())
-        .execute(&mut *tx)
-        .await?;
-        let previous = previous(&mut tx, service.as_str(), version.as_str(), publication).await?;
-        if let Some((Some(old), None)) = &previous
-            && definitions::digest(&decode(old)?) == digest
-        {
-            // Published before the digests were kept: it gets one now, and nothing else.
-            set_digest(&mut tx, service.as_str(), version.as_str(), publication, &digest).await?;
-            tx.commit().await?;
-            return Ok(());
-        }
-        let replaced = match previous {
-            Some((_, Some(old))) if old == digest => return Ok(()),
-            Some((Some(old), None)) => Some(definitions::digest(&decode(&old)?)),
-            Some((_, old)) => old,
-            None => None,
-        };
-        let (kind, provider) = match publication {
-            Publication::Endpoints => ("endpoints", None),
-            Publication::Clients => ("clients", None),
-            Publication::External(provider) => ("external_swagger", Some(provider.as_str())),
-        };
-        let column = match publication {
-            Publication::Endpoints => Some(
-                "UPDATE service_versions SET endpoints = ?, endpoints_at = ?
-                  WHERE service = ? AND version = ?",
-            ),
-            Publication::Clients => Some(
-                "UPDATE service_versions SET clients = ?, clients_at = ?
-                  WHERE service = ? AND version = ?",
-            ),
-            Publication::External(_) => None,
-        };
-        if let Some(update) = column {
-            sqlx::query(update)
-                .bind(&text)
-                .bind(now())
-                .bind(service.as_str())
-                .bind(version.as_str())
-                .execute(&mut *tx)
-                .await?;
-        } else {
-            sqlx::query(UPSERT_EXTERNAL)
-                .bind(service.as_str())
-                .bind(version.as_str())
-                .bind(provider)
-                .bind(&text)
-                .bind(now())
-                .execute(&mut *tx)
-                .await?;
-        }
-        set_digest(&mut tx, service.as_str(), version.as_str(), publication, &digest).await?;
-        if let Some(old) = replaced {
-            let name: String = sqlx::query_scalar("SELECT name FROM teams WHERE id = ?")
-                .bind(team)
-                .fetch_one(&mut *tx)
-                .await?;
-            let event = AuditEvent::version_changed(
-                &name,
-                token_id,
-                service.as_str(),
-                version.as_str(),
-                publication,
-                &old,
-                &digest,
-            );
-            insert_audit(&mut *tx, &event).await?;
-        }
-        if *publication == Publication::Clients {
-            record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
-        }
-        sqlx::query(
-            "INSERT INTO publications (service, version, kind, provider, token_id, published_at)
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(service.as_str())
-        .bind(version.as_str())
-        .bind(kind)
-        .bind(provider)
-        .bind(token_id)
-        .bind(now())
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
+        self.store_definition(service, version, publication, document, Writing::Token(token_id))
+            .await
+    }
+
+    async fn import_endpoints(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        document: &Value,
+        username: &str,
+    ) -> Result<()> {
+        let writer = Writing::Account(username);
+        self.store_definition(service, version, &Publication::Endpoints, document, writer)
+            .await
     }
 
     async fn deploy(
@@ -1069,37 +1151,58 @@ impl Store for SqlStore {
             .execute(&mut *tx)
             .await?;
         }
+        for ((consumer, provider), failed) in verification::pairs(&run.findings) {
+            sqlx::query(UPSERT_LATEST)
+                .bind(consumer)
+                .bind(provider)
+                .bind(id)
+                .bind(failed)
+                .bind(now())
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         Ok(id)
     }
 
     async fn runs(&self, service: &ServiceName, limit: i64) -> Result<Vec<Run>> {
-        let mut runs: Vec<Run> = sqlx::query(
-            "SELECT id, version, environment, outcome, created_at FROM verification_runs
-              WHERE service = ? ORDER BY id DESC LIMIT ?",
+        self.run_rows(service, 0, limit).await
+    }
+
+    async fn runs_page(
+        &self,
+        service: &ServiceName,
+        offset: i64,
+        limit: i64,
+    ) -> Result<(Vec<Run>, i64)> {
+        let total: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM verification_runs WHERE service = ?")
+                .bind(service.as_str())
+                .fetch_one(&self.pool)
+                .await?;
+        Ok((self.run_rows(service, offset, limit).await?, total))
+    }
+
+    async fn badge_pairs(&self, service: &ServiceName) -> Result<Vec<BadgePair>> {
+        let (name, alias) = self.names_of(service).await?;
+        let rows = sqlx::query(
+            "SELECT consumer, run_id, failed FROM verification_latest
+              WHERE provider = ? OR provider = ?",
         )
-        .bind(service.as_str())
-        .bind(limit)
+        .bind(name)
+        .bind(alias)
         .fetch_all(&self.pool)
         .await?
         .iter()
         .map(|row| {
-            Ok(Run {
-                id: row.try_get("id")?,
-                version: row.try_get("version")?,
-                environment: row.try_get("environment")?,
-                outcome: Status::from_db(&row.try_get::<String, _>("outcome")?),
-                created_at: at(row, "created_at")?,
-                findings: Vec::new(),
-            })
+            Ok((
+                row.try_get("consumer")?,
+                row.try_get("run_id")?,
+                row.try_get("failed")?,
+            ))
         })
-        .collect::<Result<_>>()?;
-        let ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
-        let mut findings = self.findings(&ids, false).await?;
-        for run in &mut runs {
-            run.findings = findings.remove(&run.id).unwrap_or_default();
-        }
-        Ok(runs)
+        .collect::<Result<Vec<_>>>()?;
+        Ok(verification::latest_per_consumer(rows))
     }
 }
 
@@ -1878,4 +1981,137 @@ impl SecurityStore for SqlStore {
             .await?;
         Ok(0)
     }
+}
+
+impl RetentionStore for SqlStore {
+    async fn retention_policy(&self) -> Result<RetentionPolicy> {
+        let row = sqlx::query(
+            "SELECT enabled, run_months, run_limit, history_months FROM retention WHERE id = 1",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(RetentionPolicy::default());
+        };
+        let number = |column: &str| -> Result<u32> {
+            Ok(u32::try_from(row.try_get::<i64, _>(column)?).unwrap_or(u32::MAX))
+        };
+        Ok(RetentionPolicy {
+            enabled: row.try_get("enabled")?,
+            run_months: number("run_months")?,
+            run_limit: number("run_limit")?,
+            history_months: number("history_months")?,
+        })
+    }
+
+    async fn set_retention_policy(&self, policy: &RetentionPolicy) -> Result<()> {
+        let mut tx = self.begin().await?;
+        sqlx::query("DELETE FROM retention").execute(&mut *tx).await?;
+        sqlx::query(
+            "INSERT INTO retention
+                 (id, enabled, run_months, run_limit, history_months, updated_at)
+             VALUES (1, ?, ?, ?, ?, ?)",
+        )
+        .bind(policy.enabled)
+        .bind(i64::from(policy.run_months))
+        .bind(i64::from(policy.run_limit))
+        .bind(i64::from(policy.history_months))
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn prune_runs(&self, before: DateTime<Utc>, keep: u32, batch: u32) -> Result<u64> {
+        let mut tx = self.begin().await?;
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT r.id FROM
+                 (SELECT id, created_at,
+                         ROW_NUMBER() OVER (PARTITION BY service ORDER BY id DESC) AS place
+                    FROM verification_runs) AS r
+              WHERE r.created_at < ? OR r.place > ?
+              ORDER BY r.id LIMIT ?",
+        )
+        .bind(before.timestamp_micros())
+        .bind(i64::from(keep))
+        .bind(i64::from(batch))
+        .fetch_all(&mut *tx)
+        .await?;
+        delete_runs(&mut tx, &ids).await?;
+        tx.commit().await?;
+        Ok(ids.len() as u64)
+    }
+
+    async fn prune_history(&self, before: DateTime<Utc>, batch: u32) -> Result<u64> {
+        let before = before.timestamp_micros();
+        let mut tx = self.begin().await?;
+        let failed: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM verification_runs
+              WHERE outcome = 'fail' AND created_at < ? ORDER BY id LIMIT ?",
+        )
+        .bind(before)
+        .bind(i64::from(batch))
+        .fetch_all(&mut *tx)
+        .await?;
+        delete_runs(&mut tx, &failed).await?;
+        let events: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM fault_events WHERE at < ? LIMIT ?")
+                .bind(before)
+                .bind(i64::from(batch))
+                .fetch_all(&mut *tx)
+                .await?;
+        delete_listed(&mut tx, "DELETE FROM fault_events WHERE id IN (", &events).await?;
+        let archived: Vec<i64> =
+            sqlx::query_scalar("SELECT run_id FROM broken_archive WHERE created_at < ? LIMIT ?")
+                .bind(before)
+                .bind(i64::from(batch))
+                .fetch_all(&mut *tx)
+                .await?;
+        delete_listed(
+            &mut tx,
+            "DELETE FROM broken_archive WHERE run_id IN (",
+            &archived,
+        )
+        .await?;
+        let audit: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM audit_events WHERE at < ? LIMIT ?")
+                .bind(before)
+                .bind(i64::from(batch))
+                .fetch_all(&mut *tx)
+                .await?;
+        delete_listed(&mut tx, "DELETE FROM audit_events WHERE id IN (", &audit).await?;
+        tx.commit().await?;
+        Ok((failed.len() + events.len() + archived.len() + audit.len()) as u64)
+    }
+}
+
+/// Deletes the runs with their summaries and findings.
+async fn delete_runs(tx: &mut Tx, ids: &[i64]) -> Result<()> {
+    for statement in [
+        "DELETE FROM verification_latest WHERE run_id IN (",
+        "DELETE FROM verification_findings WHERE run_id IN (",
+        "DELETE FROM verification_runs WHERE id IN (",
+    ] {
+        delete_listed(tx, statement, ids).await?;
+    }
+    Ok(())
+}
+
+/// Deletes the rows of the listed keys; `statement` ends with `IN (`.
+async fn delete_listed<K>(tx: &mut Tx, statement: &'static str, keys: &[K]) -> Result<()>
+where
+    K: for<'q> sqlx::Encode<'q, Db> + sqlx::Type<Db> + Clone + Send,
+{
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let mut query = QueryBuilder::<Db>::new(statement);
+    let mut list = query.separated(", ");
+    for key in keys {
+        list.push_bind(key.clone());
+    }
+    query.push(")");
+    query.build().execute(&mut **tx).await?;
+    Ok(())
 }

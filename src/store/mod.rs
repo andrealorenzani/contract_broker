@@ -14,6 +14,7 @@ pub mod mysql;
 #[cfg(feature = "postgres")]
 pub mod postgres;
 pub mod provision;
+mod retention;
 mod security;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
@@ -27,6 +28,7 @@ pub use history::{
     Actor, EventKind, FailedRun, FaultEvent, HISTORY_DEFAULT, HISTORY_MAX, HistoryStore,
 };
 pub use map::MapStore;
+pub use retention::{RetentionPolicy, RetentionStore};
 pub use security::{AuditEvent, AuditKind, ORPHAN_AGE, SecurityStore};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -199,6 +201,25 @@ pub enum Publication {
     Clients,
     /// API definition of an external provider, owned by the consuming service.
     External(ProviderName),
+}
+
+impl Publication {
+    /// What was published, as the audit history says it.
+    pub(crate) fn words(&self) -> String {
+        match self {
+            Self::Endpoints => "endpoints".to_owned(),
+            Self::Clients => "clients".to_owned(),
+            Self::External(provider) => format!("file for {provider}"),
+        }
+    }
+}
+
+/// Who makes a publication: a build with its team token, or a signed-in account that imports a
+/// file in the browser.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Writing<'a> {
+    Token(i64),
+    Account(&'a str),
 }
 
 /// What the store knows about a token.
@@ -564,6 +585,41 @@ pub trait Store: Send + Sync + 'static {
         service: &ServiceName,
         limit: i64,
     ) -> impl Future<Output = Result<Vec<Run>>> + Send;
+
+    /// A part of the runs of a service, newest first, and how many it has in all.
+    fn runs_page(
+        &self,
+        service: &ServiceName,
+        offset: i64,
+        limit: i64,
+    ) -> impl Future<Output = Result<(Vec<Run>, i64)>> + Send;
+
+    /// For each consumer with a run left, whether its latest run against the service (named by
+    /// its name or alias) failed.
+    fn badge_pairs(
+        &self,
+        service: &ServiceName,
+    ) -> impl Future<Output = Result<Vec<BadgePair>>> + Send;
+
+    /// Stores the endpoint definition a signed-in account imports, as [`Self::publish`] does,
+    /// creating a service the broker does not know, with no team. Who may do it is decided by
+    /// the caller.
+    fn import_endpoints(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        document: &Value,
+        username: &str,
+    ) -> impl Future<Output = Result<()>> + Send;
+}
+
+/// The latest verification of a consumer against a service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BadgePair {
+    /// The consumer.
+    pub consumer: String,
+    /// Its latest run had a failing check for the pair.
+    pub failed: bool,
 }
 
 /// A team on the configuration page. It never carries a token or its hash.
@@ -590,11 +646,14 @@ pub struct ActiveToken {
 
 /// Everything the broker service needs from its storage.
 pub trait Broker:
-    Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore
+    Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore + RetentionStore
 {
 }
 
-impl<S: Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore> Broker for S {}
+impl<S> Broker for S where
+    S: Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore + RetentionStore
+{
+}
 
 /// Teams and tokens, used by the administration commands and the configuration page.
 /// A removed team is unknown to every operation except the listings.

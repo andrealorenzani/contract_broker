@@ -6,8 +6,26 @@
 
 const ROLES = ["untrusted", "reader", "writer", "admin"];
 
+// The page of a list, 100 entries each, as the address names it.
+async function pageOf(path) {
+  const asked = Number(new URLSearchParams(location.search).get("page"));
+  const page = Number.isInteger(asked) && asked > 0 ? asked : 1;
+  const { data, response } = await exchange("GET", path + "?page=" + page);
+  showPager(page, Number(response.headers.get("X-Total-Count")));
+  return data;
+}
+
+// The total and the links to the neighbouring pages.
+function showPager(page, total) {
+  const pages = Math.max(1, Math.ceil(total / 100));
+  const parts = [element("span", total + " in all, page " + page + " of " + pages)];
+  if (page > 1) parts.push(link("?page=" + Math.min(page - 1, pages), "Previous"));
+  if (page < pages) parts.push(link("?page=" + (page + 1), "Next"));
+  byId("pager").replaceChildren(...parts);
+}
+
 async function showTeams() {
-  const { teams } = await call("GET", "/admin/teams");
+  const { teams } = await pageOf("/admin/teams");
   byId("team-rows").replaceChildren(...(teams.length
     ? teams.map(teamRow)
     : [emptyRow(4, "No team yet.")]));
@@ -89,7 +107,7 @@ function teamRow(team) {
 }
 
 async function showUsers() {
-  const { users } = await call("GET", "/admin/users");
+  const { users } = await pageOf("/admin/users");
   byId("user-rows").replaceChildren(...users.map(userRow));
 }
 
@@ -288,6 +306,15 @@ function changedSettings(values) {
   return change;
 }
 
+const RETENTION_NUMBERS = ["runMonths", "runLimit", "historyMonths"];
+
+async function showRetention() {
+  const policy = await call("GET", "/admin/settings/retention");
+  const fields = byId("retention-settings").elements;
+  fields.namedItem("enabled").checked = policy.enabled;
+  for (const name of RETENTION_NUMBERS) fields.namedItem(name).value = policy[name];
+}
+
 // The area of this page, once the session allows to read it.
 async function showArea(show) {
   if ((await signedIn()).must_change_password) {
@@ -325,6 +352,24 @@ for (const [id, path] of [
     say("Saved. Host names apply at once, the other values at the next start.");
   });
   attempt(() => showArea(showSettings));
+}
+
+if (byId("retention-settings")) {
+  const form = byId("retention-settings");
+  // Not onSubmit: the saved values stay in the form.
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const fields = form.elements;
+    const policy = { enabled: fields.namedItem("enabled").checked };
+    for (const name of RETENTION_NUMBERS) policy[name] = Number(fields.namedItem(name).value);
+    attempt(async () => {
+      if (policy.enabled && !confirm("Old verification results and history entries are deleted for good. Save?")) return;
+      await call("PUT", "/admin/settings/retention", policy);
+      await showRetention();
+      say("Saved. It applies from the next hourly pass.");
+    });
+  });
+  attempt(() => showArea(showRetention));
 }
 
 if (byId("database-settings")) {

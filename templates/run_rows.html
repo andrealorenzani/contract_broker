@@ -1,0 +1,28 @@
+  {% for run in &results %}
+  <details class="run {{ run.look.tone }}" id="run-{{ run.id }}">
+    <summary>
+      <svg class="icon" aria-hidden="true"><use href="#i-{{ run.look.icon }}"/></svg>
+      <strong>{{ run.look.word }}: version {{ run.version }} in {{ run.environment }}</strong>
+      <span class="muted">{{ run.at }}</span>
+      <span class="counts">{{ run.failed }} failed, {{ run.warnings }} warning{% if run.warnings != 1 %}s{% endif %}, {{ run.passed }} passed</span>
+    </summary>
+    <ul class="checks">
+      {% for c in &run.checks %}
+      <li class="check-row {{ c.look.tone }}">
+        <span class="badge {{ c.look.tone }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ c.look.icon }}"/></svg>{{ c.look.word }}</span>
+        <div>
+          <p class="check-title"><strong>{{ c.check }}</strong>
+            {% if let Some(party) = &c.consumer %}<span>{% if let Some(name) = &party.service %}<a href="/services/{{ name }}">{{ party.name }}</a>{% else %}{{ party.name }}{% endif %}</span>{% endif %}
+            {% if let Some(party) = &c.provider %}<span class="to">calls</span> <span>{% if let Some(name) = &party.service %}<a href="/services/{{ name }}">{{ party.name }}</a>{% else %}{{ party.name }}{% endif %}</span>{% endif %}
+            {% if let Some(call) = &c.call %}{% if let Some(href) = &c.reference %}<a href="{{ href }}"><code>{{ call }}</code></a>{% else %}<code>{{ call }}</code>{% endif %}{% endif %}
+            {% if let Some(version) = &c.counterpart %}<span class="muted">against version {% if let Some(href) = &c.definition %}<a href="{{ href }}">{{ version }}</a>{% else %}{{ version }}{% endif %}</span>{% endif %}
+          </p>
+          <p class="check-message">{{ c.message }}</p>
+        </div>
+      </li>
+      {% else %}
+      <li class="muted">The run reported no finding.</li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}

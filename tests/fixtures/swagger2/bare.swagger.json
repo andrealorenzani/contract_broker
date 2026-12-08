@@ -1,0 +1,4 @@
+{"swagger": "2.0", "info": {"title": "Bare", "version": "0"}, "basePath": "/v1",
+ "paths": {"/a": {"get": {"responses": {"200": {"description": "ok", "schema": {"type": "object", "properties": {"b": {"$ref": "#/definitions/B"}}}}}},
+                   "post": {"parameters": [{"name": "b", "in": "body", "schema": {"type": "array", "items": {"type": "string"}}}], "responses": {"200": {"description": "ok"}}}}},
+ "definitions": {"B": {"type": "string"}}}

@@ -35,6 +35,13 @@ const UPSERT_FAULT: &str = "INSERT INTO faults (service, set_by, set_at, descrip
     DO UPDATE SET set_by = excluded.set_by, set_at = excluded.set_at,
                   description = excluded.description, severity = excluded.severity";
 
+const UPSERT_LATEST: &str = "INSERT INTO verification_latest
+        (consumer, provider, run_id, failed, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (consumer, provider)
+    DO UPDATE SET run_id = excluded.run_id, failed = excluded.failed,
+                  created_at = excluded.created_at
+     WHERE verification_latest.run_id < excluded.run_id";
+
 const LOCK_LIMIT: &str = "INSERT INTO limits (name, state, expires_at) VALUES (?, '', 0)
     ON CONFLICT (name) DO UPDATE SET name = excluded.name";
 

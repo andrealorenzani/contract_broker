@@ -52,7 +52,7 @@ Until these are done the publish job fails at the start on a tag; the executable
 - Maven 4 is not supported by the Central publishing plugin (its documented known issue): the build keeps Maven 3.9.x for the release job.
 - The example needs a running broker and a team token to show the map; no automated end-to-end test in 0.2.0.
 
-## Examples and image (1.1.0, planned)
+## Examples and image (1.1.0)
 
 - Examples over HTTPS (REQ-176, ADR-217): the four example POMs call the broker at `https://127.0.0.1:8443`, the default HTTPS address; the certificate of the broker is trusted through `CONTRACTBROKER_CA_CERTIFICATE` (plugin setting of REQ-154) or the JDK trust store; the example README gives the steps. A test reads the example POMs and finds no `http://` broker address.
 - Container build context (REQ-177): the splash picture, the changelog and each release's notes reach the image build (`.dockerignore` and `Dockerfile`); a test reads both files.

@@ -23,4 +23,4 @@ Until 1.0.1 the Maven plugin serves Maven projects written in Java. Teams that b
 
 ## Known limitations (expected)
 
-- A Gradle or Kotlin construct that the analysis does not read is reported as unresolved or undeclared (REQ-028, REQ-018), not guessed.
+- A Gradle or Kotlin construct that the analysis does not read is reported as unresolved (REQ-028), not guessed.

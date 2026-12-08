@@ -32,7 +32,8 @@ import javax.net.ssl.SSLContext;
  * @param currentBranch the current branch when given, or null
  * @param token the team token, or null; it has no place in {@link #toString()}
  * @param externalProviders providers the build declares external
- * @param externalSwaggers provider name to the file with its API definition
+ * @param externalSwaggers provider name to the file with its API definition, those of the folder
+ *     included
  * @param timeout longest wait for the broker
  * @param trust the TLS trust of the CA certificate files, or null for the JDK's
  */
@@ -67,7 +68,10 @@ public record Settings(
     public String brokenContract = "fail";
     public String unannotatedCall = "fail";
     public String unresolvedCall = "fail";
-    public String undeclaredProvider = "fail";
+
+    /** Retired: an undeclared provider is external. A value is ignored with a warning. */
+    public String undeclaredProvider;
+
     public String unreachableBroker = "fail";
     public String publishBranch = "main";
     public boolean publish = true;
@@ -75,6 +79,10 @@ public record Settings(
     public String token;
     public List<String> externalProviders;
     public Map<String, String> externalSwaggers;
+
+    /** A folder of API files, each named after its provider. */
+    public String externalSwaggerDirectory;
+
     public int timeoutSeconds = 30;
 
     /** One or more CA certificate files, separated by commas. */
@@ -100,7 +108,11 @@ public record Settings(
       modes.put(Check.BROKEN_CONTRACT, CheckMode.parse(options.brokenContract));
       modes.put(Check.UNANNOTATED_CALL, CheckMode.parse(options.unannotatedCall));
       modes.put(Check.UNRESOLVED_CALL, CheckMode.parse(options.unresolvedCall));
-      modes.put(Check.UNDECLARED_PROVIDER, CheckMode.parse(options.undeclaredProvider));
+      if (options.undeclaredProvider != null) {
+        log.warn(
+            "undeclaredProvider has no effect and can be removed: a provider that nothing "
+                + "declares is treated as external.");
+      }
       modes.put(Check.UNREACHABLE_BROKER, CheckMode.parse(options.unreachableBroker));
       URI broker = BrokerAddress.parse(options.brokerUrl);
       if (BrokerAddress.isPlainLoopback(broker) && firstNote.getAsBoolean()) {
@@ -121,7 +133,8 @@ public record Settings(
           options.externalProviders == null
               ? new HashSet<>()
               : new HashSet<>(options.externalProviders),
-          options.externalSwaggers == null ? Map.of() : options.externalSwaggers,
+          ExternalFolder.merge(
+              options.basedir, options.externalSwaggerDirectory, options.externalSwaggers, log),
           Duration.ofSeconds(Math.max(1, options.timeoutSeconds)),
           trust(options));
     } catch (IllegalArgumentException e) {

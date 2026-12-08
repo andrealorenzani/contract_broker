@@ -71,3 +71,7 @@ The broker is the shared store of contracts. It is a Rust web service in the rep
 - The certificate is self-signed by the local authority of REQ-146 (no trusted authority); it expires after its validity (365 days by default), and the broker then stops at start-up until a new one is made. A renewed certificate takes effect after a restart.
 - A deployment behind a reverse proxy is supported only when the broker serves HTTPS itself, or when the proxy and the broker share a machine (REQ-044).
 - The double-click launcher's certificate is not issued by a trusted authority: each browser shows a warning that the operator accepts once (REQ-046). It is for the local machine only.
+
+## Requirements (1.2.0)
+
+- REQ-191 (implemented): The REST API lists of REQ-006 (services, versions, endpoint and client definitions, deployments, verification results) accept a page number and a page size, and state the total number of items. Without them the response is the full list, as before, so existing API clients do not change. The page size is at most 500, and 100 when only the page number is given (assumption). Accepted when a list of 250 items without paging returns all 250, page 3 with size 100 returns 50, page 4 returns none, and each paged answer states the total of 250.

@@ -602,16 +602,18 @@ function referenceHeader(service, version, document_) {
     badges.append(badge("API " + clip(info.version, 60)));
   }
   badges.append(badge("OpenAPI " + clip(own(document_, "openapi"), 20)));
-  const links = element("p");
-  links.className = "ref-links";
-  links.append(
-    link("/services/" + segment(service), "Service page"),
-    link("/map?service=" + segment(service), "On the map"),
-    link("/api?service=" + segment(service), "Endpoint list"),
-    link(API + "/services/" + segment(service) + "/versions/" + segment(version) + "/endpoints",
-      "Full document (JSON)"),
-  );
-  box.append(...present(title, badges, description(own(info, "description")), links));
+  // The four buttons of the service, from the template of the page.
+  const targets = {
+    service: "/services/" + segment(service),
+    map: "/map?service=" + segment(service),
+    endpoints: "/api?service=" + segment(service),
+    document: API + "/services/" + segment(service) + "/versions/" + segment(version) + "/endpoints",
+  };
+  const actions = byId("ref-actions").content.cloneNode(true);
+  for (const node of actions.querySelectorAll("button")) {
+    node.addEventListener("click", () => location.assign(targets[node.dataset.target]));
+  }
+  box.append(...present(title, badges, description(own(info, "description")), actions));
   const servers = items(own(document_, "servers"))
     .map((server) => clip(own(server, "url"), 300)).filter(Boolean);
   if (servers.length) {

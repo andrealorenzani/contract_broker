@@ -58,7 +58,7 @@ Analysis:
 - The breaking-change comparison does not cover enum values, nullability, cookies or non-JSON content.
 - A leaked team token can write for that team's services until an administrator revokes it.
 - The last publish of a service and version replaces its definitions, so a version can change without a new version number.
-- The broker has no pagination of the REST API and no retention of verification runs.
+- Retention is off by default: until an administrator turns it on, verification runs and audit history are kept without a time limit.
 
 Start and database:
 

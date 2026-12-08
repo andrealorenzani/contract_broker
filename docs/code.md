@@ -22,6 +22,7 @@ How the code is organised, built, tested and run.
 | `tests/broker/` | broker integration tests against PostgreSQL |
 | `tests/store_conformance/` | the same behaviour checked on every database engine, and TLS to MySQL, Redis and Cassandra |
 | `tests/measure.rs`, `tests/concurrency.rs` | measurements, ignored by `cargo test` and run by their scripts |
+| `tests/swagger2.rs`, `tests/fixtures/swagger2/` | Swagger 2.0 files with the OpenAPI the plugin's converter writes, checked by the broker and by `contract-core` |
 | `tests/browser/` | the pages in headless Firefox (Node and Playwright, not shipped) |
 | `java/` | the Maven build of the Maven and Gradle plugins and their libraries (eight modules and `contract-coverage`, the coverage report) |
 | `example/` | a producer and a consumer Spring Boot project, and a Camel producer and consumer (`camel-producer`, `camel-consumer`), that use the plugin |

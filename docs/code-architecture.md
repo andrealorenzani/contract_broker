@@ -38,6 +38,14 @@ graph TD
   api --> control
   api --> throttle
   api --> store
+  api --> retention
+  api --> document
+  api --> swagger
+  app --> retention
+  launcher --> retention
+  retention --> store
+  web --> verification
+  store --> verification
   web --> ui
   web --> session
   web --> rights
@@ -73,26 +81,28 @@ secondary edges; the complete list (from the `use crate::` lines outside the tes
 |---|---|
 | `account` | model |
 | `admin` | account, auth, config, control, map, model, settings, store |
-| `api` (with `api/`) | account, auth, config, control, definitions, error, health, map, mcp, model, resolve, rights, session, settings, store, throttle, transport, web |
-| `app` | account, admin, api, config, control, health, launcher, model, settings, store, transport |
+| `api` (with `api/`) | account, auth, config, control, definitions, document, error, health, map, mcp, model, resolve, retention, rights, session, settings, store, swagger, throttle, transport, web |
+| `app` | account, admin, api, config, control, health, launcher, model, retention, settings, store, transport |
 | `auth` | error, model, store |
 | `config` | model, settings |
 | `control` | app, auth, error, model, settings, store, transport |
 | `definitions` | model |
 | `error` | account, definitions, model, settings, store |
 | `health` | api, store, transport |
-| `launcher` | api, app, config, control, settings, store, transport |
+| `launcher` | api, app, config, control, retention, settings, store, transport |
+| `retention` | store |
+| `verification` | model, store |
 | `map` | model |
 | `mcp` | api, error, session, store |
 | `resolve` | error, model, store |
 | `rights` | model |
 | `session` | auth, error, model, rights, store |
 | `settings` (with `settings/`) | config, model, store, transport |
-| `store` (with `store/`) | map, model, settings, throttle, transport |
+| `store` (with `store/`) | map, model, settings, throttle, transport, verification |
 | `transport` (with `transport/`) | config, error, settings |
 | `ui` | api, model, rights, session, splash, store, web |
-| `web` (with `web/service`) | api, error, map, model, rights, session, splash, store, ui |
-| `model`, `splash`, `throttle` | nothing |
+| `web` (with `web/service`) | api, error, map, model, rights, session, splash, store, ui, verification |
+| `document`, `model`, `splash`, `swagger`, `throttle` | nothing |
 
 Cycles that exist on purpose: `api` with `web`, `health` and `mcp` (their handlers share
 `AppState`); `ui` with `web` (menu and page helpers); `app` with `control` and `launcher` (the
@@ -121,7 +131,7 @@ graph LR
 
 Every engine implements the same traits of `store`: `Store` (contracts, deployments,
 verifications), `AdminStore` (teams, tokens, assignment), `AccountStore` (users and sessions),
-`MapStore`, `HistoryStore` and `SecurityStore` (limits and audit); `Broker` is all of them.
+`MapStore`, `HistoryStore`, `SecurityStore` (limits and audit) and `RetentionStore`; `Broker` is all of them.
 `Backend` forwards every trait call (`forward!`) to the store of the moment, so the set-up page
 can replace the database while the service runs.
 

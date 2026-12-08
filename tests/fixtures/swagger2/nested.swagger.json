@@ -1,0 +1,500 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Nested",
+    "version": "1"
+  },
+  "host": "h.test",
+  "schemes": [
+    "https"
+  ],
+  "paths": {
+    "/a": {
+      "post": {
+        "parameters": [
+          {
+            "name": "b",
+            "in": "body",
+            "description": "",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "plainInt": {
+                  "type": "integer",
+                  "default": 3,
+                  "enum": [
+                    3
+                  ]
+                },
+                "sizedInt": {
+                  "type": "integer",
+                  "format": "int32",
+                  "default": 3,
+                  "enum": [
+                    3
+                  ]
+                },
+                "plainNumber": {
+                  "type": "number",
+                  "default": 2.5,
+                  "example": "2.5"
+                },
+                "double": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 2.5
+                },
+                "flag": {
+                  "type": "boolean",
+                  "default": true,
+                  "enum": [
+                    true
+                  ],
+                  "example": "true"
+                },
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "default": "2020-01-01",
+                  "enum": [
+                    "2020-01-01"
+                  ]
+                },
+                "blob": {
+                  "type": "string",
+                  "format": "binary",
+                  "default": "abcd"
+                },
+                "bytes": {
+                  "type": "string",
+                  "format": "byte",
+                  "default": "abcd",
+                  "enum": [
+                    "abcd"
+                  ]
+                },
+                "word": {
+                  "type": "string",
+                  "default": "a",
+                  "readOnly": false,
+                  "example": 5
+                },
+                "open": {
+                  "type": "object"
+                },
+                "listed": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "default": [
+                    "a"
+                  ],
+                  "maxItems": 3
+                },
+                "map": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "minProperties": 1
+                },
+                "kind": {
+                  "type": "object",
+                  "discriminator": "k",
+                  "externalDocs": {
+                    "url": "u"
+                  },
+                  "properties": {
+                    "k": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "both": {
+                  "allOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/definitions/S",
+                      "description": "lost"
+                    }
+                  ]
+                },
+                "maybe": {
+                  "type": "integer",
+                  "x-nullable": true
+                },
+                "sample": {
+                  "type": "string",
+                  "x-example": "e"
+                },
+                "anything": {
+                  "description": "d"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "d",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "plainInt": {
+                  "type": "integer",
+                  "default": 3,
+                  "enum": [
+                    3
+                  ]
+                },
+                "sizedInt": {
+                  "type": "integer",
+                  "format": "int32",
+                  "default": 3,
+                  "enum": [
+                    3
+                  ]
+                },
+                "plainNumber": {
+                  "type": "number",
+                  "default": 2.5,
+                  "example": "2.5"
+                },
+                "double": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 2.5
+                },
+                "flag": {
+                  "type": "boolean",
+                  "default": true,
+                  "enum": [
+                    true
+                  ],
+                  "example": "true"
+                },
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "default": "2020-01-01",
+                  "enum": [
+                    "2020-01-01"
+                  ]
+                },
+                "blob": {
+                  "type": "string",
+                  "format": "binary",
+                  "default": "abcd"
+                },
+                "bytes": {
+                  "type": "string",
+                  "format": "byte",
+                  "default": "abcd",
+                  "enum": [
+                    "abcd"
+                  ]
+                },
+                "word": {
+                  "type": "string",
+                  "default": "a",
+                  "readOnly": false,
+                  "example": 5
+                },
+                "open": {
+                  "type": "object"
+                },
+                "listed": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "default": [
+                    "a"
+                  ],
+                  "maxItems": 3
+                },
+                "map": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "minProperties": 1
+                },
+                "kind": {
+                  "type": "object",
+                  "discriminator": "k",
+                  "externalDocs": {
+                    "url": "u"
+                  },
+                  "properties": {
+                    "k": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "both": {
+                  "allOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/definitions/S",
+                      "description": "lost"
+                    }
+                  ]
+                },
+                "maybe": {
+                  "type": "integer",
+                  "x-nullable": true
+                },
+                "sample": {
+                  "type": "string",
+                  "x-example": "e"
+                },
+                "anything": {
+                  "description": "d"
+                }
+              }
+            },
+            "headers": {
+              "H": {
+                "type": "integer",
+                "default": 1,
+                "description": "h"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "consumes": [
+          "multipart/form-data",
+          "application/x-www-form-urlencoded"
+        ],
+        "parameters": [
+          {
+            "name": "f",
+            "in": "formData",
+            "type": "string",
+            "description": "x",
+            "required": false,
+            "x-f": 1
+          },
+          {
+            "name": "n",
+            "in": "formData",
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "d"
+          }
+        }
+      },
+      "get": {
+        "deprecated": false,
+        "tags": [],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "type": "string",
+            "collectionFormat": "csv",
+            "example": "e"
+          },
+          {
+            "$ref": "#/parameters/G"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "d",
+            "schema": {
+              "type": "object",
+              "x-nullable": true,
+              "x-example": 1,
+              "externalDocs": {
+                "url": "u"
+              },
+              "discriminator": "k",
+              "properties": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "parameters": {
+    "G": {
+      "name": "g",
+      "in": "header",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "B": {
+      "name": "bb",
+      "in": "body",
+      "required": true,
+      "description": "dd",
+      "schema": {
+        "type": "object"
+      }
+    }
+  },
+  "definitions": {
+    "S": {
+      "type": "string"
+    },
+    "Top": {
+      "type": "integer",
+      "default": 3,
+      "enum": [
+        3
+      ]
+    },
+    "Whole": {
+      "type": "object",
+      "properties": {
+        "plainInt": {
+          "type": "integer",
+          "default": 3,
+          "enum": [
+            3
+          ]
+        },
+        "sizedInt": {
+          "type": "integer",
+          "format": "int32",
+          "default": 3,
+          "enum": [
+            3
+          ]
+        },
+        "plainNumber": {
+          "type": "number",
+          "default": 2.5,
+          "example": "2.5"
+        },
+        "double": {
+          "type": "number",
+          "format": "double",
+          "default": 2.5
+        },
+        "flag": {
+          "type": "boolean",
+          "default": true,
+          "enum": [
+            true
+          ],
+          "example": "true"
+        },
+        "day": {
+          "type": "string",
+          "format": "date",
+          "default": "2020-01-01",
+          "enum": [
+            "2020-01-01"
+          ]
+        },
+        "blob": {
+          "type": "string",
+          "format": "binary",
+          "default": "abcd"
+        },
+        "bytes": {
+          "type": "string",
+          "format": "byte",
+          "default": "abcd",
+          "enum": [
+            "abcd"
+          ]
+        },
+        "word": {
+          "type": "string",
+          "default": "a",
+          "readOnly": false,
+          "example": 5
+        },
+        "open": {
+          "type": "object"
+        },
+        "listed": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "default": [
+            "a"
+          ],
+          "maxItems": 3
+        },
+        "map": {
+          "type": "object",
+          "additionalProperties": {},
+          "minProperties": 1
+        },
+        "kind": {
+          "type": "object",
+          "discriminator": "k",
+          "externalDocs": {
+            "url": "u"
+          },
+          "properties": {
+            "k": {
+              "type": "string"
+            }
+          }
+        },
+        "both": {
+          "allOf": [
+            {
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/S",
+              "description": "lost"
+            }
+          ]
+        },
+        "maybe": {
+          "type": "integer",
+          "x-nullable": true
+        },
+        "sample": {
+          "type": "string",
+          "x-example": "e"
+        },
+        "anything": {
+          "description": "d"
+        }
+      }
+    },
+    "Combined": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/S"
+        },
+        {
+          "properties": {
+            "z": {
+              "type": "integer",
+              "default": 1
+            }
+          }
+        }
+      ],
+      "title": "T",
+      "required": [
+        "z"
+      ]
+    }
+  },
+  "tags": [],
+  "securityDefinitions": {},
+  "security": []
+}

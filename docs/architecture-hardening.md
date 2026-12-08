@@ -91,7 +91,7 @@ All are compatible with GPL-3.0-only; none is in a distributed artefact except `
 - Cassandra uses the operating system's root certificates only.
 - Certificate reload is an administrator action; there is no automatic watch of the files.
 
-## 1.0.1 (planned): sign-in limits, trusted proxies, set-up token
+## 1.0.1: sign-in limits, trusted proxies, set-up token
 
 Business rules: REQ-155, REQ-156 ([certificates and sign-in](business-certificates.md)), REQ-089 ([hardening](business-hardening.md)). Decisions ADR-187 to ADR-189.
 
@@ -101,7 +101,7 @@ Business rules: REQ-155, REQ-156 ([certificates and sign-in](business-certificat
 - Risk: behind a proxy that is not in the list, all clients share one address, and 5 failed sign-ins from any of them refuse that address for 15 minutes; the configuration page states this next to the list.
 - Tests: an administrator is never locked by the account rule; an address is refused for everyone after 5 failures; forwarded addresses honoured only from a trusted peer; registrations through a trusted proxy from 11 addresses all succeed; the opener arguments contain no token.
 
-## Security checks (1.1.0, planned)
+## Security checks (1.1.0)
 
 Decisions ADR-213 to ADR-216 (batch 2 of 1.1.0).
 

@@ -1,0 +1,63 @@
+{
+  "components" : {
+    "schemas" : {
+      "B" : {
+        "type" : "string"
+      }
+    }
+  },
+  "info" : {
+    "title" : "Bare",
+    "version" : "0"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/a" : {
+      "get" : {
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "properties" : {
+                    "b" : {
+                      "$ref" : "#/components/schemas/B"
+                    }
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "ok"
+          }
+        }
+      },
+      "post" : {
+        "requestBody" : {
+          "content" : {
+            "*/*" : {
+              "schema" : {
+                "items" : {
+                  "type" : "string"
+                },
+                "type" : "array"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : { },
+            "description" : "ok"
+          }
+        },
+        "x-codegen-request-body-name" : "b"
+      }
+    }
+  },
+  "servers" : [ {
+    "url" : "/v1"
+  } ],
+  "x-original-swagger-version" : "2.0"
+}

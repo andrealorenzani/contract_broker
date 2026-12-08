@@ -3,28 +3,28 @@
 ## Index of human docs (managed)
 
 - docs/code-architecture.md § Code: module architecture — L1-7 (7 lines)
-- docs/code-architecture.md § Broker: module dependencies — L8-103 (96 lines)
-- docs/code-architecture.md § Broker: storage — L104-127 (24 lines)
-- docs/code-architecture.md § Broker: a request from the network to the database — L128-154 (27 lines)
-- docs/code-architecture.md § Broker: tasks and shared state — L155-173 (19 lines)
-- docs/code-architecture.md § Maven and Gradle plugins: module dependencies — L174-189 (16 lines)
-- docs/code-architecture.md § The publish and verify flow — L190-205 (16 lines)
+- docs/code-architecture.md § Broker: module dependencies — L8-113 (106 lines)
+- docs/code-architecture.md § Broker: storage — L114-137 (24 lines)
+- docs/code-architecture.md § Broker: a request from the network to the database — L138-164 (27 lines)
+- docs/code-architecture.md § Broker: tasks and shared state — L165-183 (19 lines)
+- docs/code-architecture.md § Maven and Gradle plugins: module dependencies — L184-199 (16 lines)
+- docs/code-architecture.md § The publish and verify flow — L200-215 (16 lines)
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
-- docs/code-broker.md § Modules — L5-28 (24 lines)
-- docs/code-broker.md § Running — L29-53 (25 lines)
-- docs/code-broker.md § Transport — L54-62 (9 lines)
-- docs/code-broker.md § The certificate command — L63-70 (8 lines)
-- docs/code-broker.md § Health — L71-74 (4 lines)
-- docs/code-broker.md § Container — L75-84 (10 lines)
-- docs/code-broker.md § Accounts — L85-88 (4 lines)
-- docs/code-broker.md § Administration — L89-108 (20 lines)
-- docs/code-broker.md § REST API — L109-134 (26 lines)
-- docs/code-broker.md § Main patterns — L135-145 (11 lines)
+- docs/code-broker.md § Modules — L5-31 (27 lines)
+- docs/code-broker.md § Running — L32-56 (25 lines)
+- docs/code-broker.md § Transport — L57-65 (9 lines)
+- docs/code-broker.md § The certificate command — L66-73 (8 lines)
+- docs/code-broker.md § Health — L74-77 (4 lines)
+- docs/code-broker.md § Container — L78-87 (10 lines)
+- docs/code-broker.md § Accounts — L88-91 (4 lines)
+- docs/code-broker.md § Administration — L92-111 (20 lines)
+- docs/code-broker.md § REST API — L112-141 (30 lines)
+- docs/code-broker.md § Main patterns — L142-153 (12 lines)
 - docs/code-index.md § Code index — L1-7 (7 lines)
-- docs/code-index.md § Broker (Rust) — L8-38 (31 lines)
-- docs/code-index.md § Storage (Rust) — L39-48 (10 lines)
-- docs/code-index.md § Maven and Gradle plugins (Java) — L49-63 (15 lines)
-- docs/code-index.md § Delivery and project files — L64-70 (7 lines)
+- docs/code-index.md § Broker (Rust) — L8-42 (35 lines)
+- docs/code-index.md § Storage (Rust) — L43-52 (10 lines)
+- docs/code-index.md § Maven and Gradle plugins (Java) — L53-68 (16 lines)
+- docs/code-index.md § Delivery and project files — L69-75 (7 lines)
 - docs/code-libraries.md § Code: Camel, HttpClient 5, Retrofit and local HTTPS — L1-4 (4 lines)
 - docs/code-libraries.md § Where each model is registered — L5-16 (12 lines)
 - docs/code-libraries.md § Camel — L17-28 (12 lines)
@@ -36,34 +36,26 @@
 - docs/code-libraries.md § Skip switches of the goals (confirmed from the plugin sources) — L64-78 (15 lines)
 - docs/code-libraries.md § HTTP and HTTPS on localhost — L79-87 (9 lines)
 - docs/code-libraries.md § Tests — L88-106 (19 lines)
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-16 (12 lines)
-- docs/code.md § Layout — L17-34 (18 lines)
-- docs/code.md § Requirements to build and test — L35-41 (7 lines)
-- docs/code.md § Commands — L42-65 (24 lines)
-- docs/code.md § Maven downloads in CI — L66-75 (10 lines)
-- docs/code.md § Conventions — L76-83 (8 lines)
-- docs/code.md § Testing approach — L84-94 (11 lines)
 - docs/code-pages.md § Code: interface, splash screen, project page and community files — L1-4 (4 lines)
 - docs/code-pages.md § Interface — L5-14 (10 lines)
-- docs/code-pages.md § API reference — L15-21 (7 lines)
-- docs/code-pages.md § Service page and fault mark — L22-26 (5 lines)
-- docs/code-pages.md § Splash screen — L27-37 (11 lines)
-- docs/code-pages.md § Project page — L38-47 (10 lines)
-- docs/code-pages.md § Community files — L48-50 (3 lines)
+- docs/code-pages.md § API reference — L15-23 (9 lines)
+- docs/code-pages.md § Service page and fault mark — L24-28 (5 lines)
+- docs/code-pages.md § Splash screen — L29-39 (11 lines)
+- docs/code-pages.md § Project page — L40-49 (10 lines)
+- docs/code-pages.md § Community files — L50-52 (3 lines)
 - docs/code-plugin.md § Code: Maven and Gradle plugins — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-18 (14 lines)
-- docs/code-plugin.md § Using the plugin — L19-67 (49 lines)
-- docs/code-plugin.md § Gradle — L68-82 (15 lines)
-- docs/code-plugin.md § Kotlin — L83-86 (4 lines)
-- docs/code-plugin.md § Packaged libraries and Spring Boot 4 — L87-90 (4 lines)
-- docs/code-plugin.md § Severity — L91-94 (4 lines)
-- docs/code-plugin.md § Registration — L95-98 (4 lines)
-- docs/code-plugin.md § Aliases — L99-102 (4 lines)
-- docs/code-plugin.md § What verify checks — L103-112 (10 lines)
-- docs/code-plugin.md § How the analysis works — L113-121 (9 lines)
-- docs/code-plugin.md § Limits of the analysis — L122-128 (7 lines)
-- docs/code-plugin.md § Comparison rules — L129-131 (3 lines)
+- docs/code-plugin.md § Using the plugin — L19-69 (51 lines)
+- docs/code-plugin.md § Gradle — L70-84 (15 lines)
+- docs/code-plugin.md § Kotlin — L85-88 (4 lines)
+- docs/code-plugin.md § Packaged libraries and Spring Boot 4 — L89-92 (4 lines)
+- docs/code-plugin.md § Severity — L93-96 (4 lines)
+- docs/code-plugin.md § Registration — L97-100 (4 lines)
+- docs/code-plugin.md § Aliases — L101-104 (4 lines)
+- docs/code-plugin.md § What verify checks — L105-114 (10 lines)
+- docs/code-plugin.md § How the analysis works — L115-123 (9 lines)
+- docs/code-plugin.md § Limits of the analysis — L124-130 (7 lines)
+- docs/code-plugin.md § Comparison rules — L131-133 (3 lines)
 - docs/code-security.md § Code: limits, audit history, certificates and clean-up — L1-2 (2 lines)
 - docs/code-security.md § Limits on sign-in and registration — L3-6 (4 lines)
 - docs/code-security.md § Audit history — L7-10 (4 lines)
@@ -87,7 +79,17 @@
 - docs/code-storage.md § What is not atomic on the key-value engines — L48-63 (16 lines)
 - docs/code-storage.md § Settings and addresses — L64-91 (28 lines)
 - docs/code-storage.md § Outages and history — L92-98 (7 lines)
-- docs/code-storage.md § Tests — L99-101 (3 lines)
+- docs/code-storage.md § Retention and the latest results — L99-103 (5 lines)
+- docs/code-storage.md § Imported definitions — L104-107 (4 lines)
+- docs/code-storage.md § Tests — L108-110 (3 lines)
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-16 (12 lines)
+- docs/code.md § Layout — L17-35 (19 lines)
+- docs/code.md § Requirements to build and test — L36-42 (7 lines)
+- docs/code.md § Commands — L43-66 (24 lines)
+- docs/code.md § Maven downloads in CI — L67-76 (10 lines)
+- docs/code.md § Conventions — L77-84 (8 lines)
+- docs/code.md § Testing approach — L85-95 (11 lines)
 
 Refresh with `scripts/doc-index.sh docs/code*.md`.
 
@@ -95,6 +97,17 @@ Refresh with `scripts/doc-index.sh docs/code*.md`.
 
 - ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`).
 - ai-docs/code-history.md — decisions, deviations and proofs per version (0.1.1 .. 0.6.1 release).
+
+## State (1.2.0, implemented; full suite not yet run)
+
+Plan `ai-docs/architecture-plan-1.2.0.md`, all eight batches done (REQ-182 to REQ-193). Open points:
+
+- User decisions (1.2.0): `Right::ImportDefinitions` is writers and administrators, no team check (REQ-193, ADR-233 wording about the owning team is superseded); `prune_history` also deletes failed runs of live services older than `history_months` on every engine (REQ-190, over ADR-230).
+- Paging is in the store only for runs (`runs_page`); the other lists are sliced in `api`. KV `prune_runs` deletes everything matching in one call, one record per request (no transaction, so DynamoDB's 100-item limit does not apply; proved by `behaviour.rs:many_at_once`). `prune_history` ages every failed run of the store: in a conformance scenario run it after the assertions about runs.
+- Browser import: `Store::import_endpoints` + `store::Writing` (not a `Publisher` parameter of `publish`).
+- Swagger port: Java converter habits found by probing (`Each.java`-style runs): a nested schema loses default/enum/discriminator/externalDocs by type and format (`swagger::kept`), the converter's validation messages are not reproduced as notes, and Java itself fails on a sized-number default in a response schema. New fixture: write `NAME.swagger.*`, produce `NAME.openapi.json` with `OpenApiReader.read` (sorted keys) in a throwaway run, never by hand.
+- REQ-078 text says six configuration areas; there are seven (retention).
+- A test may not look for UI words in a whole page: the splash dialog shows changelog text.
 
 ## State (1.1.0, verified)
 
@@ -112,7 +125,7 @@ Suite numbers are in the last section. Module map and flows: docs/code-index.md,
 
 ## Patterns and why: broker
 
-- Store traits with `impl Future + Send` (no async-trait); handlers generic over S; `Broker` = Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore. `Backend` forwards every trait (`forward!`) to the current `AnyStore`.
+- Store traits with `impl Future + Send` (no async-trait); handlers generic over S; `Broker` = Store + AdminStore + AccountStore + MapStore + HistoryStore + SecurityStore + RetentionStore. `Backend` forwards every trait (`forward!`) to the current `AnyStore`.
 - Body read by hand (`to_bytes`) after the checks: refused writes never buffer; 413 = LengthLimitError. Limits 10 MiB token writes, 4 KiB account, 16 KiB admin.
 - Session write order: authenticate -> check_csrf -> require(right) -> body. Admin handlers start with `reader`/`writer` (api/admin.rs). Sign-in/register also need JSON content type and matching Origin (`check_same_site`).
 - CSRF token = base64(SHA-256("contract-broker csrf:" + session token)); compared as digests (ADR-044).
@@ -133,7 +146,7 @@ Suite numbers are in the last section. Module map and flows: docs/code-index.md,
 - Analysis: own CFG worklist interpreter over immutable `Obj` snapshots in a per-state heap; merge differing values -> `Value::Unknown`; MAX_VISITS 40; helper depth 3 (`Engine.HELPER_DEPTH`).
 - `Observations.select`: per call site prefer view with response, then depth 0; parametric failures of methods with callers are dropped unless nothing else remains.
 - Constants never type a parameter (schema `{}`), to avoid false type breaks.
-- `contract-runner` holds everything both build tools share; no Maven or Gradle type may enter it (`BuildLog`, `ContractFailure`). Gradle token is never a task input.
+- `contract-runner` holds everything both build tools share; no Maven or Gradle type may enter it (`BuildLog`, `ContractFailure`). Gradle token is never a task input. The folder of definitions is merged into `externalSwaggers` in `Settings.of` (`ExternalFolder`). `-Dtest=GradleBuildIT` also runs it in `default-test` without its properties: add `-Dmaven.test.failure.ignore=true` and read the `gradle-builds` execution.
 - Kotlin is read from bytecode only (no kotlinx-metadata): suspend result = generic `Signature` of the Continuation, nullability = compiler annotations.
 - External file precedence: `externalSwaggers` entry beats the broker file (`VerifyRunner.checkDeclaredFiles`); unusable file = BROKEN_CONTRACT problem, no fallback. `ExternalFile.read` shared with publish.
 - Response bodies: `Value.Typed.site` (or `Obj` field `responseSite`) names the call; `ResponseModel` runs first in `Engine.library` and only for its mapper/carrier owners; a route keeps the call in field `answer`. Keep `site` wherever a `Typed` is rebuilt (CHECKCAST, `named`).
@@ -163,7 +176,7 @@ SPDX header on every .rs/.java (also build.rs, static/*.js, Dockerfile). `// cov
 - Kotlin fixtures: kotlin-maven-plugin test-compile needs `<testOutput>`.
 - Local Java: JAVA_HOME = ~/.sdkman/candidates/java/21-tem (default JDK 26-ea). `scripts/java-coverage.sh` runs `clean verify`.
 - Disk: `target/` can reach 36+ GB; use `CARGO_INCREMENTAL=0`, `cargo clean` when short. Docker here is a snap: bind mounts from /tmp are invisible (use volumes or `with_copy_to`).
-- Next free migration: postgres 0010, mysql and sqlite 0007. Migrations: 0001 must never change (sqlx checksums). SQL engines: never use the pool while a transaction is held (SQLite has one connection). MySQL/SQLite times are BIGINT microseconds.
+- Next free migration: postgres 0012, mysql and sqlite 0009. Migrations: 0001 must never change (sqlx checksums). SQL engines: never use the pool while a transaction is held (SQLite has one connection). MySQL/SQLite times are BIGINT microseconds.
 - A new compiled-in directory must be added to the Dockerfile, .dockerignore and delivery.rs. Base image digests: Dockerfile and delivery.rs together.
 - New admin route: add it to `routes()` in broker/config_page.rs (rights and CSRF matrix) and to config.js. A new route must be classified in transport.rs `every_route_of_the_broker_is_classified...`.
 - CSP: read pages `script-src 'self'; img-src 'self'`; any test counting scripts must count the splash script (ui.rs 2, broker/web.rs 1).
@@ -178,7 +191,7 @@ SPDX header on every .rs/.java (also build.rs, static/*.js, Dockerfile). `// cov
 
 ## Known debt and limits
 
-- Accounts never deleted; lists not paginated; verification findings, runs and the broken-contract archive never purged.
+- Accounts never deleted and belong to no team; paged lists other than runs are read whole before slicing.
 - HTTP/1.1 only; base images pinned by digest but not auto-updated; logs carry ANSI codes only on a terminal.
 - Browsers packaged as Snap or Flatpak may not read `setup-open.html` in the hidden settings folder (the terminal prints the address).
 - Gradle tasks are not wired into `check`/`build`; there is no Gradle example project; Kotlin fixtures are built with Maven.

@@ -26,6 +26,7 @@ use crate::{
     health::{self, HealthError},
     launcher::{self, Opener, SystemOpener},
     model::{Engine, Username, UsernameError},
+    retention,
     settings::{self, Context, DatabaseConfig, Env, SettingsError},
     store::{
         AccountStore, AnyStore, Broker, PoolSettings, StoreError, backend::Backend, provision,
@@ -333,6 +334,7 @@ async fn run_service(
     };
     let settings = RuntimeSettings::new(&effective);
     let backend = Backend::connected(store);
+    let _retention = retention::spawn(backend.clone());
     let hosts = HostNames::new(effective.allowed_hosts.clone());
     let control = Control::new(context, backend.clone(), effective.pool(), None)
         .listening_on(address)

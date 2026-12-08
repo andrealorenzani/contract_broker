@@ -63,13 +63,14 @@ struct ConfigPage {
 
 /// The areas of the configuration, in the order of the side menu: address, name, icon and the
 /// right it needs. The API checks the same rights on every call.
-const AREAS: [(&str, &str, &str, Right); 6] = [
+const AREAS: [(&str, &str, &str, Right); 7] = [
     ("teams", "Teams", "team", Right::ManageTeams),
     ("users", "Users", "user", Right::ManageUsers),
     ("running", "Running settings", "gear", Right::ViewSettings),
     ("database", "Database", "db", Right::ViewSettings),
     ("startup", "Start-up settings", "power", Right::ViewSettings),
     ("certificates", "Certificates", "cert", Right::ViewSettings),
+    ("retention", "Retention", "history", Right::ViewSettings),
 ];
 
 /// The side menu of the configuration for a role.
@@ -113,6 +114,8 @@ struct MapPage {
 struct ApiPage {
     database: DatabaseView,
     menu: Menu,
+    /// The account may import API files.
+    may_import: bool,
 }
 
 #[derive(Template)]
@@ -266,7 +269,11 @@ async fn api<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) ->
     if let Some(refused) = web::refusal(&state, &headers).await {
         return web::private(refused);
     }
+    let may_import = session::authenticate(state.store.as_ref(), &headers)
+        .await
+        .is_ok_and(|session| session.require(Right::ImportDefinitions).is_ok());
     scripted(&ApiPage {
+        may_import,
         database: DatabaseView::of(state.store.database_status(), true),
         menu: web::menu(state.store.as_ref(), &headers)
             .await
@@ -368,6 +375,7 @@ mod tests {
             .render()
             .unwrap(),
             ApiPage {
+                may_import: true,
                 database: connected(),
                 menu: Menu::default(),
             }
@@ -409,6 +417,7 @@ mod tests {
             ("database", "id=\"database-settings\""),
             ("startup", "id=\"startup-settings\""),
             ("certificates", "id=\"certificate-form\""),
+            ("retention", "id=\"retention-settings\""),
         ];
         assert_eq!(markers.map(|(area, _)| area), AREAS.map(|(area, ..)| area));
         for (area, title, ..) in AREAS {
@@ -705,6 +714,38 @@ mod tests {
             "reads go through the shared call"
         );
         assert!(!STYLE.contains("@import") && !STYLE.contains("url("));
+    }
+
+    // covers: REQ-187
+    #[test]
+    fn the_service_part_of_the_reference_has_four_buttons_and_no_such_link() {
+        let page = include_str!("../templates/reference.html");
+        let script = include_str!("../static/reference.js");
+        let actions = page.split("<template id=\"ref-actions\">").nth(1).unwrap();
+        let actions = actions.split("</template>").next().unwrap();
+        assert_eq!(
+            actions
+                .matches("<button type=\"button\" class=\"tile\"")
+                .count(),
+            4
+        );
+        assert!(!actions.contains("<a "), "{actions}");
+        for (target, label, address) in [
+            ("service", "Service page", "service: \"/services/\""),
+            ("map", "On the map", "map: \"/map?service=\""),
+            ("endpoints", "Endpoint list", "endpoints: \"/api?service=\""),
+            (
+                "document",
+                "Full document (JSON)",
+                "document: API + \"/services/\"",
+            ),
+        ] {
+            assert!(actions.contains(&format!("data-target=\"{target}\"")));
+            assert!(actions.contains(&format!("<strong>{label}</strong>")));
+            assert!(script.contains(address), "{address}");
+            // No link is made with these words.
+            assert!(!script.contains(&format!("\"{label}\"")), "{label}");
+        }
     }
 
     // covers: REQ-169, REQ-170

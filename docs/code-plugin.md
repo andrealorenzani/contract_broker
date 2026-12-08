@@ -52,13 +52,15 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `brokerUrl` | `contractbroker.url` | required |
 | `serviceName` | `contractbroker.serviceName` | artifact id |
 | `environment` | `contractbroker.environment` | required by `verify` |
-| `brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker` | `contractbroker.<name>` | `fail` (`warn`, `ignore`) |
+| `brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker` | `contractbroker.<name>` | `fail` (`warn`, `ignore`) |
 | `publishBranch` | `contractbroker.publishBranch` | `main` |
 | `publish` | `contractbroker.publish` | `true` |
 | `currentBranch` | `contractbroker.branch` | read from `.git/HEAD` |
 | `allowInsecureHttp` | `contractbroker.allowInsecureHttp` | ignored: plain HTTP is accepted, with a warning in the build log unless the host is loopback |
 | `externalProviders` | none | empty |
 | `externalSwaggers` (provider to file) | none | empty |
+| `externalSwaggerDirectory` | `contractbroker.externalSwaggerDirectory` | none; a folder inside the project, each `.json`, `.yaml` or `.yml` file named after its provider; `externalSwaggers` wins over it |
+| `undeclaredProvider` | `contractbroker.undeclaredProvider` | retired: ignored with a warning |
 | `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
 | `skip` | `contractbroker.skip` | `false` |
 | `caCertificate` | `contractbroker.caCertificate` or `CONTRACTBROKER_CA_CERTIFICATE` | none; PEM or DER files, comma separated, trusted besides the JDK's authorities, relative to the project (two while an authority is replaced) |
@@ -104,11 +106,11 @@ The plugin jar holds its libraries under `name.andrealorenzani.contractbroker.sh
 
 1. Calls that cannot be read and calls without a provider name.
 2. The calls of each consumer of this service (the version in the environment) against the endpoints of this build.
-3. Each call of this build against the provider's definition in the environment or, for an external provider, against its API file:
-   - a file declared in `externalSwaggers` is read from the project (and converted, as `publish` does). It wins over a file stored in the broker, so the first build of a new version is validated too. It is checked before the broker is contacted, hence also when the broker cannot be reached;
+3. Each call of this build against the provider's definition in the environment or, for an external provider, against its API file. A provider with no definition in the broker is external whether it is declared or not: the build does not fail for it, and the output names each one that is not validated.
+   - a file declared in `externalSwaggers` or found in `externalSwaggerDirectory` is read from the project (and converted, as `publish` does). It wins over a file stored in the broker, so the first build of a new version is validated too. It is checked before the broker is contacted, hence also when the broker cannot be reached;
    - otherwise the file stored in the broker for this service and version is used; without one the call is not validated.
 
-A declared file that cannot be read or converted is a finding of the `brokenContract` check (`fail` by default) for each call to that provider; the stored file is not used instead. `publish` always fails on such a file. Only files of providers that the build calls are read by `verify`.
+A folder that is absolute, leaves the project (also through a link), does not exist or holds two files for one provider fails the goal (`ExternalFolder`). A declared file that cannot be read or converted is a finding of the `brokenContract` check (`fail` by default) for each call to that provider; the stored file is not used instead. `publish` always fails on such a file. Only files of providers that the build calls are read by `verify`.
 
 ## How the analysis works
 

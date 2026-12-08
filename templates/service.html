@@ -15,6 +15,7 @@
     <p class="badges">
       {% if let Some(fault) = &fault %}<span class="badge {{ fault.severity.as_str()|lower }}"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>Faulty: {{ fault.severity.as_str() }}</span>
       {% else %}<span class="badge ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Not marked as faulty</span>{% endif %}
+      <span class="badge test-badge {{ tests.look().0 }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ tests.look().1 }}"/></svg>{{ tests.words() }}</span>
       {% if !red.is_empty() %}<span class="badge note-red"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>{{ red.len() }} red notification{% if red.len() > 1 %}s{% endif %}</span>{% endif %}
       {% if !yellow.is_empty() %}<span class="badge note-yellow"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg>{{ yellow.len() }} yellow notification{% if yellow.len() > 1 %}s{% endif %}</span>{% endif %}
     </p>
@@ -50,62 +51,39 @@
   {% if may_mark %}
   <noscript><p>Changing the mark needs JavaScript.</p></noscript>
   <p id="message" role="status" hidden></p>
-  <form id="fault-form" class="fault-form" data-service="{{ service }}" method="post">
-    <label class="severity">Severity
-      <select name="severity">{% for choice in severities() %}<option{% if choice.chosen %} selected{% endif %}>{{ choice.value }}</option>{% endfor %}</select>
-    </label>
-    <label class="why-field"><span>Why is it faulty? <span class="hint">(optional)</span></span>
-      <textarea id="fault-description" name="description" rows="3" maxlength="500">
+  <details class="report" id="report">
+    <summary>Report as faulty</summary>
+    <form id="fault-form" class="fault-form" data-service="{{ service }}" method="post">
+      <label class="severity">Severity
+        <select name="severity">{% for choice in severities() %}<option{% if choice.chosen %} selected{% endif %}>{{ choice.value }}</option>{% endfor %}</select>
+      </label>
+      <label class="why-field"><span>Why is it faulty? <span class="hint">(optional)</span></span>
+        <textarea id="fault-description" name="description" rows="3" maxlength="500">
 {{ description() }}</textarea>
-      <span id="fault-count" class="hint"></span>
-    </label>
-    <div class="actions">
-      <button type="submit" class="mark">{% if fault.is_some() %}Update the fault{% else %}Mark as faulty{% endif %}</button>
-      {% if fault.is_some() %}<button id="fault-clear" type="button">Clear fault</button>{% endif %}
-    </div>
-  </form>
-  {% endif %}
-</section>
-
-<section class="verification" id="verification" aria-labelledby="verification-title">
-  <h2 id="verification-title" class="section"><svg class="icon" aria-hidden="true"><use href="#i-cert"/></svg> Verification results</h2>
-  {% if results.is_empty() %}
-  <p class="card">No verification result yet.</p>
-  {% else %}
-  <ul class="env-status">
-    {% for run in &results %}{% if run.latest %}<li><a class="env {{ run.look.tone }}" href="#run-{{ run.id }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ run.look.icon }}"/></svg><strong>{{ run.environment }}</strong><span>{{ run.look.word }}, version {{ run.version }}</span></a></li>{% endif %}{% endfor %}
-  </ul>
-  {% for run in &results %}
-  <details class="run {{ run.look.tone }}" id="run-{{ run.id }}"{% if run.latest %} open{% endif %}>
-    <summary>
-      <svg class="icon" aria-hidden="true"><use href="#i-{{ run.look.icon }}"/></svg>
-      <strong>{{ run.look.word }}: version {{ run.version }} in {{ run.environment }}</strong>
-      <span class="muted">{{ run.at }}</span>
-      <span class="counts">{{ run.failed }} failed, {{ run.warnings }} warning{% if run.warnings != 1 %}s{% endif %}, {{ run.passed }} passed</span>
-    </summary>
-    <ul class="checks">
-      {% for c in &run.checks %}
-      <li class="check-row {{ c.look.tone }}">
-        <span class="badge {{ c.look.tone }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ c.look.icon }}"/></svg>{{ c.look.word }}</span>
-        <div>
-          <p class="check-title"><strong>{{ c.check }}</strong>
-            {% if let Some(party) = &c.consumer %}<span>{% if let Some(name) = &party.service %}<a href="/services/{{ name }}">{{ party.name }}</a>{% else %}{{ party.name }}{% endif %}</span>{% endif %}
-            {% if let Some(party) = &c.provider %}<span class="to">calls</span> <span>{% if let Some(name) = &party.service %}<a href="/services/{{ name }}">{{ party.name }}</a>{% else %}{{ party.name }}{% endif %}</span>{% endif %}
-            {% if let Some(call) = &c.call %}{% if let Some(href) = &c.reference %}<a href="{{ href }}"><code>{{ call }}</code></a>{% else %}<code>{{ call }}</code>{% endif %}{% endif %}
-            {% if let Some(version) = &c.counterpart %}<span class="muted">against version {% if let Some(href) = &c.definition %}<a href="{{ href }}">{{ version }}</a>{% else %}{{ version }}{% endif %}</span>{% endif %}
-          </p>
-          <p class="check-message">{{ c.message }}</p>
-        </div>
-      </li>
-      {% else %}
-      <li class="muted">The run reported no finding.</li>
-      {% endfor %}
-    </ul>
+        <span id="fault-count" class="hint"></span>
+      </label>
+      <div class="actions">
+        <button type="submit" class="mark">{% if fault.is_some() %}Update the fault{% else %}Mark as faulty{% endif %}</button>
+        {% if fault.is_some() %}<button id="fault-clear" type="button">Clear fault</button>{% endif %}
+      </div>
+    </form>
   </details>
-  {% endfor %}
   {% endif %}
 </section>
 
+<details class="box verification" id="verification">
+  <summary><h2><svg class="icon" aria-hidden="true"><use href="#i-cert"/></svg> Verification results</h2></summary>
+  {% if results.is_empty() %}<p class="card">No verification result yet.</p>{% endif %}
+{% include "run_rows.html" %}
+  <div class="see-all">
+    {% if total > results.len() as i64 %}<a class="button-link" href="/services/{{ service }}/runs">See all</a>
+    {% else %}<button type="button" disabled>See all</button>{% endif %}
+  </div>
+</details>
+
+<details class="box about" id="about">
+<summary><h2><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg> Version, deployments and calls</h2></summary>
+<p id="latest-version">Latest version {% if let Some(version) = &latest %}<strong>{{ version }}</strong>{% else %}<span class="muted">none</span>{% endif %}</p>
 <h2 class="section" id="versions">Versions</h2>
 <div class="scroll">
 <table>
@@ -166,4 +144,5 @@
   </tbody>
 </table>
 </div>
+</details>
 {% endblock %}

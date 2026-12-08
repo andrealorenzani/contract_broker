@@ -1,0 +1,88 @@
+{
+  "components" : { },
+  "info" : {
+    "title" : "Files",
+    "version" : "2"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/files" : {
+      "post" : {
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "description" : "the file",
+                    "format" : "binary",
+                    "type" : "string"
+                  },
+                  "label" : {
+                    "type" : "string"
+                  },
+                  "tags" : {
+                    "items" : {
+                      "type" : "string"
+                    },
+                    "type" : "array"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : { },
+            "description" : "stored"
+          }
+        }
+      }
+    },
+    "/login" : {
+      "post" : {
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "properties" : {
+                  "pin" : {
+                    "format" : "int32",
+                    "type" : "integer"
+                  },
+                  "user" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "user" ],
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "ok"
+          }
+        }
+      }
+    }
+  },
+  "servers" : [ {
+    "url" : "//files.example.org/"
+  } ],
+  "x-original-swagger-version" : "2.0"
+}

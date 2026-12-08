@@ -18,6 +18,11 @@ function say(text, failed) {
 }
 
 async function call(method, path, body, extra) {
+  return (await exchange(method, path, body, extra)).data;
+}
+
+// As call, and the response too, for its headers.
+async function exchange(method, path, body, extra) {
   const headers = { ...extra };
   if (method !== "GET") {
     headers["Content-Type"] = "application/json";
@@ -41,7 +46,7 @@ async function call(method, path, body, extra) {
     failure.code = data && data.error;
     throw failure;
   }
-  return data;
+  return { data, response };
 }
 
 // Runs an action and shows its failure; an ended session goes back to the sign-in page.

@@ -9,9 +9,9 @@ The top menu has five entries: Teams, Map, API, History and Configuration. Each 
 - `/teams` and `/teams/{team}`: the teams, and the page of one team.
 - `/services/{service}`: the service page, reached from the map, the API page and the team page. It has a header with the service name, team, alias, latest version and status, links to the map, the API page, the service's history and its team, the fault form, and the verification results, one row per check.
 - `/map`: the interaction map, described below.
-- `/api`: the API page, with the OpenAPI document of each service version; `/api/reference` is the Swagger-style reference of the chosen version, a view only: it sends no request.
+- `/api`: the API page, with the OpenAPI document of each service version; `/api/reference` is the Swagger-style reference of the chosen version, a view only: it sends no request. Writers and administrators can also use `Add external API` on this page: one file, many files or a folder of Swagger 2.0 or OpenAPI 3 definitions (at most 500 files); the file name without extension is the service name, and the page lists what it will replace and asks first.
 - `/history`: redirects to `/history/outages`. Its areas, for signed-in readers, are `/history/outages` (outages and fault changes), `/history/broken` (broken contracts) and `/history/changes` (configuration changes, filtered with `?kind=`).
-- `/config`: the Configuration entry. Its side menu has six areas: `/config/teams`, `/config/users`, `/config/running` (running settings), `/config/database`, `/config/startup` (start-up settings) and `/config/certificates`. An area is shown only when the role allows it.
+- `/config`: the Configuration entry. Its side menu has seven areas: `/config/teams`, `/config/users`, `/config/running` (running settings), `/config/database`, `/config/startup` (start-up settings) and `/config/certificates` and `/config/retention`. An area is shown only when the role allows it.
 
 Without a configured database the broker opens a set-up screen on the launcher start (see [broker](usage-broker.md#starting-with-a-double-click)).
 

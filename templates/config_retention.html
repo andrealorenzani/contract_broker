@@ -1,0 +1,14 @@
+<div class="page-head">
+  <h1>Retention</h1>
+  <p>Old verification results and history entries are deleted for good. Off until you switch it on. The broker deletes when it starts and then every hour.</p>
+</div>
+<section class="card">
+  <form id="retention-settings" method="post">
+    <label><input name="enabled" type="checkbox"> Delete old data</label>
+    <label>Keep verification runs for (months) <input name="runMonths" type="number" min="1" max="120" required></label>
+    <label>Runs kept for each service <input name="runLimit" type="number" min="1" max="10000" required></label>
+    <label>Keep the outage, broken contract and change histories for (months) <input name="historyMonths" type="number" min="1" max="120" required></label>
+    <button type="submit">Save</button>
+  </form>
+</section>
+<p class="muted">A run is deleted when it is older than the months set, or when its service has that many newer runs; the latest run of a consumer too, which then leaves the test badge until its next run. A failed run is also deleted when it is older than the history months.</p>

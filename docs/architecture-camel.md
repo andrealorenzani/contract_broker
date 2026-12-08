@@ -53,7 +53,7 @@ The check runs in the Maven plugin before the analysis, on the project's artefac
 - Routes built from a runtime path, and loading classes not found, are unresolved or undeclared, not guessed.
 - Camel 3 with Spring Boot is refused (1.0.1, REQ-162).
 
-## 1.0.1 (planned): YAML, Camel 3 and camel-ahc
+## 1.0.1: YAML, Camel 3 and camel-ahc
 
 Business rules: [REQ-161 to REQ-163](business-camel.md). Decisions ADR-194 to ADR-196.
 

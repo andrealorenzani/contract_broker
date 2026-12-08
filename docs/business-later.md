@@ -7,17 +7,16 @@ Roadmap items that are not in version 0.4.1. Each one needs either an owner deci
 - Deleting one service, or moving a service by a writer, and whether a service may be moved to the team that already owns it (the rule is open).
 - Favicon for the web pages (the icon design).
 - Map folding and larger-team layout for crowded maps (not requested yet).
-- Retention and deletion rules: of the archive of a removed team, of the verification runs, of the audit history, and of the Cassandra core partition.
+- Retention and deletion rules: of the archive of a removed team, and of the Cassandra core partition (verification runs and audit history were built in 1.2.0, see [verification](business-verification.md)).
 - DynamoDB billing mode (the owner's cost).
 - Which rule keeps the backfill of former grants on the key-value engines (byte order or lowest id).
 - Custom roles; sign-in for REST reads (the user kept reads open).
 - A stricter alias rule (changes which aliases are accepted).
 - Per-client request limit (a shared address would be limited for all its users).
 - Deleting accounts.
-- Pagination of the REST list responses and of the user and team lists (changes the API).
 - Fault notifications beyond direct callers; faults affecting verification or deployments.
 - Outage reports by monitoring tools (a new token scope).
-- Bulk declaration of external providers; the stricter defaults for them.
+- The stricter defaults for external providers (REQ-188 in 1.2.0 made an undeclared provider external, see [verification](business-verification.md)).
 - Verification that reads only declared files; external providers without a declared file (changes results).
 - Comparing path parameters by name (changes results; for now the plugin documentation states the position rule).
 - Enum values, nullability, cookies and non-JSON content in the breaking-change comparison (more findings, possibly failed builds).
@@ -46,8 +45,7 @@ Roadmap items that are not in version 0.4.1. Each one needs either an owner deci
 
 ## New scope, not asked for yet
 
-- Spring Boot 2.x support; other protocols (gRPC, GraphQL, messaging). Gradle, Kotlin and Camel 3 are planned for 1.0.1 (see [Gradle and Kotlin](business-build-tools.md)).
-- Swagger 2.0 conversion on the broker side.
+- Spring Boot 2.x support (not chosen by the owner for 1.2.0); other protocols (gRPC, GraphQL, messaging). Gradle, Kotlin and Camel 3 are planned for 1.0.1 (see [Gradle and Kotlin](business-build-tools.md)).
 - Editing contract definitions in the web page.
 - Annotations used as meta-annotations, calls through interface dispatch, typed bodies of OkHttp and WebClient, list and map configuration properties, `@ConfigurationProperties` on `@Bean` methods.
 - Shallow constant propagation deeper than 3 (first measure the unresolved calls on a real project); calls computed at runtime.

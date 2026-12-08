@@ -21,5 +21,11 @@
   </form>
 </section>
 <div id="reference"></div>
+<template id="ref-actions"><div class="tiles">
+  <button type="button" class="tile" data-target="service"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><strong>Service page</strong><span>State and results</span></button>
+  <button type="button" class="tile" data-target="map"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><strong>On the map</strong><span>With its neighbours</span></button>
+  <button type="button" class="tile" data-target="endpoints"><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg><strong>Endpoint list</strong><span>Filtered to this service</span></button>
+  <button type="button" class="tile" data-target="document"><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg><strong>Full document (JSON)</strong><span>This version</span></button>
+</div></template>
 <template id="ref-lock"><span class="lock" title="Needs authentication"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> secured</span></template>
 {% endblock %}

@@ -3,7 +3,8 @@
 
 //! Cassandra: one table `kv` in the keyspace. Conditional writes are lightweight transactions,
 //! which are atomic within one partition only: every record that takes part in a transaction
-//! (`meta`, `services`, `faults`, `events/*`, `runs/*`) is in the one partition `core`, with its
+//! (`meta`, `services`, `faults`, `audit`, `pairs`, `events/*`,
+//! `runs/*`) is in the one partition `core`, with its
 //! collection at the start of its key. The other collections (documents, archive, publication
 //! log) have a partition each. Only prepared or constant statements are used.
 
@@ -38,8 +39,10 @@ const CORE: &str = "core";
 const SEPARATOR: char = '\u{1}';
 
 fn is_core(collection: &str) -> bool {
-    matches!(collection, "meta" | "services" | "faults" | "audit")
-        || collection.starts_with("events/")
+    matches!(
+        collection,
+        "meta" | "services" | "faults" | "audit" | "pairs"
+    ) || collection.starts_with("events/")
         || collection.starts_with("runs/")
 }
 

@@ -261,6 +261,7 @@ button[type="submit"].mark:hover:not(:disabled) { background: #a40e26; }
 .hero-text { flex: 1 1 18rem; min-width: 0; }
 .hero h1 { overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; gap: 0.2rem 1.25rem; margin-bottom: 0.4rem; }
+.pager { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0.5rem 0; color: var(--muted); }
 .badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.25rem; }
 .badge.note-red { color: #fff; background: #b3162d; border-color: #b3162d; }
 .badge.note-yellow { color: #1c2430; background: #f5d90a; border-color: #c2a900; }
@@ -271,11 +272,17 @@ button[type="submit"].mark:hover:not(:disabled) { background: #a40e26; }
 .stats dd { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
 .tile { display: grid; grid-template-columns: auto 1fr; gap: 0 0.6rem; align-items: center; padding: 0.7rem 0.85rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-decoration: none; color: var(--text); }
+button.tile { grid-template-columns: auto 1fr; text-align: left; white-space: normal; }
 .tile:hover { border-color: var(--accent); background: var(--accent-soft); }
 .tile .icon { grid-row: span 2; font-size: 1.6rem; color: var(--accent); }
 .tile strong { overflow-wrap: anywhere; line-height: 1.3; }
 .tile span { font-size: 0.8rem; color: var(--muted); }
 .fault-area.is-faulty { border-color: var(--fail); }
+.report > summary { cursor: pointer; font-weight: 600; min-height: 2.25rem; display: list-item; padding: 0.4rem 0; }
+.box { margin-bottom: 1rem; }
+.box > summary { cursor: pointer; }
+.box > summary h2 { display: inline-block; margin: 0.4rem 0; }
+.see-all { display: flex; justify-content: flex-end; }
 .fault-form { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0.75rem 1rem; align-items: start; margin: 0.75rem 0 0; }
 .fault-form .actions { grid-column: 1 / -1; }
 .env-status { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
@@ -316,7 +323,6 @@ button[type="submit"].mark:hover:not(:disabled) { background: #a40e26; }
 #api-rows td a { font-family: ui-monospace, monospace; }
 .text { white-space: pre-wrap; }
 .ref-head h2 { font-size: 1.35rem; margin-bottom: 0.4rem; }
-.ref-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .ref-head code { margin-right: 0.75rem; }
 .tag-index { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
 .tag-index a { display: inline-flex; gap: 0.4rem; align-items: center; padding: 0.2rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); text-decoration: none; }

@@ -1,0 +1,30 @@
+{
+  "components" : { },
+  "info" : {
+    "title" : "pay",
+    "version" : "1"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/charges" : {
+      "post" : {
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "ok"
+          }
+        }
+      }
+    }
+  },
+  "servers" : [ {
+    "url" : "/"
+  } ],
+  "x-original-swagger-version" : "2.0"
+}

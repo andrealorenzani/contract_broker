@@ -28,8 +28,12 @@ data flows are in [Code: module architecture](code-architecture.md).
 | Sign-in and registration limits, audit | `throttle.rs:Throttle`, `store/security.rs:SecurityStore`, `control.rs:audit` | `throttle.rs` unit, `tests/broker/security.rs`, `store_conformance/behaviour.rs` | REQ-084, REQ-090, REQ-094 |
 | Administration CLI | `admin.rs:execute`, `admin.rs:configure`, `config.rs:AdminCommand` | `admin.rs` unit, `tests/broker/admin.rs` | REQ-030, REQ-031, REQ-034, REQ-050 |
 | Web pages | `web.rs:{routes, Menu, Area, require, security_headers}`, `ui.rs:{AREAS, SCRIPTS}` (login, account, configuration areas, set-up, map, API, reference), `templates/`, `static/{app,account,config,map,api,reference,service}.js`, `static/style.css` | `web.rs`, `ui.rs` unit, `tests/broker/{web,teams,config_page}.rs`, `tests/browser/` | REQ-007, REQ-039, REQ-040, REQ-078, REQ-171 |
-| API reference | `ui.rs:reference`, `templates/reference.html`, `static/reference.js:{drawReference, schemaRow, example}` | `ui.rs` unit, `tests/broker/web.rs`, `tests/browser/service.spec.js` | REQ-167 |
-| Service page | `web/service.rs:{service_page, load, check, call_rows}`, `templates/service.html`, `static/service.js` | `web/service.rs` unit, `tests/broker/web.rs`, `tests/browser/service.spec.js` | REQ-168, REQ-169 |
+| API reference | `ui.rs:reference`, `templates/reference.html`, `static/reference.js:{drawReference, schemaRow, example}` | `ui.rs` unit, `tests/broker/web.rs`, `tests/browser/service.spec.js` | REQ-167, REQ-187 |
+| Service page | `web/service.rs:{service_page, runs_page, load, check, call_rows}`, `templates/{service,service_runs,run_rows}.html`, `static/service.js` | `web/service.rs` unit, `tests/broker/{web,service_page}.rs`, `tests/browser/service.spec.js` | REQ-168, REQ-169, REQ-183 to REQ-186 |
+| Test badge | `verification.rs:{pairs, latest_per_consumer, badge}` | `verification.rs` unit, `tests/broker/service_page.rs`, `store_conformance/behaviour.rs:retention` | REQ-182 |
+| Retention | `retention.rs:{check, pass, spawn}`, `store/retention.rs:RetentionStore`, `api/admin.rs`, `templates/config_retention.html` | `retention.rs` unit, `tests/broker/paging.rs`, `store_conformance/behaviour.rs:retention` | REQ-189, REQ-190 |
+| Paged lists | `api/paging.rs:{PageQuery, Page, answer}` | `api/paging.rs` unit, `tests/broker/paging.rs` | REQ-191, REQ-192 |
+| Browser import | `api/import.rs`, `document.rs:parse`, `swagger.rs:convert`, `static/api.js` | `document.rs`, `swagger.rs` unit, `tests/swagger2.rs`, `tests/broker/import.rs`, `tests/browser/service.spec.js` | REQ-193 |
 | Fault details | `model.rs:FaultDetails`, `api/map.rs:{FaultInput, fault_body, write_fault}`, `migrations/*/*_fault_details.sql` | `model.rs` unit, `tests/broker/{map,setup}.rs`, `store_conformance/behaviour.rs:faults_and_outages` | REQ-169, REQ-170 |
 | Splash screen | `splash.rs:changes`, `splash/changes.rs` (shared with `build.rs`), `static/splash.js` | `splash.rs`, `ui.rs` unit, `tests/broker/web.rs` | REQ-131 to REQ-133 |
 | MCP | `mcp.rs:service`, `mcp.rs:Tools` (with `declare_outage`, shared with `api/map.rs:declare_outage`), `mcp.rs:check_origin` | `tests/broker/map.rs` | REQ-058, REQ-166 |
@@ -60,6 +64,7 @@ data flows are in [Code: module architecture](code-architecture.md).
 | Camel | `analysis/clients/CamelModel`, `XmlRoutes`, `YamlRoutes` | `CamelAnalysisTest`, `CamelStandaloneTest`, `CamelXmlTest`, `CamelXmlProviderTest`, `CamelExampleTest`, `CamelYamlTest`, `Camel3AnalysisTest` | REQ-116 to REQ-119, REQ-122, REQ-127 to REQ-129, REQ-161 to REQ-163 |
 | Annotations | `ContractProvider`, `ContractServiceName` (package root of `contract-annotations`) | analysis tests | REQ-053, REQ-067 |
 | Analysis time | — | `AnalysisTimeTest` (`-Dmeasure=true`), `tests/measure.rs`, `tests/concurrency.rs` (ignored, run by scripts) | REQ-114, REQ-115 |
+| External providers of a build | `runner/{VerifyRunner, ExternalFolder, ExternalFile}.java` | `VerifyMojoTest`, `GradleBuildIT` | REQ-188 |
 
 ## Delivery and project files
 

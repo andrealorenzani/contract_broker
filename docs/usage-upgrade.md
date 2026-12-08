@@ -2,6 +2,7 @@
 
 ## Latest changes
 
+- **1.2.0** — the service page with a test badge, the last five runs and the full run list; `Add external API` and external providers declared in bulk; retention of verification runs and audit history, off by default; paging of the lists.
 - **1.1.0** — a redesigned interface: a side menu per entry, six Configuration areas, History areas with their own addresses, a service page with the fault form and the verification results, a view-only API reference; fault severity and description in REST, MCP and the command line; response fields recorded for HttpClient 5 and Camel calls where the code gives a response type; the examples use HTTPS on the default port; one cargo feature per database engine. Breaking: see upgrading to 1.1.0.
 - **1.0.2** — a document uploaded with too many nested levels is refused instead of being accepted; a security update of a JSON library.
 - **1.0.1** — certificate form and renewal on the configuration page; plain HTTP off by default and only to `127.0.0.1`; a Gradle plugin; Camel 3 standalone, Camel YAML routes, `camel-ahc` and Kotlin analysed; trusted proxies and a per-address sign-in limit; outages declared through MCP.
@@ -12,6 +13,12 @@
 - **0.4.1** — hardening: a sign-in lock after 5 failed attempts (15 minutes) and a registration limit of 10 per hour per client address; a `/health` route, the `contract_broker health` command and a container health check; certificate reload on the configuration page and an expiry warning at start-up; accepted host names for a reverse proxy; the set-up page shows why a database does not connect; configuration changes in the history; Spring Boot 4 projects and an optional `caCertificate` file in the Maven plugin; paged Cassandra and DynamoDB reads; pinned base images; the database TLS rule covers Cassandra nodes.
 
 Older changes: [changelog](changelog.md) and the release notes in [releases](../releases/).
+
+## Upgrading to 1.2.0
+
+- The database is migrated at the first start: a table keeps the latest run of each consumer and provider, filled from the existing runs, and a table holds the retention settings.
+- Retention is off after the upgrade: nothing is deleted until an administrator turns it on at `/config/retention`.
+- The `undeclaredProvider` build option is retired: a build that sets it gets a warning and the setting is ignored.
 
 ## Upgrading to 1.1.0
 

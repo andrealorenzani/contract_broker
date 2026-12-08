@@ -134,7 +134,7 @@ class GradleBuildIT {
     return runner(unshaded(), System.getProperty("gradle.version"), arguments).withDebug(true);
   }
 
-  // covers: REQ-164, REQ-014
+  // covers: REQ-164, REQ-014, REQ-188
   @Test
   void aGroovyBuildPublishesAndVerifiesWithTheRulesOfTheMavenPlugin() throws Exception {
     try (StubBroker broker = new StubBroker()) {
@@ -153,8 +153,16 @@ class GradleBuildIT {
       String sent = String.join("\n", broker.requests);
       assertTrue(sent.contains("/invoices/{id}") && sent.contains("/orders/{id}"), sent);
 
-      String failed = here("contractBrokerVerify", token).buildAndFail().getOutput();
-      assertTrue(failed.contains("it is not declared external"), failed);
+      // The provider nobody declared is external: listed, and the build passes.
+      String passed = here("contractBrokerVerify", token).build().getOutput();
+      assertTrue(passed.contains("external provider orders are not validated"), passed);
+      // A folder gives the file of each provider, and the calls are checked against it.
+      write("apis/orders.json", "{\"openapi\":\"3.0.3\",\"paths\":{}}");
+      String failed =
+          here("contractBrokerVerify", token, "-Pcontractbroker.externalSwaggerDirectory=apis")
+              .buildAndFail()
+              .getOutput();
+      assertTrue(failed.contains("no path /orders/{id}"), failed);
       assertTrue(failed.contains("Contract verification failed with 1 problem(s)"), failed);
       // On the command line, as with Maven, a setting of the build script wins over nothing.
       String off =
@@ -196,7 +204,8 @@ class GradleBuildIT {
                   "contractBrokerVerify")
               .build()
               .getOutput();
-      assertTrue(verified.contains("1 warning(s), 0 failure(s)"), verified);
+      assertTrue(verified.contains("undeclaredProvider has no effect"), verified);
+      assertTrue(verified.contains("0 warning(s), 0 failure(s)"), verified);
       assertTrue(
           broker.lines().contains("GET /services/invoicing/consumers"), "" + broker.lines());
       // Without a token nothing is written.
@@ -212,7 +221,7 @@ class GradleBuildIT {
       write("build.gradle", Files.readString(directory.resolve("build.gradle"))
           .replace("branch = 'main'", "undeclaredProvider = 'warn'"));
       String verified = here("contractBrokerVerify").build().getOutput();
-      assertTrue(verified.contains("1 warning(s), 0 failure(s)"), verified);
+      assertTrue(verified.contains("0 warning(s), 0 failure(s)"), verified);
       String branch = here("contractBrokerPublish").build().getOutput();
       assertTrue(branch.contains("the branch cannot be told"), branch);
       String token =

@@ -64,7 +64,8 @@ abstract class AbstractContractMojo extends AbstractMojo {
   String unresolvedCall;
 
   /** Mode of a provider unknown to the broker: fail, warn or ignore. */
-  @Parameter(property = "contractbroker.undeclaredProvider", defaultValue = "fail")
+  @Deprecated
+  @Parameter(property = "contractbroker.undeclaredProvider")
   String undeclaredProvider;
 
   /** Mode of a broker that cannot be reached: fail, warn or ignore. */
@@ -98,6 +99,13 @@ abstract class AbstractContractMojo extends AbstractMojo {
 
   /** API files of external providers: provider name to file path. */
   @Parameter Map<String, String> externalSwaggers;
+
+  /**
+   * A folder inside the project with API files of external providers, each named after its
+   * provider (.json, .yaml or .yml). A file of externalSwaggers wins over the folder.
+   */
+  @Parameter(property = "contractbroker.externalSwaggerDirectory")
+  String externalSwaggerDirectory;
 
   /** Longest wait for the broker, in seconds. */
   @Parameter(property = "contractbroker.timeoutSeconds", defaultValue = "30")
@@ -172,6 +180,7 @@ abstract class AbstractContractMojo extends AbstractMojo {
     options.token = token();
     options.externalProviders = externalProviders;
     options.externalSwaggers = externalSwaggers;
+    options.externalSwaggerDirectory = externalSwaggerDirectory;
     options.timeoutSeconds = timeoutSeconds;
     options.caCertificate = caCertificate;
     options.basedir = project.getBasedir().toPath();

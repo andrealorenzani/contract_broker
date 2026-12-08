@@ -12,6 +12,7 @@ use chrono::{DateTime, Utc};
 
 use super::{
     Action, BLOBS, Blob, Changes, KvBackend, KvStore, Op,
+    retention::PAIRS,
     store::{ARCHIVED, META, SERVICES, Service},
 };
 use crate::{
@@ -19,7 +20,7 @@ use crate::{
     throttle::{Tally, Throttle},
 };
 
-const AUDIT: &str = "audit";
+pub(super) const AUDIT: &str = "audit";
 const LIMITS: &str = "limits";
 
 /// When a chunk was written: its identifier is a UUID of version 7.
@@ -56,7 +57,7 @@ impl<B: KvBackend> KvStore<B> {
     /// The identifiers of every chunked value that a stored record refers to.
     async fn used_blobs(&self) -> Result<HashSet<String>> {
         let mut used = HashSet::new();
-        for collection in [META, SERVICES, "faults", AUDIT, LIMITS] {
+        for collection in [META, SERVICES, "faults", AUDIT, LIMITS, PAIRS] {
             self.note_chunks(collection, &mut used).await?;
         }
         // Every name, also of services being removed or already removed.

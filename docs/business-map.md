@@ -5,7 +5,7 @@ The broker shows which service calls which, and lets a team mark a failing servi
 ## Service aliases
 
 - REQ-053 (implemented): A service declares an alias with `@ContractServiceName("name")` on its Spring Boot application class, usually at start-up. The Maven plugin publishes the alias with the service. An alias is unique in the broker: a second service that claims it is refused when it publishes.
-- REQ-054 (implemented): `@ContractProvider` accepts either a service name or an alias. A name or alias that matches one service connects the call to that service, in the checks (REQ-018) and on the map. A name that matches nothing fails the build as before (REQ-018).
+- REQ-054 (implemented): `@ContractProvider` accepts either a service name or an alias. A name or alias that matches one service connects the call to that service, in the checks (REQ-018) and on the map. A name that matches nothing is an undeclared provider: external, not a failed build (REQ-188).
 
 Example: service A declares `@ContractServiceName("BookingEngine")` in its main class. Service B tags its RestTemplate with `@ContractProvider("BookingEngine")`. The broker connects B's calls to A.
 
@@ -64,3 +64,12 @@ Example: service A declares `@ContractServiceName("BookingEngine")` in its main 
 
 - The fault severity uses the values and the default of REQ-067 (MINOR); it is shown, and it does not change the red and yellow notifications (MINOR).
 - The API page shows the document with a Swagger-style view that the broker serves itself. The "try it out" calls of Swagger UI are not included (MINOR).
+
+## Requirements (1.2.0)
+
+- REQ-187 (implemented): The service section of the API reference (REQ-167) shows four buttons, styled as the action buttons of the service page (REQ-168), in place of links: `Service page`, `On the map`, `Endpoint list` and `Full document (JSON)`. They open the same targets as the links: the service page, the map filtered to the service, the API page filtered to the service (REQ-077) and the full OpenAPI document (REQ-076). Accepted when a test of the reference page finds the four buttons and no link with these labels.
+- REQ-193 (implemented): The API menu has an `Add external API` button that imports Swagger or OpenAPI definitions from the browser in one step: one file, many files, or a selected folder. Swagger 2.0 files are accepted and converted by the broker, with the same result as the build's conversion; OpenAPI 3.0 and 3.1 files are accepted, in JSON or YAML. Each file becomes the definition of the service named by the file name without its extension, in the version the user picks, replacing the stored definition of that service in that version; before storing, the page lists each service and version it will replace and asks for confirmation. Any writer or administrator can import into any service, whether or not the broker has it yet; accounts belong to no team, so no team check applies. A file that is not a Swagger or OpenAPI definition is refused and named in the message; it is never skipped silently. Accepted when a test of the API page finds the button with that label, importing three files stores three definitions, a folder import stores every definition in it, a Swagger 2.0 file is stored as the converted OpenAPI document, a YAML file is accepted, a non-definition file is refused with its name shown.
+
+## Decisions (1.2.0)
+
+- Owner's decision (REQ-193): any writer or administrator may import into any service, so a writer can replace the definition of a service of another team. The page's list of services and versions to replace, with its confirmation, is the only guard (MINOR).

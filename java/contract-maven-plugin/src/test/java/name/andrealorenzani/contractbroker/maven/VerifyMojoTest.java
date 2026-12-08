@@ -126,7 +126,7 @@ class VerifyMojoTest {
   void bothDirectionsAreCheckedReportedAndFailTheBuild() {
     MojoFailureException failure =
         assertThrows(MojoFailureException.class, () -> goal().execute());
-    assertTrue(failure.getMessage().contains("4 problem(s)"), maven.log.text());
+    assertTrue(failure.getMessage().contains("3 problem(s)"), maven.log.text());
     JsonNode run = posted();
     assertEquals("test", run.path("environment").asText());
     assertEquals("fail", run.path("outcome").asText());
@@ -136,16 +136,19 @@ class VerifyMojoTest {
             // Consumers of this build, at the version the broker chose.
             "pass broken_contract shop billing 7 (deployed)",
             "fail broken_contract audit billing 7 (deployed)",
-            // Calls of this build: provider definition, external file, unknown provider.
+            // Calls of this build: provider definition, external file.
             "pass broken_contract billing orders 3 (latest)",
             "pass broken_contract billing mail 3 (latest)",
             "pass broken_contract billing payments external file",
-            "fail undeclared_provider billing ghost null",
             "fail unannotated_call billing null null",
             "fail unresolved_call billing null null")) {
       assertTrue(lines.contains(expected), expected + " in " + lines);
     }
-    assertEquals(8, lines.size(), lines.toString());
+    assertEquals(7, lines.size(), lines.toString());
+    // The provider nobody declared is external: listed once, without a finding.
+    assertTrue(
+        maven.log.text().contains("external provider ghost are not validated"),
+        maven.log.text());
     assertTrue(
         maven.log.text().contains("response.removed is read but the provider no longer has it"));
     assertEquals(
@@ -201,13 +204,11 @@ class VerifyMojoTest {
     goal.brokenContract = "warn";
     goal.unannotatedCall = "ignore";
     goal.unresolvedCall = "warn";
-    goal.undeclaredProvider = "ignore";
     goal.execute();
     JsonNode run = posted();
     assertEquals("warn", run.path("outcome").asText());
     List<String> lines = findings(run);
     assertTrue(lines.stream().noneMatch(l -> l.contains("unannotated")), lines.toString());
-    assertTrue(lines.stream().noneMatch(l -> l.contains("undeclared")), lines.toString());
     assertTrue(lines.stream().anyMatch(l -> l.startsWith("warn unresolved_call")));
     assertTrue(lines.stream().anyMatch(l -> l.startsWith("warn broken_contract audit")));
   }
@@ -252,7 +253,6 @@ class VerifyMojoTest {
     goal.externalSwaggers = Map.of("payments", file);
     goal.unannotatedCall = "ignore";
     goal.unresolvedCall = "ignore";
-    goal.undeclaredProvider = "ignore";
     return goal;
   }
 
@@ -362,7 +362,6 @@ class VerifyMojoTest {
     goal.brokenContract = "ignore";
     goal.unannotatedCall = "ignore";
     goal.unresolvedCall = "ignore";
-    goal.undeclaredProvider = "ignore";
     assertThrows(MojoFailureException.class, goal::execute);
     goal.unreachableBroker = "warn";
     goal.execute();
@@ -385,5 +384,87 @@ class VerifyMojoTest {
     goal.environment = " ";
     assertThrows(MojoFailureException.class, goal::execute);
     assertEquals(List.of(), broker.requests);
+  }
+
+  // covers: REQ-188
+  @Test
+  void aBuildThatCallsAProviderNobodyDeclaredPassesAndListsIt() throws Exception {
+    VerifyMojo goal = goal();
+    goal.brokenContract = "ignore";
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "ignore";
+    // The retired option is ignored, whatever it says.
+    goal.undeclaredProvider = "fail";
+    goal.execute();
+    String log = maven.log.text();
+    assertTrue(log.contains("undeclaredProvider has no effect"), log);
+    assertEquals(
+        1, log.split("external provider ghost are not validated", -1).length - 1, log);
+    assertTrue(findings(posted()).stream().noneMatch(l -> l.contains("ghost")), log);
+  }
+
+  // covers: REQ-188, REQ-019
+  @Test
+  void everyFileOfTheFolderValidatesTheCallsToItsProvider() throws Exception {
+    Path folder = Files.createDirectories(directory.resolve("apis"));
+    Files.writeString(folder.resolve("payments.yaml"), swagger("/charges"));
+    Files.writeString(folder.resolve("orders.json"), ORDERS);
+    Files.writeString(folder.resolve("mail.yml"), swagger("/moved"));
+    Files.writeString(folder.resolve("notes.txt"), "not an API file");
+    Files.writeString(folder.resolve("not a name.json"), "{}");
+    broker.answer(CONSUMERS, 200, "{\"consumers\":[]}");
+    VerifyMojo goal = goal();
+    goal.externalSwaggerDirectory = "apis";
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "ignore";
+    assertThrows(MojoFailureException.class, goal::execute);
+    List<String> lines = findings(posted());
+    for (String expected :
+        List.of(
+            "pass broken_contract billing payments POM file",
+            "pass broken_contract billing orders POM file",
+            "fail broken_contract billing mail POM file")) {
+      assertTrue(lines.contains(expected), expected + " in " + lines);
+    }
+    assertEquals(3, lines.size(), lines.toString());
+    assertTrue(maven.log.text().contains("not a name.json is not named"), maven.log.text());
+    assertTrue(maven.log.text().contains("external provider ghost are not validated"));
+
+    // A file declared one by one wins over the folder.
+    Files.writeString(directory.resolve("moved.yaml"), swagger("/payments"));
+    goal.externalSwaggers = Map.of("payments", "moved.yaml");
+    broker.requests.clear();
+    assertThrows(MojoFailureException.class, goal::execute);
+    assertTrue(
+        findings(posted()).contains("fail broken_contract billing payments POM file"),
+        maven.log.text());
+  }
+
+  // covers: REQ-188
+  @Test
+  void aFolderThatLeavesTheProjectOrIsAmbiguousFailsTheGoal(@TempDir Path outside)
+      throws Exception {
+    Files.writeString(outside.resolve("secret.yaml"), swagger("/charges"));
+    Path linked = Files.createDirectories(directory.resolve("linked"));
+    Files.createSymbolicLink(linked.resolve("payments.yaml"), outside.resolve("secret.yaml"));
+    Files.createSymbolicLink(directory.resolve("away"), outside);
+    Path twice = Files.createDirectories(directory.resolve("twice"));
+    Files.writeString(twice.resolve("payments.yaml"), swagger("/charges"));
+    Files.writeString(twice.resolve("payments.json"), "{}");
+    Map<String, String> reasons =
+        Map.of(
+            "..", "must be a folder inside the project",
+            outside.toString(), "must be a folder inside the project",
+            "absent", "is not a folder",
+            "away", "leads out of the project",
+            "linked", "leads out of the project",
+            "twice", "more than one file for payments");
+    for (var folder : reasons.entrySet()) {
+      VerifyMojo goal = goal();
+      goal.externalSwaggerDirectory = folder.getKey();
+      MojoFailureException refused = assertThrows(MojoFailureException.class, goal::execute);
+      assertTrue(refused.getMessage().contains(folder.getValue()), refused.getMessage());
+    }
+    assertTrue(broker.requests.isEmpty());
   }
 }

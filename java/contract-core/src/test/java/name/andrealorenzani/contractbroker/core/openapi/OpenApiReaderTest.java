@@ -14,7 +14,11 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import name.andrealorenzani.contractbroker.core.Json;
 import name.andrealorenzani.contractbroker.core.check.ContractValidator;
 import name.andrealorenzani.contractbroker.core.model.Call;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 // covers: REQ-009
@@ -120,5 +124,28 @@ class OpenApiReaderTest {
             "openapi: 3.0.3\ninfo: {title: a, version: '1'}\npaths: {}\n"
                 + "x-tag: !!javax.script.ScriptEngineManager [x]\n");
     assertTrue(tagged.document().path("x-tag").isArray());
+  }
+
+  // The broker converts the files imported in the browser itself and checks the same fixtures.
+  // covers: REQ-193
+  @Test
+  void theFixturesSharedWithTheBrokerAreWhatThisConverterWrites() throws Exception {
+    Path folder = Path.of("..", "..", "tests", "fixtures", "swagger2");
+    List<Path> sources;
+    try (Stream<Path> files = Files.list(folder)) {
+      sources = files.filter(f -> f.toString().contains(".swagger.")).sorted().toList();
+    }
+    assertFalse(sources.isEmpty());
+    for (Path source : sources) {
+      assertEquals(
+          expected(source),
+          OpenApiReader.read(Files.readAllBytes(source)).document(),
+          source.toString());
+    }
+  }
+
+  private static JsonNode expected(Path source) throws IOException {
+    String name = source.getFileName().toString().replaceFirst("\\.swagger\\.[a-z]+$", "");
+    return Json.mapper().readTree(Files.readAllBytes(source.resolveSibling(name + ".openapi.json")));
   }
 }

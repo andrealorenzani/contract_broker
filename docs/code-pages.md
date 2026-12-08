@@ -18,11 +18,13 @@ Design: [splash](architecture-splash.md), [page and community](architecture-page
 - Not Swagger UI: no library is bundled and no request can be sent. Properties and paths show in alphabetical order, as the broker stores them.
 - The document is untrusted: text nodes only, no link or load from its addresses, only `#/` references (own members only), limits of 8 nested levels, 2000 schema rows per operation, 1000 operations and schemas; operations and schemas are drawn when first opened.
 - `tests/browser/orders-api.json` is the sample document of the Rust and browser tests.
+- The service part of the reference has four buttons (`Service page`, `On the map`, `Endpoint list`, `Full document (JSON)`), cloned from a template of `reference.html`.
+- The API page offers writers and administrators `Add external API` (`static/api.js`): files or a folder (at most 500), one request for each file; the file name without extension is the service; the page lists what will be replaced and asks first; each file's outcome is shown by its name.
 
 ## Service page and fault mark
 
-- `src/web/service.rs` builds the page: state and notifications, links (map, reference, both histories, team), the fault area, the verification results, versions, deployments, callers and callees. A finding is client input: only known service names and well-formed versions become links.
-- Writers and administrators get the form (severity `HIGH` unless the service has another, description of at most 500 characters); the map's side panel has the same fields, lists every faulty service with its description, and badges the node with the severity. `/map?service=x` shows `x` with its direct neighbours; `/history/outages` and `/history/broken` take `?service=`.
+- `src/web/service.rs` builds the page: header (state, test badge, notifications), links (map, reference, both histories, team), the fault area, the folded section of the last five verification runs with `See all` (`/services/{service}/runs`, 100 a page; disabled with five runs or fewer), and the folded section with latest version, versions, deployments, callers and callees. The test badge comes from the latest run of each consumer: `All tests pass`, `Not all tests pass`, `All consumers broken`, `No test results` (`verification::badge`). A finding is client input: only known service names and well-formed versions become links.
+- Writers and administrators get the folded `Report as faulty` form (severity `HIGH` unless the service has another, description of at most 500 characters); the map's side panel has the same fields, lists every faulty service with its description, and badges the node with the severity. `/map?service=x` shows `x` with its direct neighbours; `/history/outages` and `/history/broken` take `?service=`.
 
 ## Splash screen
 

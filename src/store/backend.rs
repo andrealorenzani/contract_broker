@@ -15,10 +15,10 @@ use chrono::{DateTime, Utc};
 
 use super::{
     Access, AccountStore, ActiveClients, Actor, AdminStore, AnyStore, AuditEvent, AuditKind,
-    Consumer, Credentials, DatabaseStatus, Deployment, DocumentKind, FailedRun, FaultEvent,
-    HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, Result, Run,
-    SecurityStore, ServiceInfo, SessionRecord, Store, StoreError, TeamOverview, TokenInfo, User,
-    VersionInfo,
+    BadgePair, Consumer, Credentials, DatabaseStatus, Deployment, DocumentKind, FailedRun,
+    FaultEvent, HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, Result,
+    RetentionPolicy, RetentionStore, Run, SecurityStore, ServiceInfo, SessionRecord, Store,
+    StoreError, TeamOverview, TokenInfo, User, VersionInfo,
 };
 use crate::{
     map::{AffectedComponent, Fault, MapData},
@@ -130,6 +130,19 @@ impl Store for Backend {
         fn callers_of(provider: &ServiceName) -> Vec<ActiveClients>;
         fn add_run(service: &ServiceName, version: &Version, run: &NewRun, token_id: i64) -> i64;
         fn runs(service: &ServiceName, limit: i64) -> Vec<Run>;
+        fn runs_page(service: &ServiceName, offset: i64, limit: i64) -> (Vec<Run>, i64);
+        fn badge_pairs(service: &ServiceName) -> Vec<BadgePair>;
+        fn import_endpoints(service: &ServiceName, version: &Version, document: &Value,
+                            username: &str) -> ();
+    });
+}
+
+impl RetentionStore for Backend {
+    forward!(RetentionStore {
+        fn retention_policy() -> RetentionPolicy;
+        fn set_retention_policy(policy: &RetentionPolicy) -> ();
+        fn prune_runs(before: DateTime<Utc>, keep: u32, batch: u32) -> u64;
+        fn prune_history(before: DateTime<Utc>, batch: u32) -> u64;
     });
 }
 

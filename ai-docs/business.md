@@ -25,6 +25,7 @@
 - docs/business.md § Known limitations (expected) — L176-195 (20 lines)
 - docs/business.md § Quality requirements — L196-199 (4 lines)
 - docs/business.md § Scope of 1.1.0 — L200-210 (11 lines)
+- docs/business.md § Scope of 1.2.0 — L212-221 (10 lines)
 - docs/business-broker.md § Business: broker — L1-4 (4 lines)
 - docs/business-broker.md § What it keeps — L5-13 (9 lines)
 - docs/business-broker.md § Who uses it — L14-19 (6 lines)
@@ -33,29 +34,32 @@
 - docs/business-broker.md § Known limitations (expected) — L55-62 (8 lines)
 - docs/business-broker.md § Requirements (1.1.0) — L63-66 (4 lines)
 - docs/business-broker.md § Decisions (1.1.0) — L67-73 (7 lines)
+- docs/business-broker.md § Requirements (1.2.0) — L75-77 (3 lines)
 - docs/business-plugin.md § Business: Maven plugin — L1-4 (4 lines)
 - docs/business-plugin.md § Scope of analysis — L5-9 (5 lines)
 - docs/business-plugin.md § Requirements — L10-22 (13 lines)
 - docs/business-plugin.md § Decisions — L23-27 (5 lines)
 - docs/business-plugin.md § Out of scope for the plugin in 0.0.1 — L28-31 (4 lines)
 - docs/business-verification.md § Business: verification — L1-4 (4 lines)
-- docs/business-verification.md § Requirements — L5-18 (14 lines)
-- docs/business-verification.md § Principles — L19-23 (5 lines)
-- docs/business-verification.md § Known limitations (expected) — L24-27 (4 lines)
+- docs/business-verification.md § Requirements — L5-20 (16 lines)
+- docs/business-verification.md § Principles — L21-25 (5 lines)
+- docs/business-verification.md § Known limitations (expected) — L26-31 (6 lines)
 - docs/business-access.md § Business: accounts and roles — L1-4 (4 lines)
 - docs/business-access.md § Users and roles — L5-13 (9 lines)
 - docs/business-access.md § Requirements — L14-22 (9 lines)
 - docs/business-access.md § Decisions — L23-29 (7 lines)
 - docs/business-access.md § Known limitations (expected) — L30-36 (7 lines)
 - docs/business-ui.md § Business: configuration page — L1-4 (4 lines)
-- docs/business-ui.md § What it configures — L5-16 (12 lines)
-- docs/business-ui.md § Menu and layout (0.4.0) — L17-21 (5 lines)
-- docs/business-ui.md § Requirements — L22-29 (8 lines)
-- docs/business-ui.md § Decisions — L30-35 (6 lines)
-- docs/business-ui.md § Out of scope for 0.1.0 — L36-40 (5 lines)
-- docs/business-ui.md § Known limitations (expected) — L41-45 (5 lines)
-- docs/business-ui.md § Requirements (1.1.0) — L46-50 (5 lines)
-- docs/business-ui.md § Decisions (1.1.0) — L51-56 (6 lines)
+- docs/business-ui.md § What it configures — L5-18 (14 lines)
+- docs/business-ui.md § Menu and layout (0.4.0) — L19-23 (5 lines)
+- docs/business-ui.md § Requirements — L24-31 (8 lines)
+- docs/business-ui.md § Decisions — L32-37 (6 lines)
+- docs/business-ui.md § Out of scope for 0.1.0 — L38-42 (5 lines)
+- docs/business-ui.md § Known limitations (expected) — L43-47 (5 lines)
+- docs/business-ui.md § Requirements (1.1.0) — L48-52 (5 lines)
+- docs/business-ui.md § Decisions (1.1.0) — L53-58 (6 lines)
+- docs/business-ui.md § Requirements (1.2.0) — L60-67 (8 lines)
+- docs/business-ui.md § Decisions (1.2.0) — L69-73 (5 lines)
 - docs/business-start.md § Business: start and administration — L1-4 (4 lines)
 - docs/business-start.md § Requirements — L5-14 (10 lines)
 - docs/business-start.md § Decisions — L15-24 (10 lines)
@@ -71,6 +75,8 @@
 - docs/business-map.md § Known limitations — L50-56 (7 lines)
 - docs/business-map.md § Requirements (1.1.0) — L57-62 (6 lines)
 - docs/business-map.md § Decisions (1.1.0) — L63-66 (4 lines)
+- docs/business-map.md § Requirements (1.2.0) — L68-71 (4 lines)
+- docs/business-map.md § Decisions (1.2.0) — L73-75 (3 lines)
 - docs/business-distribution.md § Business: example and Maven Central — L1-4 (4 lines)
 - docs/business-distribution.md § Example — L5-9 (5 lines)
 - docs/business-distribution.md § Maven Central — L10-13 (4 lines)
@@ -85,9 +91,9 @@
 - docs/business-storage.md § Requirements (1.1.0) — L29-33 (5 lines)
 - docs/business-storage.md § Decisions (1.1.0) — L34-36 (3 lines)
 - docs/business-history.md § Business: audit history (0.3.0) — L1-4 (4 lines)
-- docs/business-history.md § Requirements — L5-9 (5 lines)
-- docs/business-history.md § Decisions — L10-14 (5 lines)
-- docs/business-history.md § Known limitations — L15-17 (3 lines)
+- docs/business-history.md § Requirements — L5-10 (6 lines)
+- docs/business-history.md § Decisions — L11-15 (5 lines)
+- docs/business-history.md § Known limitations — L16-18 (3 lines)
 - docs/business-hardening.md § Business: hardening and quality (0.4.1) — L1-4 (4 lines)
 - docs/business-hardening.md § Users — L5-11 (7 lines)
 - docs/business-hardening.md § Requirements, security and data — L12-26 (15 lines)
@@ -98,11 +104,11 @@
 - docs/business-hardening.md § Requirements (1.1.0) — L72-77 (6 lines)
 - docs/business-hardening.md § Decisions (1.1.0) — L78-81 (4 lines)
 - docs/business-later.md § Business: left for later — L1-4 (4 lines)
-- docs/business-later.md § Needs an owner decision — L5-25 (21 lines)
-- docs/business-later.md § Needs an external account or service — L26-36 (11 lines)
-- docs/business-later.md § Needs another operating system or hardware — L37-46 (10 lines)
-- docs/business-later.md § New scope, not asked for yet — L47-58 (12 lines)
-- docs/business-later.md § Release steps, not versions — L59-62 (4 lines)
+- docs/business-later.md § Needs an owner decision — L5-24 (20 lines)
+- docs/business-later.md § Needs an external account or service — L25-35 (11 lines)
+- docs/business-later.md § Needs another operating system or hardware — L36-45 (10 lines)
+- docs/business-later.md § New scope, not asked for yet — L46-56 (11 lines)
+- docs/business-later.md § Release steps, not versions — L57-60 (4 lines)
 - docs/business-camel.md § Business: Apache Camel and more HTTP libraries (0.5.0) — L1-4 (4 lines)
 - docs/business-camel.md § Users — L5-9 (5 lines)
 - docs/business-camel.md § Requirements — L10-19 (10 lines)
@@ -164,7 +170,7 @@
 - docs/business-build-tools.md § Out of scope (1.0.1) — L20-23 (4 lines)
 - docs/business-build-tools.md § Known limitations (expected) — L24-26 (3 lines)
 
-Index refreshed by hand at PLAN 1.1.0 (no shell in this run: the Edit tool was used). Ranges from `grep -n '^#'` and line counts. Run `scripts/doc-index.sh` at the next run with a shell.
+Index refreshed by hand at STATUS 1.2.0 (no shell in this run: the Edit tool was used; the ranges come from `grep -n '^#'`). Run `scripts/doc-index.sh` at the next run with a shell to check it.
 
 ## Requirement map
 
@@ -172,7 +178,7 @@ Index refreshed by hand at PLAN 1.1.0 (no shell in this run: the Edit tool was u
 - REQ-007, REQ-030 broker, rewritten at 0.1.0; REQ-030 rewritten at 0.4.0 (no grants).
 - REQ-010..014, REQ-016..017, REQ-032 plugin, 0.0.1 (implemented). File: docs/business-plugin.md. REQ-017 rewritten at 0.6.0 (Camel part, see REQ-127..130).
 - REQ-015 plugin configuration (0.6.1, implemented). STATUS text: `caCertificate` takes a list of authority files (REQ-154); the loopback exception needs the broker's loopback listener, off by default (REQ-044). File: docs/business-plugin.md.
-- REQ-018..028 verification, 0.0.1 (implemented). File: docs/business-verification.md.
+- REQ-018..028 verification, 0.0.1 (implemented). File: docs/business-verification.md. REQ-188..189 (1.2.0, implemented) in the same file. REQ-018 and REQ-024 carry a "superseded by REQ-188" note (STATUS 1.2.0; their status stays implemented).
 - REQ-029 Java quality gates, 0.0.1 (implemented). File: docs/business.md.
 - REQ-033..035, REQ-037..038 accounts and roles (0.1.0). REQ-036 rewritten at 0.4.0 (implemented). File: docs/business-access.md.
 - REQ-039 configuration page (0.4.0, implemented). REQ-040 (implemented). File: docs/business-ui.md. REQ-133 (splash dialog) is in docs/business-splash.md.
@@ -187,7 +193,7 @@ Index refreshed by hand at PLAN 1.1.0 (no shell in this run: the Edit tool was u
 - REQ-062..064 database engines (0.3.0). REQ-174 DynamoDB endpoint rule, REQ-178 cargo features per engine (1.1.0, implemented). File: docs/business-storage.md.
 - REQ-065 outage endpoint (implemented; STATUS text: REST endpoint or MCP endpoint, REQ-166), REQ-066..067 severity (0.3.0). File: docs/business-map.md.
 - REQ-068 plugin publishes severity (0.3.0). File: docs/business-plugin.md.
-- REQ-069..070 audit history (0.3.0). File: docs/business-history.md.
+- REQ-069..070 audit history (0.3.0). File: docs/business-history.md. REQ-190 (1.2.0, implemented) in the same file.
 - REQ-071 TLS for remote database (0.3.0). File: docs/business-storage.md.
 - REQ-072..082 teams, registration, menus, map, API page, Configuration sections, removal and reassignment (0.4.0). REQ-168 service page, REQ-171 top-menu areas (1.1.0, implemented). Files: docs/business-broker.md, business-ui.md, business-map.md.
 - REQ-083..115 hardening and quality (0.4.1). REQ-089, REQ-091 implemented (1.0.1). REQ-088, REQ-108 implemented (1.1.0, batch 2). File: docs/business-hardening.md.
@@ -205,7 +211,16 @@ Index refreshed by hand at PLAN 1.1.0 (no shell in this run: the Edit tool was u
 - REQ-161..163 Camel YAML DSL, Camel 3 standalone, `camel-ahc` (1.0.1, implemented). File: docs/business-camel.md.
 - REQ-164..165 Gradle plugin in `java/`, Kotlin compiled classes only (1.0.1, implemented). File: docs/business-build-tools.md.
 - REQ-166 MCP outage declaration (1.0.1, implemented). File: docs/business-map.md.
-- Next free ID: REQ-182.
+- REQ-182..187 service page test badge, report as faulty, verification results, full page, version and callers, API reference buttons (1.2.0, implemented). Files: docs/business-ui.md (REQ-182..186), docs/business-map.md (REQ-187).
+- REQ-188 undeclared provider is external, one, many or a folder of definition files (1.2.0, implemented). File: docs/business-verification.md.
+- REQ-189 retention of verification runs, off by default; failed runs also go with the audit months of REQ-190 (1.2.0, implemented). File: docs/business-verification.md.
+- REQ-190 retention of all audit history, same switch as REQ-189, no exception; failed runs included (1.2.0, implemented). File: docs/business-history.md.
+- REQ-191 paging of the REST API lists, on request (1.2.0, implemented). File: docs/business-broker.md.
+- REQ-192 paging of the user and team lists, 100 per page (1.2.0, implemented). File: docs/business-ui.md.
+- REQ-193 `Add external API` button in the API menu, browser import of one, many or a folder of Swagger 2.0 (converted by the broker) or OpenAPI 3.0/3.1 files (JSON or YAML), replacing the stored definition in the chosen version; any writer or administrator, into any service (1.2.0, implemented; owner's third answer). File: docs/business-map.md.
+- REQ-078 (implemented, text changed at STATUS 1.2.0): seven configuration areas, Retention added. File: docs/business-ui.md.
+- REQ-054 (implemented, text changed at STATUS 1.2.0, MINOR): a name matching nothing is an undeclared provider (REQ-188), no longer a failed build. File: docs/business-map.md.
+- Next free ID: REQ-194.
 
 ## Decisions (PLAN 1.1.0, MINOR unless stated; the owner is asleep, defaults taken)
 
@@ -269,7 +284,8 @@ Index refreshed by hand at PLAN 1.1.0 (no shell in this run: the Edit tool was u
 
 - 0.0.1 to 1.0.0: as before.
 - 1.0.1 (STATUS): implemented REQ-044, 045, 089, 091, 123, 138, 145, 148, 149, 150, 152..166. REQ-151 unused. Planned: REQ-088, REQ-108 (0.6.2, not in 1.0.1).
-- 1.1.0 (STATUS): implemented REQ-078, 088, 108, 167, 168, 169, 170, 171, 173, 174, 175, 176, 177, 178, 180, 181. REQ-179 planned, postponed (Cassandra driver adds a second TLS provider). Next free ID REQ-182.
+- 1.1.0 (STATUS): implemented REQ-078, 088, 108, 167, 168, 169, 170, 171, 173, 174, 175, 176, 177, 178, 180, 181. REQ-179 planned, postponed (Cassandra driver adds a second TLS provider).
+- 1.2.0 (STATUS, target 1.2.0): implemented REQ-182 to REQ-193 (all twelve). REQ-078 text now seven areas. REQ-018 and REQ-024 superseded in part by REQ-188 (notes added, status unchanged). Next free ID REQ-194.
 
 ## Decisions (STATUS 1.1.0, owner's course corrections applied)
 
@@ -286,6 +302,7 @@ Index refreshed by hand at PLAN 1.1.0 (no shell in this run: the Edit tool was u
 
 - Documenter: docs/roadmap.md drops the 1.1.0 items implemented at STATUS (by REQ id above); REQ-179 stays on it as postponed, with the reason. The roadmap items of the list above stay with their reasons. docs/roadmap_tasks.md is written at RELEASE.
 - Batch 6 status unknown to the Product Manager: confirm before the RELEASE compaction.
+- 1.2.0 built (STATUS). Documenter at RELEASE: docs/roadmap.md drops the 1.2.0 items; the Architect's docs/architecture-retention.md and docs/architecture-service-page.md still describe the removed latest-run exception (their owner must drop it, Q10 round).
 
 ## Risks
 
@@ -296,3 +313,58 @@ Index refreshed by hand at PLAN 1.1.0 (no shell in this run: the Edit tool was u
 - Loopback plain HTTP: the README must describe the 1.0.1 default (REQ-148).
 - The Docker-dependent gates (database containers, image build) need Docker on the machine running the suite.
 - Gradle plugin and Camel 3 standalone add build-tool and runtime scope.
+- 1.2.0: an undeclared provider is external, so a misspelled name is never caught (REQ-188; the build output lists the providers); retention deletes past evidence of broken contracts when switched on (REQ-189, REQ-190; off by default, so no loss after the upgrade). With no latest-run exception (Q10), a consumer whose runs all age out loses its badge result until its next run.
+- 1.2.0: browser import replaces stored definitions (REQ-193); a wrong file name replaces the wrong service's definition. With any writer allowed to import into any service (owner, STATUS 1.2.0), any writer can replace any service's definition; the page's list and confirmation (in REQ-193) are the only guard. MINOR: an import may create a service the broker does not have yet.
+
+## Decisions and questions (PLAN and REFINE 1.2.0, target 1.2.0)
+
+- Scope: the owner's UI request (REQ-182..187) and the three features the owner chose: bulk declaration (REQ-188), retention (REQ-189, REQ-190), pagination (REQ-191, REQ-192). Spring Boot 2.x not chosen by the owner.
+- No customer feedback is recorded in the docs. The owner's choice is the ranking; the PM's candidate list is not kept.
+- Owner answer Q1 (last five): the last five runs whatever their outcome. REQ-184 rewritten; the `All passed` grouping is removed because it contradicts "the last five runs whatever their outcome" (MINOR reading; the owner did not mention the grouping, so confirm if it was wanted).
+- Owner answer Q2 (badge): each consumer's latest run, any environment. REQ-182 rewritten to say so.
+- Owner answer Q3: the three features above.
+- Pagination (MINOR, no question): REST lists are paged only on request and unpaged by default, so existing API clients see no change. Page size default 100 when only the page number is given, maximum 500 (assumption). User and team lists on the configuration page: 100 per page (REQ-192). The `See all` page stays at 100 (REQ-185).
+- Retention defaults (MINOR; the latest-run exception was removed by Q10 below): Audit history is in the rule only if the owner's scope includes it (REQ-190). Entries are still never deleted by hand (REQ-069).
+- Bulk declaration does not validate a provider without a file (REQ-188, same as REQ-019).
+- "Report as faulty" collapses by default; shows the current fault when already faulty (MINOR). The map side panel keeps its controls (REQ-056).
+- The four buttons of REQ-187 open the same targets as the links they replace (REQ-076, REQ-077, REQ-168).
+- The docs are edited by hand (no shell in this run): `scripts/doc-replace.sh` and `doc-index.sh` not run; the index is updated by hand (ranges from `grep -n '^#'`).
+
+### Owner's answers Q4..Q7 (REFINE 1.2.0, decisions; no question left open)
+
+- Q4 bulk external providers (REQ-188): the owner accepts all three forms: (1) do not declare the provider: an undeclared provider with no broker definition is external; (2) one or many Swagger or OpenAPI files given in the build configuration; (3) a selected folder of such files. Plus the `Add external API` button (REQ-193). Decisions taken with it:
+  - Replaces REQ-018's build failure for undeclared providers and REQ-024's undeclared-provider check: when REQ-188 is built, REQ-018 and REQ-024 (undeclared provider) are superseded. Their implemented text stays until STATUS; the Documenter must not describe the old failure as current after that.
+  - The owner accepts that a misspelled provider name is not caught (known limitation in docs/business-verification.md). MINOR default: the build output lists every provider treated as external.
+  - MINOR: a folder's file is for the service named by its file name without the extension; the same naming is used by REQ-193. A file given for a provider is validated as REQ-019; no file, no validation.
+  - MINOR: `Add external API` attaches each file as REQ-009 does, in a version the user chooses; writers and administrators only; a non-definition file is refused and named, never skipped.
+- Q5 retention periods (REQ-189, REQ-190): verification runs older than 6 months are deleted, and runs with 200 newer runs of the same consumer and service are deleted; both limits configurable, pre-filled 6 months and 200. Audit history: all of it, older than the audit months (pre-filled 6), configurable. MINOR: the audit months are a separate setting from the run limits.
+- Q6 what is deleted: verification runs (REQ-189) and all audit history (REQ-190): outages, broken contracts, version changes (REQ-159) and every other entry. Overrides the earlier recommendation (a) (the history stays). The latest run per consumer and service is never deleted (REQ-189); the audit history has no exception. Entries are still never deleted by hand (REQ-069).
+- Q7 who configures: an administrator, on the configuration page (REQ-189, REQ-190). One switch turns the whole retention on; it is OFF after the upgrade and by default; while it is off nothing is deleted. MINOR: the switch and both limit pairs sit on the configuration page; the area is left to the build.
+- Pagination: no question; unpaged by default (MINOR, unchanged).
+- REQ-184 correction (owner): "All passed" means "past": each of the five listed runs can be expanded to see its details, if any. REQ-184 rewritten; the grouping decision above stays.
+
+### Owner's answers Q8..Q10 (REFINE 1.2.0, second round; no question left open)
+
+- Q8 import (REQ-193): an imported file becomes the definition of the service named by the file, in the version the user picks, replacing the stored one. Who may import: superseded at STATUS 1.2.0 by the owner's third answer (below).
+  - Superseded: the owning-team rule and the MINOR rule that a service no team owns yet is administrators only.
+  - MINOR: "replacing" means the stored definition of that service in that version only; other versions are untouched.
+- Q9 formats (REQ-193): Swagger 2.0 accepted by the browser import and converted by the broker, same result as the build's conversion (the stored definition is the converted OpenAPI document). OpenAPI 3.0 and 3.1, JSON or YAML, accepted. A non-definition file is still refused and named (MINOR, unchanged). The former roadmap item "broker-side Swagger 2.0 conversion" is now REQ-193 (removed from docs/business-later.md).
+  - MINOR: the build's conversion is not changed by this; the broker reuses the same rules.
+- Q10 latest run (REQ-189): no exception. The latest run of a consumer against a service is deleted when older than the months, like any other run. The consumer then has no result until its next run and drops out of the test badge.
+  - MINOR (REQ-182 wording): a consumer with no run left does not count; a service with no consumer run left shows a grey `No test results` badge instead of green (avoids a green badge with no evidence). Owner did not mention this; confirm if unwanted.
+  - Consequence for the Architect: docs/architecture-retention.md and docs/architecture-service-page.md still describe the latest-run exception (summary keeps the pair's status; Q4 of the plan). Their owner must drop it.
+  - REQ-190 unchanged (it already had no exception).
+
+### Owner's corrections at STATUS 1.2.0 (applied; no question left open)
+
+- Third answer, import (REQ-193): any writer or administrator may import into any service; accounts belong to no team. Dropped: the owning-team rule, the admin-only rule for unowned services, and the acceptance line "a writer of another team is refused". Human doc docs/business-map.md has a 1.2.0 decision on it.
+- Retention (REQ-189, REQ-190): failed runs (broken-contract entries) older than the audit months are deleted too, under the same switch. MINOR reading: the run months and run limit still apply to all runs; the audit months also reach failed runs.
+- Retention areas: the configuration page has seven areas (REQ-078; Retention added).
+- REQ-188 supersedes REQ-018 (build failure for undeclared providers) and REQ-024 (undeclared-provider check). Done as notes in the requirement text; status stays implemented. MINOR: REQ-054 ("a name that matches nothing fails the build as before (REQ-018)") changed to the REQ-188 rule, same reason.
+- Coverage note for the Principal Engineer: REQ-018 and REQ-024 tests that expect the undeclared-provider failure no longer describe current behaviour; the tests are theirs to update.
+
+### Rejected or deferred for 1.2.0
+
+- "Try it out" requests in the API reference (needs a bundled viewer; roadmap owner decision).
+- Modal dialogs for the service page (roadmap; the page stays a page).
+- Spring Boot 2.x support (not chosen by the owner for 1.2.0; stays in docs/business-later.md).

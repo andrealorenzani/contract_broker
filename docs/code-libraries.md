@@ -55,7 +55,7 @@ Camel needs no change in the analysis between 3 and 4 or without Spring Boot: it
 
 ## Provider of an XML file
 
-A class loads a file when its `@ImportResource` (`value` or `locations`) names it, or when one of its string constants (field constants or `ldc`) is the file's path (prefixes `classpath:`, `classpath*:`, `file:` and a leading `/` ignored) and the class uses a type of `org/apache/camel/`. Among the loading classes, sorted by name, the first with `@ContractProvider` on itself or on an enclosing class (`Outer$Inner` then `Outer`) names the provider, with its `external` flag and severity. A file with no such class has no provider: the strict default of an undeclared provider applies. No annotation or option was added. `@ContractServiceName` is read as before.
+A class loads a file when its `@ImportResource` (`value` or `locations`) names it, or when one of its string constants (field constants or `ldc`) is the file's path (prefixes `classpath:`, `classpath*:`, `file:` and a leading `/` ignored) and the class uses a type of `org/apache/camel/`. Among the loading classes, sorted by name, the first with `@ContractProvider` on itself or on an enclosing class (`Outer$Inner` then `Outer`) names the provider, with its `external` flag and severity. A file with no such class has no provider: it is treated like any provider that nothing declares. No annotation or option was added. `@ContractServiceName` is read as before.
 
 ## Test libraries
 
@@ -71,7 +71,7 @@ A class loads a file when its `@ImportResource` (`value` or `locations`) names i
 | packaging `pom` | both goals do nothing (a project without code) |
 | `-Dcontractbroker.publish=false` | `publish` only: "Publication is switched off." |
 | branch other than `contractbroker.publishBranch` (default `main`) | `publish` only; with no readable branch (detached HEAD) it warns; `-Dcontractbroker.branch=main` forces the branch |
-| a check set to `warn` or `ignore` (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker`) | the finding no longer fails the build |
+| a check set to `warn` or `ignore` (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker`) | the finding no longer fails the build |
 | the lifecycle | `mvn test` runs `verify` only; `mvn package` and `mvn install` run both; `-DskipTests` and `-Dmaven.test.skip` do not skip either goal; a lifecycle that stops before `test` runs neither |
 
 No offline mode: a goal that needs the broker and cannot reach it fails unless `unreachableBroker` is `warn` or `ignore`. The token is read from `contractbroker.token` (command line, settings or project property; never written in a POM) or `CONTRACTBROKER_TOKEN`; `publish` without a token fails; `verify` needs none for a broker that allows reads (existing rule).

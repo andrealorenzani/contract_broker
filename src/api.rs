@@ -9,7 +9,9 @@ mod admin;
 mod certificates;
 mod endpoints;
 mod history;
+mod import;
 mod map;
+pub mod paging;
 mod setup;
 mod teams;
 
@@ -21,7 +23,7 @@ use axum::{
     extract::{Path, Query, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::{get, post, put},
 };
 use http_body_util::LengthLimitError;
@@ -44,6 +46,7 @@ use crate::{
 };
 
 pub(crate) use map::{FaultInput, change_fault, declare_outage, faults_value, map_value};
+use paging::PageQuery;
 pub use setup::SETUP_HEADER;
 
 /// Runs returned by the verification listing.
@@ -137,6 +140,7 @@ pub fn router<S: Broker>(state: AppState<S>, request_timeout: Duration) -> Route
                 .merge(admin::routes::<S>())
                 .merge(map::admin_routes::<S>())
                 .merge(certificates::routes::<S>())
+                .merge(import::routes::<S>())
                 // These answers carry accounts, session or write tokens.
                 .layer(middleware::map_response(no_store)),
         )
@@ -354,18 +358,24 @@ async fn post_verification<S: Store>(
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 
-async fn services<S: Store>(State(state): State<AppState<S>>) -> ApiResult<Json<Value>> {
+async fn services<S: Store>(
+    State(state): State<AppState<S>>,
+    Query(query): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let page = query.page()?;
     let services = state.store.services().await?;
-    Ok(Json(json!({ "services": services })))
+    Ok(paging::answer(page, "services", services))
 }
 
 async fn versions<S: Store>(
     State(state): State<AppState<S>>,
     Path(service): Path<String>,
-) -> ApiResult<Json<Value>> {
+    Query(query): Query<PageQuery>,
+) -> ApiResult<Response> {
     let service = known_service(&state, &service).await?;
+    let page = query.page()?;
     let versions = state.store.versions(&service).await?;
-    Ok(Json(json!({ "versions": versions })))
+    Ok(paging::answer(page, "versions", versions))
 }
 
 async fn definition<S: Store>(
@@ -436,19 +446,30 @@ async fn get_external<S: Store>(
 async fn deployments<S: Store>(
     State(state): State<AppState<S>>,
     Path(service): Path<String>,
-) -> ApiResult<Json<Value>> {
+    Query(query): Query<PageQuery>,
+) -> ApiResult<Response> {
     let service = known_service(&state, &service).await?;
+    let page = query.page()?;
     let deployments = state.store.deployments(&service).await?;
-    Ok(Json(json!({ "deployments": deployments })))
+    Ok(paging::answer(page, "deployments", deployments))
 }
 
+/// Without paging the latest [`RUN_LIMIT`] runs, as before; with it, any of them.
 async fn verifications<S: Store>(
     State(state): State<AppState<S>>,
     Path(service): Path<String>,
-) -> ApiResult<Json<Value>> {
+    Query(query): Query<PageQuery>,
+) -> ApiResult<Response> {
     let service = known_service(&state, &service).await?;
-    let runs = state.store.runs(&service, RUN_LIMIT).await?;
-    Ok(Json(json!({ "verifications": runs })))
+    let Some(page) = query.page()? else {
+        let runs = state.store.runs(&service, RUN_LIMIT).await?;
+        return Ok(Json(json!({ "verifications": runs })).into_response());
+    };
+    let (runs, total) = state
+        .store
+        .runs_page(&service, page.offset(), i64::from(page.size))
+        .await?;
+    Ok(paging::counted(json!({ "verifications": runs }), total))
 }
 
 /// A service nobody calls yet, even an unpublished one, has an empty list.

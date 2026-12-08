@@ -78,6 +78,7 @@ public abstract class ContractBrokerTask extends DefaultTask {
   public abstract Property<String> getUnresolvedCall();
 
   @Input
+  @Optional
   public abstract Property<String> getUndeclaredProvider();
 
   @Input
@@ -98,6 +99,10 @@ public abstract class ContractBrokerTask extends DefaultTask {
 
   @Input
   public abstract MapProperty<String, String> getExternalSwaggers();
+
+  @Input
+  @Optional
+  public abstract Property<String> getExternalSwaggerDirectory();
 
   @Input
   public abstract Property<Integer> getTimeoutSeconds();
@@ -123,6 +128,7 @@ public abstract class ContractBrokerTask extends DefaultTask {
     getBranch().set(extension.getBranch());
     getExternalProviders().set(extension.getExternalProviders());
     getExternalSwaggers().set(extension.getExternalSwaggers());
+    getExternalSwaggerDirectory().set(extension.getExternalSwaggerDirectory());
     getTimeoutSeconds().set(extension.getTimeoutSeconds());
     getCaCertificate().set(extension.getCaCertificate());
   }
@@ -147,7 +153,7 @@ public abstract class ContractBrokerTask extends DefaultTask {
       options.brokenContract = getBrokenContract().get();
       options.unannotatedCall = getUnannotatedCall().get();
       options.unresolvedCall = getUnresolvedCall().get();
-      options.undeclaredProvider = getUndeclaredProvider().get();
+      options.undeclaredProvider = getUndeclaredProvider().getOrNull();
       options.unreachableBroker = getUnreachableBroker().get();
       options.publishBranch = getPublishBranch().get();
       options.publish = getPublish().get();
@@ -155,6 +161,7 @@ public abstract class ContractBrokerTask extends DefaultTask {
       options.token = token(basedir);
       options.externalProviders = getExternalProviders().get();
       options.externalSwaggers = getExternalSwaggers().get();
+      options.externalSwaggerDirectory = getExternalSwaggerDirectory().getOrNull();
       options.timeoutSeconds = getTimeoutSeconds().get();
       options.caCertificate = getCaCertificate().getOrNull();
       options.basedir = basedir;

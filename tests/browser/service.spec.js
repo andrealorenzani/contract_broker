@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrea Lorenzani
 
 // The API reference, the service page and the map of a published service in a real browser.
-// covers: REQ-167, REQ-168, REQ-169, REQ-170
+// covers: REQ-167, REQ-168, REQ-169, REQ-170, REQ-183, REQ-184, REQ-187, REQ-193
 
 const { test, expect } = require("@playwright/test");
 const { signIn, skipSplash, watch } = require("./support");
@@ -165,6 +165,8 @@ test.describe("a published service", () => {
   test("it is marked as faulty from its page and the map says why", async ({ page }) => {
     const errors = watch(page);
     await page.goto("/services/shop-orders");
+    await expect(page.locator("#fault-form")).toBeHidden();
+    await page.locator("#report > summary").click();
     await expect(page.locator("#fault-form [name=severity]")).toHaveValue("HIGH");
     await page.locator("#fault-description").fill("The database is full.\nRetrying.");
     await expect(page.locator("#fault-count")).toHaveText("31 of 500 characters");
@@ -191,10 +193,53 @@ test.describe("a published service", () => {
     const rows = await page.locator(".check-row").count();
     await expect(page.locator(".check-row .badge svg")).toHaveCount(rows);
     await expect(page.locator(".check-row .badge").first()).toHaveText("failed");
+    await page.locator("#verification > summary").click();
+    await page.locator(".run > summary").first().click();
     await page.locator(".check-row code").first().click();
     await expect(page).toHaveURL(/\/api\/reference\?service=shop-orders#/);
     await expect(page.locator(".op[open]")).toHaveCount(1);
     expect(errors).toEqual([]);
+  });
+
+  test("the reference has buttons to what is related", async ({ page }) => {
+    const errors = watch(page);
+    await page.goto("/api/reference?service=shop-orders");
+    await page.getByRole("button", { name: "Endpoint list" }).click();
+    await expect(page).toHaveURL(/\/api\?service=shop-orders/);
+    expect(errors).toEqual([]);
+  });
+
+  test("an administrator imports API files, after saying what is replaced", async ({ page }) => {
+    const errors = watch(page);
+    const questions = [];
+    page.on("dialog", (dialog) => {
+      questions.push(dialog.message());
+      dialog.accept();
+    });
+    const file = (name, text) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+    const open = JSON.stringify({ openapi: "3.0.3", info: { title: "a", version: "1" }, paths: {} });
+    await page.goto("/api");
+    await page.getByRole("button", { name: "Add external API" }).click();
+    await page.locator("#import-version").fill("9.9");
+    await page.locator("#import-files").setInputFiles([
+      file("shop-one.json", open),
+      file("shop-two.yaml", "swagger: '2.0'\ninfo: {title: t, version: '1'}\npaths: {}\n"),
+      file("shop-three.yml", "openapi: 3.0.3\npaths: {}\n"),
+      file("notes.txt", "words"),
+      file("shop-bad.json", "{}"),
+    ]);
+    await page.locator("#import-start").click();
+    const outcome = page.locator("#import-outcome li");
+    await expect(outcome).toHaveCount(5);
+    await expect(outcome.filter({ hasText: "imported as" })).toHaveCount(3);
+    await expect(outcome.filter({ hasText: "notes.txt: refused" })).toHaveCount(1);
+    await expect(outcome.filter({ hasText: "shop-bad.json: refused" })).toHaveCount(1);
+    await expect(outcome.filter({ hasText: "shop-two.yaml: imported" })).toContainText("converted");
+    await page.locator("#import-start").click();
+    await expect.poll(() => questions.length).toBe(2);
+    expect(questions[1]).toContain("shop-one 9.9");
+    await expect(outcome.filter({ hasText: "imported as" })).toHaveCount(3);
+    expect(errors.filter((error) => !error.includes("422") && !error.includes("404"))).toEqual([]);
   });
 
   test("its pages fit a narrow screen", async ({ page }) => {

@@ -98,7 +98,7 @@ Mark the provider with `@ContractProvider("name")`, on a client class, a client 
 
 ## External providers
 
-A provider that is not a service of the broker can be given a Swagger file with `externalSwaggers` (for example `<payments>src/contracts/payments.yaml</payments>`). A file declared in the POM takes precedence over the file held by the broker, and a declared file that cannot be used fails the calls.
+A provider that is not a service of the broker can be given a Swagger file with `externalSwaggers` (for example `<payments>src/contracts/payments.yaml</payments>`). A file declared in the POM takes precedence over the file held by the broker, and a declared file that cannot be used fails the calls. A file in the folder `externalSwaggerDirectory` (plugin setting), named after the provider, is used when the POM declares no file for that provider.
 
 ## Path parameters
 

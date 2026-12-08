@@ -6,6 +6,7 @@
 mod accounts;
 mod history;
 mod map;
+mod retention;
 mod security;
 
 use std::{collections::HashMap, str::FromStr};
@@ -23,8 +24,10 @@ use super::{
     Registration, Result, Run, ServiceInfo, Status, Store, StoreError, TeamOverview, TokenInfo,
     VersionInfo,
 };
+use super::{BadgePair, Writing};
 use crate::definitions;
 use crate::model::{DatabaseName, Environment, ProviderName, ServiceName, TeamName, Version};
+use crate::verification;
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations/postgres");
 
@@ -329,6 +332,8 @@ async fn delete_service(
     .await?;
     // Children first; the findings and the calls go with their parents.
     for statement in [
+        "DELETE FROM verification_latest WHERE run_id IN
+             (SELECT id FROM verification_runs WHERE service = $1)",
         "DELETE FROM verification_runs WHERE service = $1",
         "DELETE FROM publications WHERE service = $1",
         "DELETE FROM deployments WHERE service = $1",
@@ -435,109 +440,26 @@ impl Store for PgStore {
         document: &Value,
         token_id: i64,
     ) -> Result<()> {
-        let mut tx = token_write(&self.pool, service, token_id).await?;
-        sqlx::query(
-            "INSERT INTO service_versions (service, version) VALUES ($1, $2)
-             ON CONFLICT (service, version) DO NOTHING",
-        )
-        .bind(service.as_str())
-        .bind(version.as_str())
-        .execute(&mut *tx)
-        .await?;
-        let digest = definitions::digest(document);
-        let previous = previous(&mut tx, service.as_str(), version.as_str(), publication).await?;
-        if let Some((Some(old), None)) = &previous
-            && definitions::digest(old) == digest
-        {
-            // Published before the digests were kept: it gets one now, and nothing else.
-            set_digest(
-                &mut tx,
-                service.as_str(),
-                version.as_str(),
-                publication,
-                &digest,
-            )
-            .await?;
-            tx.commit().await?;
-            return Ok(());
-        }
-        let replaced = match previous {
-            Some((_, Some(old))) if old == digest => return Ok(()),
-            Some((Some(old), None)) => Some(definitions::digest(&old)),
-            Some((_, old)) => old,
-            None => None,
-        };
-        let (kind, provider) = match publication {
-            Publication::Endpoints => ("endpoints", None),
-            Publication::Clients => ("clients", None),
-            Publication::External(provider) => ("external_swagger", Some(provider.as_str())),
-        };
-        let write = match publication {
-            Publication::Endpoints => sqlx::query(
-                "UPDATE service_versions SET endpoints = $3, endpoints_at = now()
-                  WHERE service = $1 AND version = $2",
-            ),
-            Publication::Clients => sqlx::query(
-                "UPDATE service_versions SET clients = $3, clients_at = now()
-                  WHERE service = $1 AND version = $2",
-            ),
-            Publication::External(_) => sqlx::query(
-                "INSERT INTO external_swaggers (service, version, document, provider)
-                 VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (service, version, provider)
-                 DO UPDATE SET document = EXCLUDED.document, updated_at = now()",
-            ),
-        };
-        let mut write = write
-            .bind(service.as_str())
-            .bind(version.as_str())
-            .bind(document);
-        if let Some(provider) = provider {
-            write = write.bind(provider);
-        }
-        write.execute(&mut *tx).await?;
-        set_digest(
-            &mut tx,
-            service.as_str(),
-            version.as_str(),
+        self.store_definition(
+            service,
+            version,
             publication,
-            &digest,
+            document,
+            Writing::Token(token_id),
         )
-        .await?;
-        if let Some(old) = replaced {
-            let team: String = sqlx::query_scalar(
-                "SELECT t.name FROM teams t JOIN api_tokens a ON a.team_id = t.id WHERE a.id = $1",
-            )
-            .bind(token_id)
-            .fetch_one(&mut *tx)
-            .await?;
-            let event = AuditEvent::version_changed(
-                &team,
-                token_id,
-                service.as_str(),
-                version.as_str(),
-                publication,
-                &old,
-                &digest,
-            );
-            security::insert_audit(&mut *tx, &event).await?;
-        }
-        if *publication == Publication::Clients {
-            map::record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
-        }
-        sqlx::query(
-            "INSERT INTO publications (service, version, kind, provider, token_id)
-             VALUES ($1, $2, $3, $4, $5)",
-        )
-        .bind(service.as_str())
-        .bind(version.as_str())
-        .bind(kind)
-        .bind(provider)
-        .bind(token_id)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
+        .await
+    }
+
+    async fn import_endpoints(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        document: &Value,
+        username: &str,
+    ) -> Result<()> {
+        let writer = Writing::Account(username);
+        self.store_definition(service, version, &Publication::Endpoints, document, writer)
+            .await
     }
 
     async fn deploy(
@@ -790,17 +712,213 @@ impl Store for PgStore {
         .bind(column(|f| Some(f.message.as_str())))
         .execute(&mut *tx)
         .await?;
+        for ((consumer, provider), failed) in verification::pairs(findings) {
+            sqlx::query(
+                "INSERT INTO verification_latest (consumer, provider, run_id, failed)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (consumer, provider)
+                 DO UPDATE SET run_id = EXCLUDED.run_id, failed = EXCLUDED.failed,
+                               created_at = now()
+                  WHERE verification_latest.run_id < EXCLUDED.run_id",
+            )
+            .bind(consumer)
+            .bind(provider)
+            .bind(id)
+            .bind(failed)
+            .execute(&mut *tx)
+            .await?;
+        }
         tx.commit().await?;
         Ok(id)
     }
 
     async fn runs(&self, service: &ServiceName, limit: i64) -> Result<Vec<Run>> {
+        self.run_rows(service, 0, limit).await
+    }
+
+    async fn runs_page(
+        &self,
+        service: &ServiceName,
+        offset: i64,
+        limit: i64,
+    ) -> Result<(Vec<Run>, i64)> {
+        let total: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM verification_runs WHERE service = $1")
+                .bind(service.as_str())
+                .fetch_one(&self.pool)
+                .await?;
+        Ok((self.run_rows(service, offset, limit).await?, total))
+    }
+
+    async fn badge_pairs(&self, service: &ServiceName) -> Result<Vec<BadgePair>> {
+        let names = self.names_of(service).await?;
+        let rows = sqlx::query(
+            "SELECT consumer, run_id, failed FROM verification_latest
+              WHERE provider = ANY($1)",
+        )
+        .bind(&names)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok((
+                row.try_get("consumer")?,
+                row.try_get("run_id")?,
+                row.try_get("failed")?,
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
+        Ok(verification::latest_per_consumer(rows))
+    }
+}
+
+impl PgStore {
+    /// One publication, whoever makes it.
+    async fn store_definition(
+        &self,
+        service: &ServiceName,
+        version: &Version,
+        publication: &Publication,
+        document: &Value,
+        writer: Writing<'_>,
+    ) -> Result<()> {
+        // The token of a build, or the account of a browser import.
+        let (mut tx, token_id, account_id) = match writer {
+            Writing::Token(token_id) => {
+                let tx = token_write(&self.pool, service, token_id).await?;
+                (tx, Some(token_id), None)
+            }
+            Writing::Account(username) => {
+                let mut tx = self.pool.begin().await?;
+                map::ensure_service(&mut tx, service.as_str()).await?;
+                lock_service(&mut tx, service.as_str()).await?;
+                let id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
+                    .bind(username)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .ok_or(StoreError::Unknown("user"))?;
+                (tx, None, Some(id))
+            }
+        };
+        sqlx::query(
+            "INSERT INTO service_versions (service, version) VALUES ($1, $2)
+             ON CONFLICT (service, version) DO NOTHING",
+        )
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .execute(&mut *tx)
+        .await?;
+        let digest = definitions::digest(document);
+        let previous = previous(&mut tx, service.as_str(), version.as_str(), publication).await?;
+        if let Some((Some(old), None)) = &previous
+            && definitions::digest(old) == digest
+        {
+            // Published before the digests were kept: it gets one now, and nothing else.
+            set_digest(
+                &mut tx,
+                service.as_str(),
+                version.as_str(),
+                publication,
+                &digest,
+            )
+            .await?;
+            tx.commit().await?;
+            return Ok(());
+        }
+        let replaced = match previous {
+            Some((_, Some(old))) if old == digest => return Ok(()),
+            Some((Some(old), None)) => Some(definitions::digest(&old)),
+            Some((_, old)) => old,
+            None => None,
+        };
+        let (kind, provider) = match publication {
+            Publication::Endpoints => ("endpoints", None),
+            Publication::Clients => ("clients", None),
+            Publication::External(provider) => ("external_swagger", Some(provider.as_str())),
+        };
+        let write = match publication {
+            Publication::Endpoints => sqlx::query(
+                "UPDATE service_versions SET endpoints = $3, endpoints_at = now()
+                  WHERE service = $1 AND version = $2",
+            ),
+            Publication::Clients => sqlx::query(
+                "UPDATE service_versions SET clients = $3, clients_at = now()
+                  WHERE service = $1 AND version = $2",
+            ),
+            Publication::External(_) => sqlx::query(
+                "INSERT INTO external_swaggers (service, version, document, provider)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (service, version, provider)
+                 DO UPDATE SET document = EXCLUDED.document, updated_at = now()",
+            ),
+        };
+        let mut write = write
+            .bind(service.as_str())
+            .bind(version.as_str())
+            .bind(document);
+        if let Some(provider) = provider {
+            write = write.bind(provider);
+        }
+        write.execute(&mut *tx).await?;
+        set_digest(
+            &mut tx,
+            service.as_str(),
+            version.as_str(),
+            publication,
+            &digest,
+        )
+        .await?;
+        if let Some(old) = replaced {
+            let actor = match writer {
+                Writing::Token(token_id) => {
+                    let team: String = sqlx::query_scalar(
+                        "SELECT t.name FROM teams t JOIN api_tokens a ON a.team_id = t.id
+                          WHERE a.id = $1",
+                    )
+                    .bind(token_id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+                    Actor::Team(team, token_id)
+                }
+                Writing::Account(username) => Actor::Account(username.to_owned()),
+            };
+            let event = AuditEvent::replaced(
+                &actor,
+                service.as_str(),
+                version.as_str(),
+                &publication.words(),
+                &old,
+                &digest,
+            );
+            security::insert_audit(&mut *tx, &event).await?;
+        }
+        if *publication == Publication::Clients {
+            map::record_calls(&mut tx, service.as_str(), version.as_str(), document).await?;
+        }
+        sqlx::query(
+            "INSERT INTO publications (service, version, kind, provider, token_id, account_id)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(service.as_str())
+        .bind(version.as_str())
+        .bind(kind)
+        .bind(provider)
+        .bind(token_id)
+        .bind(account_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn run_rows(&self, service: &ServiceName, offset: i64, limit: i64) -> Result<Vec<Run>> {
         let runs = sqlx::query(
             "SELECT id, version, environment, outcome, created_at FROM verification_runs
-              WHERE service = $1 ORDER BY id DESC LIMIT $2",
+              WHERE service = $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
         )
         .bind(service.as_str())
         .bind(limit)
+        .bind(offset)
         .fetch_all(&self.pool)
         .await?;
         let mut runs: Vec<Run> = runs

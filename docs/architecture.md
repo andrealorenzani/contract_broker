@@ -21,6 +21,7 @@ flowchart LR
   Pipeline[CI pipeline] -- "PUT deployment (team token)" --> B
   Browser[Browser] -- "sign in, configuration page (session)" --> B
   Browser -- "read pages (reader or higher)" --> B
+  Browser -- "import of a definition file (any writer or administrator, session, 1.2.0)" --> B
   Operator[Operator, shell] -- "admin and config commands" --> DB
   Desktop[Double click: launcher, loopback HTTPS with a local certificate] --> B
   Assistant[MCP client] -- "/mcp (team token in header)" --> B
@@ -35,13 +36,13 @@ flowchart LR
 - [Accounts and sign-in](architecture-accounts.md) (0.1.0): users, roles, passwords, sessions, the first administrator.
 - [Configuration page and administration API](architecture-config-page.md) (0.1.0): pages, JSON API, rights, settings.
 - [Transport and TLS](architecture-transport.md) (0.1.0; 0.6.1 rule in [listeners](architecture-listeners.md)): HTTPS with a certificate and key, the plain listener on `127.0.0.1` only (0.6.1), cookie flags, start-up checks; the launcher's HTTPS with a local certificate (0.2.0).
-- [Certificate command](architecture-certificate.md) (0.6.1; 1.0.1 planned: configuration-page certificate form, renewal with the same key, reload, key-file rules on Windows and in containers).
+- [Certificate command](architecture-certificate.md) (0.6.1; 1.0.1: configuration-page certificate form, renewal with the same key, reload, key-file rules on Windows and in containers).
 - [Container image](architecture-container.md) (0.1.0): Dockerfile, mounted certificate, publication to the GitHub Container Registry.
-- [Maven plugin](architecture-plugin.md): modules, bytecode analysis, publication and verification flow (1.0.1 planned: shared runner, several trust files).
-- [Gradle plugin and Kotlin](architecture-build-tools.md) (1.0.1, planned): the Gradle plugin with its publish and verify tasks, the runner module, the marker artefact, Kotlin from compiled classes.
-- [API versions and republication](architecture-versions.md) (1.0.1, planned): the API version inferred from the path, the digest rule for a publication that is sent again.
+- [Maven plugin](architecture-plugin.md): modules, bytecode analysis, publication and verification flow (1.0.1: shared runner, several trust files).
+- [Gradle plugin and Kotlin](architecture-build-tools.md) (1.0.1): the Gradle plugin with its publish and verify tasks, the runner module, the marker artefact, Kotlin from compiled classes.
+- [API versions and republication](architecture-versions.md) (1.0.1): the API version inferred from the path, the digest rule for a publication that is sent again.
 - [Start, database set-up and settings](architecture-start.md) (0.2.0): double click starts the interface in the browser, the database set-up, the settings file, the no-database state.
-- [Aliases, interaction map and faulty services](architecture-map.md) (0.2.0; 1.0.1 planned: outage over MCP): `@ContractServiceName`, the map, faults, notifications, the MCP endpoint.
+- [Aliases, interaction map and faulty services](architecture-map.md) (0.2.0; 1.0.1: outage over MCP): `@ContractServiceName`, the map, faults, notifications, the MCP endpoint.
 - [Example and Maven Central](architecture-distribution.md) (0.2.0): the example folder, the Central Portal publication and the owner's set-up.
 - [Database engines](architecture-storage.md) (0.3.0): six database engines and the memory store, creation of a missing database, TLS and secrets, the key-value layout, the memory rule and the decided questions (AWS credentials, memory on a shared server).
 - [Outages and severity](architecture-outage.md) (0.3.0): the outage endpoint, the affected-components answer, the severity of calls, the client field.
@@ -52,19 +53,23 @@ flowchart LR
 - [Listeners](architecture-listeners.md) (0.4.0; 0.6.1 rule): HTTPS main listener on every address, optional plain listener on `127.0.0.1` only, the peer rule by connection (0.6.1 replaces the 0.4.0 allow-list).
 - [Libraries](architecture-libraries.md) (0.5.0, built): Apache Camel 4 routes and REST DSL, Apache HttpClient 5 and Retrofit calls, bytecode models and their limits.
 - [Local use](architecture-localhost.md) (0.6.1): HTTPS on `localhost`, plain HTTP on `127.0.0.1` only, the command's certificate, the plugin's CA file.
-- [Standalone Camel and XML routes](architecture-camel.md) (0.6.0; 1.0.1 planned: YAML routes, Camel 3 standalone, camel-ahc): which projects the plugin accepts, Camel 4 without Spring Boot, Camel XML route files and their provider link.
+- [Standalone Camel and XML routes](architecture-camel.md) (0.6.0; 1.0.1: YAML routes, Camel 3 standalone, camel-ahc): which projects the plugin accepts, Camel 4 without Spring Boot, Camel XML route files and their provider link.
 - [Splash screen](architecture-splash.md) (0.6.0): the splash on every page once per browser per version, the picture and the changes embedded at build time.
 - [Community documents and project page](architecture-page.md) (0.6.0): the GitHub community files, the static project page in `github_page/`, its pictures and the Pages workflow.
+- [Service page and verification runs](architecture-service-page.md) (1.2.0): the test badge, the five-run section, the runs page, the expandable sections, the reference buttons.
+- [Retention](architecture-retention.md) (1.2.0): the latest-run summary, the retention settings and pass, the audit history it deletes.
+- [Paging](architecture-paging.md) (1.2.0): the `page` and `size` parameters of the REST lists, the total header, the configuration lists.
+- [External APIs in bulk](architecture-external.md) (1.2.0): undeclared providers listed in the build, the folder of definitions, the browser import.
 
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
-- [Hardening](architecture-hardening.md) (0.4.1; 1.0.1 planned: sign-in limit per address, trusted proxies, set-up token): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, browser and measurement checks; measured results in [measures](architecture-measures.md).
+- [Hardening](architecture-hardening.md) (0.4.1; 1.0.1: sign-in limit per address, trusted proxies, set-up token): login and registration limits, database TLS rule, audit of configuration changes, certificate reload and expiry, health route and container check, pinned images, supply-chain gate, plugin relocation and CA file, browser and measurement checks; measured results in [measures](architecture-measures.md).
 
 ## Main technical decisions
 
 - Broker in Rust with axum, tokio and sqlx (PostgreSQL); the plugin in Java with ASM for bytecode, Jackson for JSON and the JDK HTTP client.
 - Static analysis reads `.class` bytes from `target/classes` and the compile classpath. No class is loaded, so no static initialiser of the analysed project runs.
-- External API files may be Swagger 2.0 or OpenAPI 3.0/3.1, JSON or YAML: the plugin converts them to OpenAPI 3.x before the upload, so the broker stores one format (the conversion may change types or names; users are told).
+- External API files may be Swagger 2.0 or OpenAPI 3.0/3.1, JSON or YAML: the plugin converts them to OpenAPI 3.x before the upload, so the broker stores one format (the conversion may change types or names; users are told). From 1.2.0 the browser import converts Swagger 2.0 in the broker with the same rules (ADR-236).
 - The broker resolves counterpart versions (deployed in the environment, else latest published), so the plugin receives one answer per counterpart.
 - Team tokens are random 256-bit values shown once; the broker stores only their SHA-256 hash; one active token per team (ADR-036).
 - External API files declared in the POM win at verification time over the file stored in the broker, with no fallback when the declared file is unusable (ADR-034).
@@ -86,8 +91,10 @@ flowchart LR
 
 - 0.6.1: every connection that leaves the machine is HTTPS; plain HTTP only on `127.0.0.1` (opt-in); the broker starts only with a certificate and key, which `contract_broker certificate` makes; one broker-URL rule for the plugin and the decorations (ADR-169 to ADR-179; [listeners](architecture-listeners.md), [certificate](architecture-certificate.md)).
 
-- 1.0.1 (planned; ADR-182 to ADR-201): certificates from the configuration page (form, renewal with the same authority key, reload); key-file rules for Windows and containers; set-up token kept out of arguments and URLs; administrators never locked by the account rule, a per-address sign-in limit, trusted proxies; API versions read from the path; a repeated publication writes only a change; Camel YAML, Camel 3 standalone and camel-ahc in the plugin; a Gradle plugin (Groovy and Kotlin scripts) on a shared runner module; outage declared over MCP. No new runtime dependency in the broker except `windows-sys` on Windows; Java adds the Gradle API (compile-only) and `kotlinx-metadata-jvm`.
+- 1.0.1 (ADR-182 to ADR-201): certificates from the configuration page (form, renewal with the same authority key, reload); key-file rules for Windows and containers; set-up token kept out of arguments and URLs; administrators never locked by the account rule, a per-address sign-in limit, trusted proxies; API versions read from the path; a repeated publication writes only a change; Camel YAML, Camel 3 standalone and camel-ahc in the plugin; a Gradle plugin (Groovy and Kotlin scripts) on a shared runner module; outage declared over MCP. No new runtime dependency in the broker except `windows-sys` on Windows; Java adds the Gradle API (compile-only) and `kotlinx-metadata-jvm`.
 
-- 1.1.0 (planned; ADR-202 to ADR-220): the interface redesign (side menus per entry, one page per configuration area, Swagger-style OpenAPI reference rendered by the broker, service page with fault details and icon-marked verification results, light and dark themes); fault severity and description stored with the fault; security gate with yanked crates and one TLS provider; examples over HTTPS; engine feature flags; aggregate Java coverage.
+- 1.1.0 (ADR-202 to ADR-220): the interface redesign (side menus per entry, one page per configuration area, Swagger-style OpenAPI reference rendered by the broker, service page with fault details and icon-marked verification results, light and dark themes); fault severity and description stored with the fault; security gate with yanked crates and one TLS provider; examples over HTTPS; engine feature flags; aggregate Java coverage.
+
+- 1.2.0 (ADR-221 to ADR-237): the service page with a test badge from the latest run per consumer and provider, native expandable sections and a runs page; retention of verification runs and of the audit history, off by default and set on its own configuration area; paged REST lists and configuration lists (total in a header); undeclared providers listed in the build, a folder of definitions; a browser import (any writer or administrator) that makes an uploaded Swagger 2.0 or OpenAPI file the service's definition of the chosen version, Swagger 2.0 converted by the broker with the plugin's rules (ADR-236); one new runtime crate, a YAML parser for the import (ADR-237).
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

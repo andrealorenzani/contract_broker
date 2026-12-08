@@ -1,4 +1,4 @@
-# Architecture: Gradle plugin and Kotlin (1.0.1, planned)
+# Architecture: Gradle plugin and Kotlin (1.0.1)
 
 Business rules: [build tools, REQ-164 and REQ-165](business-build-tools.md); the rules applied are REQ-010 to REQ-024 (Gradle) and REQ-012 to REQ-014 (Kotlin). Decisions ADR-197 to ADR-200. The Maven plugin's modules are in [plugin](architecture-plugin.md).
 

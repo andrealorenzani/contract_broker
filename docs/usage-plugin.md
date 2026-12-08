@@ -40,7 +40,7 @@ Install the libraries of this repository once, as in the [README](../README.md#i
 - `brokerUrl` is the address of the broker (required). It must start with `https://`. The one exception is plain `http://127.0.0.1` (this machine), where the build log says once that the token travels without encryption on this machine; any other plain `http://` URL, including `http://localhost`, stops the build with a message that names the rule. The property `contractbroker.allowInsecureHttp` is removed: when it is set, the build warns that it has no effect.
 - `environment` is required by `verify`: the name of the environment the contracts describe, such as `test`.
 - The service name is the artifact id, unless `serviceName` says otherwise. The first `verify` or `publish` registers the service to the team of the token.
-- The other settings are the checks (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker`: `fail`, `warn` or `ignore`, `fail` by default), `publishBranch` (`main` by default), `externalSwaggers`, `timeoutSeconds` and `skip`. All settings are in [plugin settings](code-plugin.md#using-the-plugin).
+- The other settings are the checks (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker`: `fail`, `warn` or `ignore`, `fail` by default), `publishBranch` (`main` by default), `externalSwaggers`, `externalSwaggerDirectory` (a folder inside the project with one definition file per provider, named after it; a file declared in `externalSwaggers` wins), `timeoutSeconds` and `skip`. The `undeclaredProvider` setting is retired: a build that sets it gets a warning and the setting is ignored. All settings are in [plugin settings](code-plugin.md#using-the-plugin).
 
 ## Token
 
@@ -70,7 +70,7 @@ Each switch below stops a goal or a finding. Keep the goals running by not setti
 | packaging `pom` | both goals do nothing (a project without code) | use a packaging that has code |
 | `-Dcontractbroker.publish=false` | `publish` does nothing: "Publication is switched off." | remove the switch |
 | a branch other than `contractbroker.publishBranch` (default `main`) | `publish` does nothing; with no readable branch (detached HEAD) it warns | build on the `main` branch, or force it with `-Dcontractbroker.branch=main` |
-| a check set to `warn` or `ignore` (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker`) | the finding no longer fails the build | keep the default `fail` |
+| a check set to `warn` or `ignore` (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker`) | the finding no longer fails the build | keep the default `fail` |
 | the lifecycle | `mvn test` runs `verify` only; `mvn package` and `mvn install` run both; `-DskipTests` and `-Dmaven.test.skip` do not skip either goal; a lifecycle that stops before `test` runs neither | run `mvn install` and look for both goals in the build log |
 
 There is no offline mode: a goal that needs the broker and cannot reach it fails, unless `unreachableBroker` is `warn` or `ignore`.
@@ -155,12 +155,13 @@ The `contractBroker` block sets the extension. Each setting can also come from a
 | `brokerUrl` | `contractbroker.url` | none; the URL rules of the Maven plugin apply (the shared runner) |
 | `serviceName` | `contractbroker.serviceName` | the project name |
 | `environment` | `contractbroker.environment` | none |
-| `brokenContract`, `unannotatedCall`, `unresolvedCall`, `undeclaredProvider`, `unreachableBroker` | `contractbroker.` and the same name | `fail` (`fail`, `warn` or `ignore`) |
+| `brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker` | `contractbroker.` and the same name | `fail` (`fail`, `warn` or `ignore`) |
 | `publishBranch` | `contractbroker.publishBranch` | `main` |
 | `publish` | `contractbroker.publish` | `true`; `false` switches publication off |
 | `branch` | `contractbroker.branch` | the branch read from `.git/HEAD` |
 | `externalProviders` | none (block only) | empty |
 | `externalSwaggers` | none (block only): provider name to file path | empty |
+| `externalSwaggerDirectory` | `contractbroker.externalSwaggerDirectory` | none; a folder inside the project with one `.json`, `.yaml` or `.yml` file per provider, named after it | empty |
 | `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
 | `caCertificate` | `contractbroker.caCertificate` | none; PEM or DER files separated by commas, trusted besides the JDK's authorities |
 

@@ -120,7 +120,7 @@ The no-command launcher (REQ-046) always serves HTTPS on its loopback listener, 
 - Safari may refuse the `Secure` cookie over the plain loopback listener (ADR-178; to verify on a Mac before release).
 - HSTS keeps browsers on HTTPS for a year after the last HTTPS response of the main listener, also for `localhost`.
 
-## 1.0.1 (planned): loopback switch and key files
+## 1.0.1: loopback switch and key files
 
 - Plain HTTP on `127.0.0.1` stays an opt-in listener, off by default (already so in the code: `--http-listen` or `CONTRACTBROKER_HTTP_LISTEN` must be set); 1.0.1 adds the tests of the default and rewrites the business texts (ADR-190). No other address is accepted for it.
 - The key-file check moves to `transport/key_check.rs`: Unix host unchanged; container relaxed when the owner differs (ADR-185); Windows through the security API (ADR-186, `transport/windows_acl.rs`, `cfg(windows)`).

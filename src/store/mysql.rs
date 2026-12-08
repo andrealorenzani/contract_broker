@@ -22,6 +22,14 @@ const INSERT_IGNORE: &str = "INSERT IGNORE INTO";
 // The upsert takes the exclusive lock at once: no deadlock between two attempts.
 const LOCK_LIMIT: &str = "INSERT INTO limits (name, state, expires_at) VALUES (?, '', 0)
     ON DUPLICATE KEY UPDATE name = name";
+// `run_id` is assigned last: the other columns are compared with the stored one.
+const UPSERT_LATEST: &str = "INSERT INTO verification_latest
+        (consumer, provider, run_id, failed, created_at) VALUES (?, ?, ?, ?, ?) AS n
+    ON DUPLICATE KEY UPDATE
+        failed = IF(verification_latest.run_id < n.run_id, n.failed, verification_latest.failed),
+        created_at = IF(verification_latest.run_id < n.run_id,
+                        n.created_at, verification_latest.created_at),
+        run_id = GREATEST(verification_latest.run_id, n.run_id)";
 const UPSERT_EXTERNAL: &str = "INSERT INTO external_swaggers
         (service, version, provider, document, updated_at) VALUES (?, ?, ?, ?, ?) AS n
     ON DUPLICATE KEY UPDATE document = n.document, updated_at = n.updated_at";

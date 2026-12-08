@@ -544,6 +544,7 @@ pub fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
         .route("/", get(index::<S>))
         .route("/services/{service}", get(service::service_page::<S>))
+        .route("/services/{service}/runs", get(service::runs_page::<S>))
         .route("/history", get(async || Redirect::to("/history/outages")))
         .route("/history/outages", get(outages_page::<S>))
         .route("/history/broken", get(broken_page::<S>))

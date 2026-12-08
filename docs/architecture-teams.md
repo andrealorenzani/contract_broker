@@ -6,7 +6,7 @@ Business rules: [teams and services](business-broker.md) (REQ-030, REQ-031, REQ-
 
 - A team's write token identifies the team. Every service belongs to one team: the team whose token registered it.
 - `services.team_id` (nullable) holds the owner. The grant table `team_services` is dropped: there are no grants (ADR-102).
-- A write (publish, deployment, external file, verification, alias, fault, outage) needs a token whose team owns the service; otherwise 403. A write to a service that does not exist is 404: only the registration route creates a service, for the token team (user answer Q1, REFINE 1).
+- A write (publish, deployment, external file, verification, alias, fault, outage) needs a token whose team owns the service; otherwise 403. A write to a service that does not exist is 404: the registration route creates a service for the token team (user answer Q1, REFINE 1); the only other creator is the browser import of 1.2.0, which creates an unowned service (ADR-233).
 - Migration of existing data (ADR-104): each service takes the team with the lowest id among its former grants. A service with no grant stays unowned.
 
 ## Registration

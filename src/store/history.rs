@@ -180,7 +180,7 @@ pub struct FailedRun {
     pub findings: Vec<Finding>,
 }
 
-/// The two histories. There is no way to change or remove an entry.
+/// The two histories. There is no way to change an entry, and only retention removes one.
 pub trait HistoryStore: Send + Sync {
     /// Fault and outage events, newest first, older than the cursor `before`.
     fn fault_events(

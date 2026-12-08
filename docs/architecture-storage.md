@@ -92,8 +92,13 @@ The implementation departs from the plan in these points, recorded from the impl
 - 0.4.0 (ADR-119, ADR-113 to ADR-117): owner migrations `0005_owners` (PostgreSQL) and `0002_owners` (MySQL, SQLite); the atomic step `KvBackend::transact` on the key-value engines (replaces the no-multi-item rule of ADR-094 for dependent writes); owner kept in `meta/names` only; team removal and reassignment per engine in [removal](architecture-removal.md).
 - Decision numbers ADR-086 to ADR-099 are listed in the architecture decision log.
 
-## Fault details and engine features (1.1.0, planned)
+## Fault details and engine features (1.1.0)
 
 - Fault details (REQ-169, ADR-208, ADR-209): the current fault row gains `description` (default empty) and `severity` (default `HIGH`, values `WARNING`, `HIGH`, `CRITICAL`) through one migration per SQL engine, with defaults so that existing rows stay valid. Key-value engines add the same two fields to the fault record with defaults. The history of fault changes (`fault_events`) does not change.
 - Engine features (REQ-178, ADR-212): Cargo features `postgres`, `mysql`, `sqlite`, `cassandra`, `dynamodb`, `redis`, all in the default set; the memory store is always compiled. A build with one engine compiles; the release executables keep every engine.
 - DynamoDB endpoints (REQ-174): see [hardening](architecture-hardening.md).
+
+## Verification summary, retention and paging (1.2.0)
+
+- Migrations (next free number per engine: PostgreSQL `0010`, MySQL and SQLite `0007`): table `verification_latest` (the latest run per consumer and provider, backfilled from the runs) and table `retention` (one row, off by default). Key-value engines: records `pairs/<provider>` and `meta/retention`, written in the same `transact` as the run or the setting (ADR-222, ADR-228). The browser import (batch 7) adds the publisher account next to the token: `account_id`, nullable, with `token_id` nullable and one of the two set (PostgreSQL `0011`, MySQL and SQLite `0008`; ADR-235).
+- Retention deletes in batches of at most 1,000 rows on SQL engines (key-value engines: one call per pass, as built), from the runs and the history tables; the rules are in [retention](architecture-retention.md). Paging of the lists and the total header: [paging](architecture-paging.md).

@@ -72,6 +72,12 @@ test.describe("the pages of a signed-in administrator", () => {
       "#certificate-status",
       "#reload-certificate",
     ], "#certificate-rows tr"],
+    ["retention", "Retention", [
+      "#retention-settings [name=enabled]",
+      "#retention-settings [name=runMonths]",
+      "#retention-settings [name=runLimit]",
+      "#retention-settings [name=historyMonths]",
+    ], "#retention-settings"],
   ];
 
   test("the configuration entry has a side menu with one page per area", async ({ page }) => {

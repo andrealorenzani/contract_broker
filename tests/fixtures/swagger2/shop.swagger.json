@@ -1,0 +1,99 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Shop",
+    "version": "1.4.0",
+    "description": "The shop API",
+    "termsOfService": "terms",
+    "contact": {"name": "Team", "email": "team@example.org", "url": "example.org/team"},
+    "license": {"name": "MIT", "url": "example.org/mit"},
+    "x-owner": "red"
+  },
+  "host": "shop.example.org",
+  "basePath": "/api",
+  "schemes": ["https", "http"],
+  "consumes": ["application/json"],
+  "produces": ["application/json", "application/xml"],
+  "tags": [{"name": "orders", "description": "Orders", "externalDocs": {"url": "example.org/o", "description": "more"}}],
+  "externalDocs": {"url": "example.org/docs"},
+  "paths": {
+    "/orders/{id}": {
+      "parameters": [{"name": "id", "in": "path", "required": true, "type": "integer", "format": "int64"}],
+      "get": {
+        "tags": ["orders"],
+        "summary": "One order",
+        "description": "Reads an order",
+        "operationId": "getOrder",
+        "externalDocs": {"url": "example.org/get"},
+        "deprecated": true,
+        "parameters": [
+          {"name": "fields", "in": "query", "type": "array", "items": {"type": "string"}, "collectionFormat": "csv"},
+          {"name": "tags", "in": "query", "type": "array", "items": {"type": "string"}, "collectionFormat": "multi"},
+          {"name": "ids", "in": "query", "type": "array", "items": {"type": "integer"}, "collectionFormat": "pipes"},
+          {"name": "words", "in": "query", "type": "array", "items": {"type": "string"}, "collectionFormat": "ssv"},
+          {"name": "limit", "in": "query", "type": "integer", "format": "int32", "minimum": 1, "maximum": 100, "default": 20, "description": "page size"},
+          {"name": "state", "in": "query", "type": "string", "enum": ["open", "closed"]},
+          {"name": "X-Trace", "in": "header", "type": "string", "required": false, "maxLength": 40, "minLength": 1, "pattern": "^[a-z]+$"},
+          {"$ref": "#/parameters/Lang"}
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "schema": {"$ref": "#/definitions/Order"},
+            "headers": {"X-Rate": {"type": "integer", "format": "int32", "description": "left"}},
+            "examples": {"application/json": {"id": 1}}
+          },
+          "404": {"$ref": "#/responses/Missing"},
+          "default": {"description": "other"}
+        }
+      },
+      "put": {
+        "parameters": [{"name": "body", "in": "body", "required": true, "description": "the order", "schema": {"$ref": "#/definitions/Order"}}],
+        "responses": {"204": {"description": "done"}},
+        "security": [{"key": []}, {"oauth": ["write"]}]
+      },
+      "delete": {"produces": ["text/plain"], "responses": {"200": {"description": "ok", "schema": {"type": "array", "items": {"$ref": "#/definitions/Item"}}}}, "x-audit": true}
+    },
+    "/orders": {
+      "post": {
+        "consumes": ["application/xml"],
+        "parameters": [{"$ref": "#/parameters/NewOrder"}],
+        "responses": {"201": {"description": "made", "schema": {"type": "object", "additionalProperties": {"type": "integer"}}}}
+      }
+    }
+  },
+  "parameters": {
+    "Lang": {"name": "lang", "in": "query", "type": "string"},
+    "NewOrder": {"name": "order", "in": "body", "schema": {"$ref": "#/definitions/Order"}}
+  },
+  "responses": {"Missing": {"description": "no such thing", "schema": {"$ref": "#/definitions/Error"}}},
+  "definitions": {
+    "Order": {
+      "type": "object",
+      "description": "An order",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "integer", "format": "int64", "readOnly": true},
+        "state": {"type": "string", "enum": ["open", "closed"], "default": "open"},
+        "lines": {"type": "array", "items": {"$ref": "#/definitions/Item"}, "minItems": 1, "uniqueItems": true},
+        "note": {"type": "string", "x-nullable": true, "example": "call first"},
+        "meta": {"type": "object", "additionalProperties": true},
+        "at": {"type": "string", "format": "date-time"},
+        "total": {"type": "number", "format": "double", "minimum": 0, "exclusiveMinimum": true, "multipleOf": 0.5}
+      }
+    },
+    "Item": {"type": "object", "properties": {"sku": {"type": "string"}, "qty": {"type": "integer"}}, "xml": {"name": "item"}},
+    "Special": {"allOf": [{"$ref": "#/definitions/Item"}, {"type": "object", "properties": {"extra": {"type": "boolean"}}}]},
+    "Pet": {"type": "object", "discriminator": "kind", "required": ["kind"], "properties": {"kind": {"type": "string"}}},
+    "Error": {"type": "object", "title": "Problem", "properties": {"message": {"type": "string"}}}
+  },
+  "securityDefinitions": {
+    "basic": {"type": "basic", "description": "user and password"},
+    "key": {"type": "apiKey", "name": "X-Key", "in": "header"},
+    "oauth": {"type": "oauth2", "flow": "accessCode", "authorizationUrl": "example.org/auth", "tokenUrl": "example.org/token", "scopes": {"write": "change things"}},
+    "implicit": {"type": "oauth2", "flow": "implicit", "authorizationUrl": "example.org/auth", "scopes": {}},
+    "app": {"type": "oauth2", "flow": "application", "tokenUrl": "example.org/token", "scopes": {"read": "read"}},
+    "password": {"type": "oauth2", "flow": "password", "tokenUrl": "example.org/token", "scopes": {"read": "read"}}
+  },
+  "security": [{"basic": []}]
+}

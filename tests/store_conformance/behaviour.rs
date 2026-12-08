@@ -14,9 +14,9 @@ use contract_broker::{
         Version,
     },
     store::{
-        AccountStore, Actor, AdminStore, AnyStore, AuditEvent, AuditKind, DocumentKind, EventKind,
-        HistoryStore, MapStore, NewRun, NewSession, Publication, Registration, SecurityStore,
-        Store, StoreError,
+        AccountStore, Actor, AdminStore, AnyStore, AuditEvent, AuditKind, BadgePair, DocumentKind,
+        EventKind, HistoryStore, MapStore, NewRun, NewSession, Publication, Registration,
+        RetentionPolicy, RetentionStore, SecurityStore, Store, StoreError,
     },
     throttle,
 };
@@ -1160,4 +1160,211 @@ pub async fn survived(store: &AnyStore) {
         let found = store.failed_runs(Some(&name), None, 100).await.unwrap();
         assert_eq!(found.len(), failed, "{name}");
     }
+}
+
+/// The summaries behind the test badge, pages of runs, a browser import and the deletions of
+/// retention. It empties the histories, so it runs after [`survived`].
+// covers: REQ-182, REQ-185, REQ-189, REQ-190, REQ-193
+pub async fn retention(store: &AnyStore) {
+    assert_eq!(
+        store.retention_policy().await.unwrap(),
+        RetentionPolicy::default()
+    );
+    let policy = RetentionPolicy {
+        enabled: true,
+        run_months: 3,
+        run_limit: 2,
+        history_months: 4,
+    };
+    for saved in [RetentionPolicy::default(), policy] {
+        store.set_retention_policy(&saved).await.unwrap();
+        assert_eq!(store.retention_policy().await.unwrap(), saved);
+    }
+    summaries(store).await;
+    imports(store).await;
+    deletions(store).await;
+    old_failures(store).await;
+    many_at_once(store).await;
+}
+
+/// One call of each deletion removes more records than a single transaction of any engine holds
+/// (DynamoDB: 100).
+async fn many_at_once(store: &AnyStore) {
+    const MANY: usize = 101;
+    let token = team_with_token(store, "crowd", 230).await;
+    let caller = service("crowd");
+    store.register(&caller, None, token).await.unwrap();
+    let long_ago = Utc::now() - TimeDelta::days(3650);
+    let ahead = Utc::now() + TimeDelta::days(1);
+    for status in ["fail", "pass"] {
+        // The first run names as many providers, so it has as many summaries.
+        for number in 0..MANY {
+            let named = if number == 0 { MANY } else { 1 };
+            let findings: Vec<_> = (0..named)
+                .map(|provider| {
+                    json!({"check": "broken_contract", "status": status, "consumer": "crowd",
+                           "provider": format!("wanted-{provider}"), "message": "m"})
+                })
+                .collect();
+            let run: NewRun = serde_json::from_value(json!({
+                "environment": "dev", "outcome": status, "findings": findings
+            }))
+            .unwrap();
+            store
+                .add_run(&caller, &version("1"), &run, token)
+                .await
+                .unwrap();
+        }
+        let deleted = if status == "fail" {
+            store.prune_history(ahead, 1000).await.unwrap()
+        } else {
+            store.prune_runs(long_ago, 0, 1000).await.unwrap()
+        };
+        assert!(deleted >= MANY as u64, "{status}: {deleted}");
+        assert!(store.runs(&caller, 5).await.unwrap().is_empty(), "{status}");
+        let last = service(&format!("wanted-{}", MANY - 1));
+        store.register(&last, None, token).await.unwrap();
+        assert!(store.badge_pairs(&last).await.unwrap().is_empty());
+    }
+}
+
+async fn summaries(store: &AnyStore) {
+    let token = team_with_token(store, "summary", 210).await;
+    let (caller, provider, alias) = (service("caller"), service("answers"), service("Answers"));
+    store.register(&caller, None, token).await.unwrap();
+    store
+        .register(&provider, Some(&alias), token)
+        .await
+        .unwrap();
+    assert!(store.badge_pairs(&provider).await.unwrap().is_empty());
+    // The latest run of the consumer counts, whether it names the service or its alias.
+    for (named, status, failed) in [
+        ("answers", "pass", false),
+        ("answers", "fail", true),
+        ("Answers", "pass", false),
+        ("Answers", "warn", false),
+        ("answers", "fail", true),
+    ] {
+        let run: NewRun = serde_json::from_value(json!({
+            "environment": "dev", "outcome": status,
+            "findings": [{"check": "broken_contract", "status": status,
+                          "consumer": "caller", "provider": named, "message": "m"}]
+        }))
+        .unwrap();
+        store
+            .add_run(&caller, &version("1"), &run, token)
+            .await
+            .unwrap();
+        let expected = BadgePair {
+            consumer: "caller".into(),
+            failed,
+        };
+        assert_eq!(
+            store.badge_pairs(&provider).await.unwrap(),
+            [expected],
+            "{named} {status}"
+        );
+    }
+    let all = store.runs(&caller, 10).await.unwrap();
+    let (rows, total) = store.runs_page(&caller, 2, 2).await.unwrap();
+    assert_eq!((rows.len(), total), (2, 5));
+    assert_eq!(rows[..], all[2..4]);
+    assert!(store.runs_page(&caller, 5, 2).await.unwrap().0.is_empty());
+}
+
+async fn imports(store: &AnyStore) {
+    let (name, one) = (service("imported"), version("1"));
+    for release in ["1", "2"] {
+        let document = json!({"openapi": "3.0.3", "info": {"version": release}});
+        store
+            .import_endpoints(&name, &one, &document, "admin")
+            .await
+            .unwrap();
+        let stored = store
+            .document(&name, "1", DocumentKind::Endpoints)
+            .await
+            .unwrap();
+        assert_eq!(stored, Some(document));
+    }
+    let listed = store.services().await.unwrap();
+    let imported = listed.iter().find(|s| s.name == "imported").unwrap();
+    assert_eq!(imported.team, None);
+    let changes = store
+        .audit_events(Some(AuditKind::VersionChanged), None, 1)
+        .await
+        .unwrap();
+    assert_eq!(
+        (changes[0].actor_type.as_str(), changes[0].actor.as_str()),
+        ("account", "admin")
+    );
+}
+
+/// The history age deletes the failed runs of a live service, whatever the run rules keep; the
+/// other runs stay.
+async fn old_failures(store: &AnyStore) {
+    let token = team_with_token(store, "ageing", 220).await;
+    let (caller, provider) = (service("ageing"), service("aged"));
+    for name in [&caller, &provider] {
+        store.register(name, None, token).await.unwrap();
+    }
+    for status in ["pass", "warn", "fail", "fail"] {
+        let run: NewRun = serde_json::from_value(json!({
+            "environment": "dev", "outcome": status,
+            "findings": [{"check": "broken_contract", "status": status,
+                          "consumer": "ageing", "provider": "aged", "message": "m"}]
+        }))
+        .unwrap();
+        store
+            .add_run(&caller, &version("1"), &run, token)
+            .await
+            .unwrap();
+    }
+    let failures = async || {
+        let found = store.failed_runs(Some(&caller), None, 10).await.unwrap();
+        found.len()
+    };
+    let long_ago = Utc::now() - TimeDelta::days(3650);
+    drain(|| store.prune_history(long_ago, 3)).await;
+    assert_eq!(failures().await, 2);
+    let ahead = Utc::now() + TimeDelta::days(1);
+    drain(|| store.prune_history(ahead, 3)).await;
+    assert_eq!(failures().await, 0);
+    let left = store.runs(&caller, 10).await.unwrap();
+    assert_eq!(left.len(), 2, "{left:?}");
+    // The summary pointed at a deleted run: the consumer drops out until its next run.
+    assert!(store.badge_pairs(&provider).await.unwrap().is_empty());
+}
+
+/// Calls a deletion until nothing is left, as the retention pass does.
+async fn drain<F: Future<Output = Result<u64, StoreError>>>(mut delete: impl FnMut() -> F) -> u64 {
+    let mut total = 0;
+    loop {
+        let deleted = delete().await.unwrap();
+        total += deleted;
+        if deleted < 3 {
+            return total;
+        }
+    }
+}
+
+async fn deletions(store: &AnyStore) {
+    let (caller, provider) = (service("caller"), service("answers"));
+    let long_ago = Utc::now() - TimeDelta::days(3650);
+    let ahead = Utc::now() + TimeDelta::days(1);
+    // Only the limit applies: two runs of each service stay, with the summary of the latest.
+    assert!(drain(|| store.prune_runs(long_ago, 2, 3)).await >= 3);
+    assert_eq!(store.runs_page(&caller, 0, 10).await.unwrap().1, 2);
+    assert_eq!(store.badge_pairs(&provider).await.unwrap().len(), 1);
+    // Nothing is old enough yet.
+    assert_eq!(drain(|| store.prune_history(long_ago, 3)).await, 0);
+    assert!(!store.fault_events(None, None, 5).await.unwrap().is_empty());
+    assert!(!store.audit_events(None, None, 5).await.unwrap().is_empty());
+    // Everything is: the latest run of a pair goes too.
+    assert!(drain(|| store.prune_runs(ahead, 2, 3)).await >= 2);
+    assert!(store.runs(&caller, 10).await.unwrap().is_empty());
+    assert!(store.badge_pairs(&provider).await.unwrap().is_empty());
+    assert!(drain(|| store.prune_history(ahead, 3)).await > 3);
+    assert!(store.fault_events(None, None, 5).await.unwrap().is_empty());
+    assert!(store.audit_events(None, None, 5).await.unwrap().is_empty());
+    assert!(store.failed_runs(None, None, 5).await.unwrap().is_empty());
 }

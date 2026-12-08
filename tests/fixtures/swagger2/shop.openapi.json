@@ -1,0 +1,432 @@
+{
+  "components" : {
+    "parameters" : {
+      "Lang" : {
+        "in" : "query",
+        "name" : "lang",
+        "schema" : {
+          "type" : "string"
+        }
+      }
+    },
+    "requestBodies" : {
+      "NewOrder" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/Order"
+            }
+          }
+        },
+        "required" : false
+      }
+    },
+    "responses" : {
+      "Missing" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/Error"
+            }
+          },
+          "application/xml" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/Error"
+            }
+          }
+        },
+        "description" : "no such thing"
+      }
+    },
+    "schemas" : {
+      "Error" : {
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "title" : "Problem",
+        "type" : "object"
+      },
+      "Item" : {
+        "properties" : {
+          "qty" : {
+            "type" : "integer"
+          },
+          "sku" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object",
+        "xml" : {
+          "name" : "item"
+        }
+      },
+      "Order" : {
+        "description" : "An order",
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "readOnly" : true,
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Item"
+            },
+            "minItems" : 1,
+            "type" : "array",
+            "uniqueItems" : true
+          },
+          "meta" : {
+            "additionalProperties" : true,
+            "type" : "object"
+          },
+          "note" : {
+            "example" : "call first",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "state" : {
+            "default" : "open",
+            "enum" : [ "open", "closed" ],
+            "type" : "string"
+          },
+          "total" : {
+            "exclusiveMinimum" : true,
+            "format" : "double",
+            "minimum" : 0,
+            "multipleOf" : 0.5,
+            "type" : "number"
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "Pet" : {
+        "discriminator" : {
+          "propertyName" : "kind"
+        },
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
+      "Special" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/Item"
+        }, {
+          "properties" : {
+            "extra" : {
+              "type" : "boolean"
+            }
+          },
+          "type" : "object"
+        } ]
+      }
+    },
+    "securitySchemes" : {
+      "app" : {
+        "flows" : {
+          "clientCredentials" : {
+            "scopes" : {
+              "read" : "read"
+            },
+            "tokenUrl" : "example.org/token"
+          }
+        },
+        "type" : "oauth2"
+      },
+      "basic" : {
+        "description" : "user and password",
+        "scheme" : "basic",
+        "type" : "http"
+      },
+      "implicit" : {
+        "flows" : {
+          "implicit" : {
+            "authorizationUrl" : "example.org/auth",
+            "scopes" : { }
+          }
+        },
+        "type" : "oauth2"
+      },
+      "key" : {
+        "in" : "header",
+        "name" : "X-Key",
+        "type" : "apiKey"
+      },
+      "oauth" : {
+        "flows" : {
+          "authorizationCode" : {
+            "authorizationUrl" : "example.org/auth",
+            "scopes" : {
+              "write" : "change things"
+            },
+            "tokenUrl" : "example.org/token"
+          }
+        },
+        "type" : "oauth2"
+      },
+      "password" : {
+        "flows" : {
+          "password" : {
+            "scopes" : {
+              "read" : "read"
+            },
+            "tokenUrl" : "example.org/token"
+          }
+        },
+        "type" : "oauth2"
+      }
+    }
+  },
+  "externalDocs" : {
+    "url" : "example.org/docs"
+  },
+  "info" : {
+    "contact" : {
+      "email" : "team@example.org",
+      "name" : "Team",
+      "url" : "example.org/team"
+    },
+    "description" : "The shop API",
+    "license" : {
+      "name" : "MIT",
+      "url" : "example.org/mit"
+    },
+    "termsOfService" : "terms",
+    "title" : "Shop",
+    "version" : "1.4.0",
+    "x-owner" : "red"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/orders" : {
+      "post" : {
+        "requestBody" : {
+          "$ref" : "#/components/requestBodies/NewOrder"
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              },
+              "application/xml" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "made"
+          }
+        }
+      }
+    },
+    "/orders/{id}" : {
+      "delete" : {
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/plain" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/Item"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "ok"
+          }
+        },
+        "x-audit" : true
+      },
+      "get" : {
+        "deprecated" : true,
+        "description" : "Reads an order",
+        "externalDocs" : {
+          "url" : "example.org/get"
+        },
+        "operationId" : "getOrder",
+        "parameters" : [ {
+          "explode" : false,
+          "in" : "query",
+          "name" : "fields",
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "style" : "form"
+        }, {
+          "explode" : true,
+          "in" : "query",
+          "name" : "tags",
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "style" : "form"
+        }, {
+          "in" : "query",
+          "name" : "ids",
+          "schema" : {
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "style" : "pipeDelimited"
+        }, {
+          "in" : "query",
+          "name" : "words",
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "style" : "spaceDelimited"
+        }, {
+          "description" : "page size",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "state",
+          "schema" : {
+            "enum" : [ "open", "closed" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Trace",
+          "schema" : {
+            "maxLength" : 40,
+            "minLength" : 1,
+            "pattern" : "^[a-z]+$",
+            "type" : "string"
+          }
+        }, {
+          "$ref" : "#/components/parameters/Lang"
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "example" : {
+                  "id" : 1
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/Order"
+                }
+              },
+              "application/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Order"
+                }
+              }
+            },
+            "description" : "ok",
+            "headers" : {
+              "X-Rate" : {
+                "description" : "left",
+                "schema" : {
+                  "format" : "int32",
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Missing"
+          },
+          "default" : {
+            "content" : { },
+            "description" : "other"
+          }
+        },
+        "summary" : "One order",
+        "tags" : [ "orders" ]
+      },
+      "parameters" : [ {
+        "in" : "path",
+        "name" : "id",
+        "required" : true,
+        "schema" : {
+          "format" : "int64",
+          "type" : "integer"
+        }
+      } ],
+      "put" : {
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Order"
+              }
+            }
+          },
+          "description" : "the order",
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "content" : { },
+            "description" : "done"
+          }
+        },
+        "security" : [ {
+          "key" : [ ]
+        }, {
+          "oauth" : [ "write" ]
+        } ],
+        "x-codegen-request-body-name" : "body"
+      }
+    }
+  },
+  "security" : [ {
+    "basic" : [ ]
+  } ],
+  "servers" : [ {
+    "url" : "https://shop.example.org/api"
+  }, {
+    "url" : "http://shop.example.org/api"
+  } ],
+  "tags" : [ {
+    "description" : "Orders",
+    "externalDocs" : {
+      "description" : "more",
+      "url" : "example.org/o"
+    },
+    "name" : "orders"
+  } ],
+  "x-original-swagger-version" : "2.0"
+}

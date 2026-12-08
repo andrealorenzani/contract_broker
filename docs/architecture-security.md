@@ -91,7 +91,7 @@
 ## Additions in 0.4.0
 
 - **Tampering with ownership**: a write checks the team state, the token and the owner in its own atomic step, so a removed or reassigned team cannot write after the change (ADR-115); the check is in the store, not in the route.
-- **Elevation**: reassignment is for administrators only (REQ-082); removal for writers and administrators (REQ-036, a residual risk below).
+- **Elevation**: reassignment is for administrators only (REQ-082); removal for writers and administrators (REQ-036, a residual risk below). From 1.2.0 a browser import by any writer can replace another team's service definition (owner's decision, ADR-233; the audit names the account).
 - **Information disclosure**: the broken-contract archive keeps the findings of a removed team's services, on purpose (ADR-116); the team's token is revoked at once.
 - **Plain connections**: remote plain connections get an allow-list of routes and no cookie (ADR-118); a team token sent over them can be read on the network (accepted, ADR-100).
 - **Container**: plain HTTP only with empty TLS variables (ADR-119); the mounted certificate is then not used.

@@ -30,7 +30,8 @@ final class StubBroker implements AutoCloseable {
           if (path.endsWith("/consumers")) {
             status = 200;
             answer = "{\"consumers\":[]}".getBytes(StandardCharsets.UTF_8);
-          } else if (path.endsWith("/endpoints/resolve")) {
+          } else if (path.endsWith("/endpoints/resolve")
+              || (path.endsWith("/swagger") && "GET".equals(exchange.getRequestMethod()))) {
             status = 404;
             answer = "{\"error\":\"not_found\"}".getBytes(StandardCharsets.UTF_8);
           }

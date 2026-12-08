@@ -35,11 +35,11 @@ The server certificate is signed by the CA. A TLS client that trusts `ca.crt` ac
 
 ## Renewal (`--force`)
 
-- `--force` replaces the server pair. 1.0.1 (planned, REQ-153, ADR-183): an authority that is expired or about to expire is re-issued with the same key (`tls/ca.key`) and name and a new 3650-day validity, and the server pair is re-issued by it; the report says that clients must replace their `ca.crt`. Without `tls/ca.key` the renewal is refused. Before 1.0.1 the authority was reused while valid and replaced otherwise (ADR-180).
+- `--force` replaces the server pair. 1.0.1 (REQ-153, ADR-183): an authority that is expired or about to expire is re-issued with the same key (`tls/ca.key`) and name and a new 3650-day validity, and the server pair is re-issued by it; the report says that clients must replace their `ca.crt`. Without `tls/ca.key` the renewal is refused. Before 1.0.1 the authority was reused while valid and replaced otherwise (ADR-180).
 - The server pair is renewed with `--force` and a restart of `serve` (no reload from the command line, as before; the configuration page reloads it, below).
 - The authority itself is valid 3650 days (assumption, ADR-180), so the usual renewal keeps the file clients trust.
 
-## 1.0.1 (planned): the configuration page
+## 1.0.1: the configuration page
 
 - Form (REQ-152, ADR-182): `/api/v1/admin/certificates`, administrator only, same session, CSRF and Origin checks as the other admin routes. `GET` shows the names, the days left of the authority and the server certificate, and whether the key files exist; no key content is returned. `POST` makes the set (authority and server pair) only when no `tls/ca.crt` exists (409 otherwise). `POST .../renew` renews as above. `GET .../authority` downloads `ca.crt`; there is no route for `ca.key`. The first set is still made by the command, because the page needs HTTPS.
 - Reload (REQ-091, ADR-184): `POST /api/v1/admin/certificates/reload` re-reads the configured certificate and key files and swaps them for new connections; a failed reload keeps the current pair and returns the reason. Existing connections keep their certificate. No command-line equivalent (the one exception to REQ-050).

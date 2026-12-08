@@ -54,7 +54,7 @@ public class ContractBrokerPlugin implements Plugin<Project> {
         .convention(providers.gradleProperty(PREFIX + "unresolvedCall").orElse("fail"));
     extension
         .getUndeclaredProvider()
-        .convention(providers.gradleProperty(PREFIX + "undeclaredProvider").orElse("fail"));
+        .convention(providers.gradleProperty(PREFIX + "undeclaredProvider"));
     extension
         .getUnreachableBroker()
         .convention(providers.gradleProperty(PREFIX + "unreachableBroker").orElse("fail"));
@@ -65,6 +65,9 @@ public class ContractBrokerPlugin implements Plugin<Project> {
         .getPublish()
         .convention(
             providers.gradleProperty(PREFIX + "publish").map(Boolean::parseBoolean).orElse(true));
+    extension
+        .getExternalSwaggerDirectory()
+        .convention(providers.gradleProperty(PREFIX + "externalSwaggerDirectory"));
     extension.getBranch().convention(providers.gradleProperty(PREFIX + "branch"));
     extension
         .getTimeoutSeconds()

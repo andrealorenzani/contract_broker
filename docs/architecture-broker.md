@@ -70,6 +70,8 @@ Errors: JSON `{"error": "<code>", "message": "<text>"}`. 401 for a missing, unkn
 
 Path names are the models of `model`; the same names are used in the web page URLs.
 
+From 1.2.0 the four lists of services, versions, deployments and verifications take `page` and `size` and state the total in `X-Total-Count` ([paging](architecture-paging.md), ADR-226).
+
 ## Web pages (REQ-007)
 
 Server-rendered HTML with askama. Read pages: service list (`/`), one service (`/services/{service}`: versions, who calls it, what it calls, deployments per environment, latest verification results). From 0.1.0 they need a session of role reader, writer or admin (see [configuration page](architecture-config-page.md)). Login (`/login`) and configuration (`/config`) pages use one script file, `static/app.js`; the read pages use none. Every page carries a strict Content-Security-Policy and `X-Content-Type-Options: nosniff`. Escaping is the askama default.

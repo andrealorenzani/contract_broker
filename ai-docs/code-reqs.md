@@ -180,3 +180,15 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-178: src/ui.rs, tests/broker/delivery.rs
 - REQ-180: tests/project_page.rs
 - REQ-181: ResponseTypeAnalysisTest, VerifyResponseFieldTest
+- REQ-182: src/retention.rs, src/store/kv/retention.rs, src/verification.rs, tests/broker/service_page.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs
+- REQ-183: tests/broker/service_page.rs
+- REQ-184: tests/broker/service_page.rs
+- REQ-185: tests/broker/service_page.rs, tests/store_conformance/behaviour.rs
+- REQ-186: tests/broker/service_page.rs
+- REQ-187: src/ui.rs
+- REQ-188: GradleBuildIT, VerifyMojoTest
+- REQ-189: src/retention.rs, tests/broker/paging.rs, tests/store_conformance/behaviour.rs
+- REQ-190: src/retention.rs, tests/broker/paging.rs, tests/store_conformance/behaviour.rs
+- REQ-191: src/api/paging.rs, tests/broker/paging.rs
+- REQ-192: src/api/paging.rs, tests/broker/paging.rs
+- REQ-193: OpenApiReaderTest, src/document.rs, src/rights.rs, src/swagger.rs, tests/broker/import.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs, tests/swagger2.rs

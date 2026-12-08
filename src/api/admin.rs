@@ -8,25 +8,31 @@
 use axum::{
     Json, Router,
     body::Body,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, Uri},
+    response::Response,
     routing::{delete, get, post, put},
 };
 use chrono::Utc;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use super::{ApiResult, AppState, account::read_input};
+use super::{
+    ApiResult, AppState,
+    account::read_input,
+    paging::{self, PageQuery},
+};
 use crate::{
     account::check_password,
     auth,
     control::{self, Control},
     error::ApiError,
     model::{Role, ServiceName, TeamName, Username},
+    retention,
     rights::Right,
     session::{self, Session},
     settings::{Change, DatabaseSettings, RunningChange, StartupChange},
-    store::{Actor, AuditEvent, Broker, DatabaseStatus, StoreError, User},
+    store::{Actor, AuditEvent, Broker, DatabaseStatus, RetentionPolicy, StoreError, User},
 };
 
 /// Largest body of an administration request.
@@ -46,6 +52,10 @@ pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
             post(issue_token::<S>).delete(revoke_token::<S>),
         )
         .route("/admin/settings", get(settings::<S>))
+        .route(
+            "/admin/settings/retention",
+            get(retention_settings::<S>).put(put_retention::<S>),
+        )
         .route("/admin/settings/running", put(put_running::<S>))
         .route("/admin/settings/startup", put(put_startup::<S>))
         .route("/admin/settings/database", put(put_database::<S>))
@@ -112,10 +122,12 @@ fn missing(error: StoreError) -> ApiError {
 async fn users<S: Broker>(
     State(state): State<AppState<S>>,
     headers: HeaderMap,
-) -> ApiResult<Json<Value>> {
+    Query(query): Query<PageQuery>,
+) -> ApiResult<Response> {
     reader(&state, &headers, Right::ManageUsers).await?;
+    let page = query.fixed()?;
     let users = state.store.users().await?;
-    Ok(Json(json!({ "users": users })))
+    Ok(paging::answer(page, "users", users))
 }
 
 /// No `Debug`: it holds a password.
@@ -240,10 +252,12 @@ async fn reset_password<S: Broker>(
 async fn teams<S: Broker>(
     State(state): State<AppState<S>>,
     headers: HeaderMap,
-) -> ApiResult<Json<Value>> {
+    Query(query): Query<PageQuery>,
+) -> ApiResult<Response> {
     reader(&state, &headers, Right::ManageTeams).await?;
+    let page = query.fixed()?;
     let teams = state.store.teams().await?;
-    Ok(Json(json!({ "teams": teams })))
+    Ok(paging::answer(page, "teams", teams))
 }
 
 #[derive(Deserialize)]
@@ -398,6 +412,45 @@ pub(super) fn control<S>(state: &AppState<S>) -> ApiResult<&Control> {
         .control
         .as_deref()
         .ok_or_else(|| ApiError::Conflict("this broker has no settings to change".into()))
+}
+
+async fn retention_settings<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+) -> ApiResult<Json<RetentionPolicy>> {
+    reader(&state, &headers, Right::ViewSettings).await?;
+    Ok(Json(state.store.retention_policy().await?))
+}
+
+/// The settings are in the database: they hold at once for every instance that shares it.
+async fn put_retention<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
+    let policy: RetentionPolicy = read_input(body, BODY_LIMIT).await?;
+    retention::check(&policy).map_err(ApiError::Invalid)?;
+    let before = state.store.retention_policy().await?;
+    state.store.set_retention_policy(&policy).await?;
+    tracing::info!(actor = session.username(), "retention settings saved");
+    let words = |p: RetentionPolicy| {
+        let state = if p.enabled { "on" } else { "off" };
+        format!(
+            "{state}, runs {} months and {} per service, history {} months",
+            p.run_months, p.run_limit, p.history_months
+        )
+    };
+    record(
+        &state,
+        &session,
+        "retention".into(),
+        Some(words(before)),
+        Some(words(policy)),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Saves a part of the start-up settings for the next start.
