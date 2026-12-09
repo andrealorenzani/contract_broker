@@ -20,6 +20,8 @@ The three SQL engines keep their constraints in the database (unique names, one 
 
 Engines keep their own data layout; the broker's Rust code does not know which engine it talks to, except through the store traits.
 
+Code layout (1.2.2, no change of behaviour): the MySQL and SQLite engines share the SQL text of `src/store/sql_common.rs`, included by both, with one file per trait in `src/store/sql_common/`; the key-value engines keep their records and shared methods in `src/store/kv/store.rs`, one trait per file in `src/store/kv/store/`. The module graph is in [code architecture](code-architecture.md).
+
 ## Set-up and creation
 
 - Fields per engine (set-up form and settings file, [start](architecture-start.md) for the form):

@@ -1,0 +1,196 @@
+# Requirement -> tests (AI)
+
+Generated from the `// covers:` comments (Rust paths; Java = test class name). Regenerate after test changes.
+
+- REQ-001: src/definitions.rs, tests/broker/api.rs, tests/broker/store.rs
+- REQ-002: ClientDefinitionJsonTest, src/definitions.rs, tests/broker/api.rs, tests/broker/store.rs
+- REQ-003: tests/broker/store.rs
+- REQ-004: BrokerClientTest, PublishMojoTest, tests/broker/api.rs, tests/broker/teams.rs
+- REQ-005: tests/broker/store.rs
+- REQ-006: tests/broker/api.rs, tests/broker/teams.rs
+- REQ-007: src/web.rs, tests/broker/teams.rs, tests/broker/web.rs
+- REQ-008: tests/broker/api.rs, tests/broker/store.rs
+- REQ-009: BrokerClientTest, OpenApiReaderTest, PublishMojoTest, VerifyMojoTest, tests/broker/api.rs, tests/broker/store.rs
+- REQ-010: BrokerClientTest, PublishMojoTest
+- REQ-011: EndpointExtractorTest, PublishMojoTest
+- REQ-012: FluentClientAnalysisTest, OtherLibrariesAnalysisTest, RestTemplateAnalysisTest
+- REQ-013: ClientDefinitionJsonTest, FluentClientAnalysisTest, OtherLibrariesAnalysisTest, PublishMojoTest, RestTemplateAnalysisTest
+- REQ-014: FluentClientAnalysisTest, GradleBuildIT, OtherLibrariesAnalysisTest
+- REQ-015: BranchDetectorTest, BrokerAddressTest, ConfigurationTest, PublishMojoTest, VerifyMojoTest
+- REQ-016: BranchDetectorTest, PublishMojoTest
+- REQ-017: ConfigurationTest
+- REQ-018: VerifyMojoTest
+- REQ-019: BrokerClientTest, VerifyMojoTest
+- REQ-020: BrokerClientTest, ContractValidatorTest, VerifyMojoTest, tests/broker/api.rs
+- REQ-021: BrokerClientTest, ContractValidatorTest, VerifyMojoTest, tests/broker/api.rs
+- REQ-022: BrokerClientTest, VerifyMojoTest, tests/broker/api.rs, tests/broker/store.rs
+- REQ-023: BrokerClientTest, PublishMojoTest, VerifyMojoTest
+- REQ-024: ConfigurationTest, PublishMojoTest, ReportTest, VerifyMojoTest
+- REQ-025: ContractValidatorTest
+- REQ-026: BrokerClientTest, ReportTest, VerifyMojoTest, tests/broker/api.rs, tests/broker/web.rs
+- REQ-027: OtherLibrariesAnalysisTest, VerifyMojoTest
+- REQ-028: CamelXmlTest, FluentClientAnalysisTest, OtherLibrariesAnalysisTest, RestTemplateAnalysisTest, RetrofitAnalysisTest, VerifyMojoTest
+- REQ-029: QualityGateTest
+- REQ-030: ConfigurationTest, tests/broker/admin.rs, tests/broker/api.rs, tests/broker/config_page.rs
+- REQ-031: PublishMojoTest, src/store/kv/tests.rs, tests/broker/admin.rs, tests/broker/api.rs, tests/broker/config_page.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/transactions.rs
+- REQ-032: PublishMojoTest, src/model.rs
+- REQ-033: src/model.rs, tests/broker/accounts.rs
+- REQ-034: src/account.rs, src/admin.rs, tests/broker/accounts.rs
+- REQ-035: src/model.rs, src/session.rs, tests/broker/accounts.rs, tests/broker/admin.rs, tests/broker/config_page.rs
+- REQ-036: src/rights.rs, tests/broker/accounts.rs, tests/broker/config_page.rs, tests/broker/teams.rs, tests/broker/web.rs, tests/store_conformance/behaviour.rs
+- REQ-037: tests/broker/accounts.rs, tests/broker/admin.rs
+- REQ-038: src/session.rs, tests/broker/accounts.rs, tests/broker/web.rs
+- REQ-039: src/config.rs, src/ui.rs, tests/broker/admin.rs, tests/broker/config_page.rs, tests/broker/teams.rs, tests/broker/web.rs
+- REQ-040: src/rights.rs, src/session.rs, tests/broker/config_page.rs, tests/broker/teams.rs, tests/broker/web.rs
+- REQ-041: tests/broker/delivery.rs
+- REQ-042: tests/broker/delivery.rs
+- REQ-043: src/config.rs, src/transport.rs, tests/broker/delivery.rs, tests/broker/transport.rs
+- REQ-044: src/config.rs, src/settings/tests.rs, src/transport.rs, src/transport/local_cert.rs, tests/broker/delivery.rs, tests/broker/setup.rs, tests/broker/teams.rs, tests/broker/transport.rs
+- REQ-045: BrokerAddressTest, ConfigurationTest, src/session.rs, src/settings/tests.rs, src/transport.rs, tests/broker/accounts.rs, tests/broker/teams.rs, tests/broker/transport.rs
+- REQ-046: src/config.rs, src/transport.rs, src/transport/local_cert.rs, tests/broker/setup.rs, tests/broker/transport.rs
+- REQ-047: src/settings/tests.rs, src/ui.rs, tests/broker/outage.rs, tests/broker/setup.rs
+- REQ-048: src/ui.rs, tests/broker/setup.rs
+- REQ-049: src/ui.rs, tests/broker/setup.rs
+- REQ-050: src/config.rs, tests/broker/admin.rs, tests/broker/outage.rs, tests/broker/setup.rs
+- REQ-051: src/settings/tests.rs, src/ui.rs, tests/broker/setup.rs, tests/broker/transport.rs
+- REQ-052: src/settings/tests.rs, tests/broker/setup.rs
+- REQ-053: PublishMojoTest, ServiceNameAnalysisTest, tests/broker/map.rs, tests/broker/teams.rs
+- REQ-054: PublishMojoTest, VerifyMojoTest, src/map.rs, tests/broker/map.rs
+- REQ-055: src/map.rs, src/ui.rs, tests/broker/map.rs
+- REQ-056: src/rights.rs, src/ui.rs, tests/broker/map.rs, tests/broker/outage.rs, tests/broker/setup.rs
+- REQ-057: src/map.rs, tests/broker/map.rs
+- REQ-058: tests/broker/map.rs, tests/broker/outage.rs
+- REQ-059: tests/broker/map.rs
+- REQ-060: tests/broker/delivery.rs
+- REQ-061: tests/broker/delivery.rs
+- REQ-062: src/model.rs, src/settings/tests.rs, src/store/kv/tests.rs, src/store/provision.rs, src/ui.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs, tests/store_conformance/transactions.rs
+- REQ-063: src/model.rs, src/settings/tests.rs, tests/broker/outage.rs, tests/store_conformance/engines.rs
+- REQ-064: src/settings/tests.rs, src/ui.rs, tests/broker/outage.rs, tests/store_conformance/engines.rs
+- REQ-065: src/map.rs, tests/broker/map.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs
+- REQ-066: src/map.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs
+- REQ-067: SeverityAnalysisTest, src/map.rs, src/model.rs, tests/broker/outage.rs, tests/store_conformance/behaviour.rs
+- REQ-068: ClientDefinitionJsonTest, PublishMojoTest, SeverityAnalysisTest, src/definitions.rs, tests/broker/outage.rs
+- REQ-069: src/store/kv/tests.rs, tests/broker/outage.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs
+- REQ-070: tests/broker/outage.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/engines.rs
+- REQ-071: src/settings/tests.rs, src/store/provision.rs, src/ui.rs
+- REQ-072: BrokerClientTest, PublishMojoTest, VerifyMojoTest, src/store/kv/tests.rs, tests/broker/store.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs
+- REQ-073: tests/broker/teams.rs
+- REQ-074: src/ui.rs
+- REQ-075: src/ui.rs
+- REQ-076: src/api/endpoints.rs, tests/broker/teams.rs
+- REQ-077: src/api/endpoints.rs, src/ui.rs, tests/broker/teams.rs
+- REQ-078: src/ui.rs, tests/broker/config_page.rs, tests/broker/setup.rs, tests/broker/teams.rs
+- REQ-079: tests/broker/teams.rs
+- REQ-080: tests/broker/delivery.rs
+- REQ-081: src/rights.rs, src/store/kv/tests.rs, src/ui.rs, tests/broker/admin.rs, tests/broker/config_page.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs
+- REQ-082: src/config.rs, src/rights.rs, src/store/kv/tests.rs, tests/broker/admin.rs, tests/broker/config_page.rs, tests/broker/teams.rs, tests/store_conformance/behaviour.rs
+- REQ-083: src/app.rs, tests/broker/setup.rs
+- REQ-084: src/throttle.rs, tests/broker/security.rs, tests/store_conformance/behaviour.rs
+- REQ-085: src/store/kv/cassandra.rs, src/store/provision.rs
+- REQ-086: src/store/provision.rs
+- REQ-087: src/store/kv/tests.rs, tests/store_conformance/behaviour.rs
+- REQ-088: tests/broker/delivery.rs
+- REQ-089: tests/broker/setup.rs
+- REQ-090: tests/broker/security.rs, tests/broker/setup.rs, tests/store_conformance/behaviour.rs
+- REQ-091: src/transport/certificate.rs, tests/broker/security.rs
+- REQ-092: src/transport/certificate.rs, tests/broker/security.rs
+- REQ-093: src/transport/hosts.rs, tests/broker/security.rs
+- REQ-094: src/throttle.rs, tests/broker/security.rs, tests/store_conformance/behaviour.rs
+- REQ-095: tests/broker/health.rs
+- REQ-096: src/health.rs, tests/broker/delivery.rs, tests/broker/health.rs
+- REQ-097: src/store/provision.rs, tests/broker/setup.rs
+- REQ-098: src/ui.rs
+- REQ-099: tests/store_conformance/engines.rs
+- REQ-100: tests/broker/delivery.rs
+- REQ-101: tests/broker/instances.rs
+- REQ-102: SpringBoot4AnalysisTest
+- REQ-103: src/app.rs
+- REQ-104: ShadedJarIT
+- REQ-105: ConfigurationTest, TrustedCertificatesTest
+- REQ-106: tests/broker/delivery.rs
+- REQ-107: tests/broker/delivery.rs
+- REQ-108: tests/broker/delivery.rs
+- REQ-109: tests/broker/delivery.rs
+- REQ-110: tests/broker/delivery.rs
+- REQ-111: tests/broker/transport.rs
+- REQ-112: tests/store_conformance/tls.rs
+- REQ-113: tests/broker/delivery.rs
+- REQ-114: AnalysisTimeTest, tests/measure.rs
+- REQ-115: tests/concurrency.rs
+- REQ-116: CamelAnalysisTest, ConfigurationTest
+- REQ-117: CamelAnalysisTest
+- REQ-118: CamelAnalysisTest
+- REQ-119: CamelAnalysisTest
+- REQ-120: HttpClient5AnalysisTest
+- REQ-121: RetrofitAnalysisTest
+- REQ-122: CamelExampleTest
+- REQ-123: TrustedCertificatesTest, src/settings/tests.rs, tests/broker/transport.rs, tests/usage_steps.rs
+- REQ-124: tests/community_files.rs
+- REQ-125: tests/community_files.rs
+- REQ-126: tests/community_files.rs
+- REQ-127: CamelStandaloneTest, ConfigurationTest
+- REQ-128: CamelXmlTest
+- REQ-129: CamelXmlProviderTest
+- REQ-130: ConfigurationTest
+- REQ-131: src/ui.rs, tests/broker/web.rs
+- REQ-132: src/splash.rs, src/ui.rs, tests/broker/web.rs
+- REQ-133: src/ui.rs, tests/broker/web.rs
+- REQ-134: tests/project_page.rs
+- REQ-135: tests/project_page.rs
+- REQ-136: tests/project_page.rs
+- REQ-137: tests/project_page.rs
+- REQ-138: tests/project_page.rs
+- REQ-139: tests/project_page.rs
+- REQ-140: tests/project_page.rs
+- REQ-141: tests/project_page.rs
+- REQ-142: tests/project_page.rs
+- REQ-143: tests/project_page.rs
+- REQ-144: tests/page_pictures.rs
+- REQ-145: BrokerAddressTest, ConfigurationTest, src/settings/tests.rs, tests/broker/delivery.rs, tests/broker/transport.rs
+- REQ-146: TrustedCertificatesTest, src/config.rs, tests/broker/certificate.rs
+- REQ-147: src/settings/tests.rs, src/transport.rs, src/transport/certificate.rs, tests/broker/delivery.rs, tests/broker/transport.rs
+- REQ-148: tests/usage_steps.rs
+- REQ-149: src/transport/key_check.rs
+- REQ-150: src/transport/windows_acl.rs, tests/broker/delivery.rs
+- REQ-152: src/api/certificates.rs, tests/broker/security.rs
+- REQ-153: tests/broker/certificate.rs, tests/broker/security.rs
+- REQ-154: ConfigurationTest, GradleBuildIT, TrustedCertificatesTest
+- REQ-155: src/throttle.rs, tests/broker/security.rs
+- REQ-156: src/settings/tests.rs, src/transport/proxies.rs, tests/broker/security.rs
+- REQ-157: src/definitions.rs, src/map.rs, tests/broker/api.rs
+- REQ-158: src/api/endpoints.rs, src/map.rs, tests/broker/api.rs
+- REQ-159: src/definitions.rs, src/store/kv/tests.rs, src/store/sqlite.rs, tests/broker/api.rs, tests/store_conformance/behaviour.rs
+- REQ-160: tests/broker/api.rs, tests/store_conformance/behaviour.rs
+- REQ-161: Camel3AnalysisTest, CamelYamlTest
+- REQ-162: Camel3AnalysisTest, ConfigurationTest, SupportedProjectTest
+- REQ-163: Camel3AnalysisTest
+- REQ-164: GradleBuildIT, SupportedProjectTest, tests/broker/delivery.rs
+- REQ-165: KotlinAnalysisTest
+- REQ-166: tests/broker/map.rs
+- REQ-167: src/ui.rs, tests/broker/web.rs
+- REQ-168: src/web/service.rs, tests/broker/web.rs
+- REQ-169: src/model.rs, src/store/kv/store.rs, src/ui.rs, src/web/service.rs, tests/broker/map.rs, tests/broker/setup.rs, tests/broker/web.rs, tests/store_conformance/behaviour.rs
+- REQ-170: src/ui.rs, tests/broker/map.rs, tests/broker/web.rs
+- REQ-171: src/ui.rs, tests/broker/teams.rs
+- REQ-173: tests/broker/delivery.rs
+- REQ-174: src/store/provision.rs
+- REQ-175: tests/broker/transport.rs
+- REQ-176: tests/broker/delivery.rs
+- REQ-177: tests/broker/delivery.rs
+- REQ-178: src/ui.rs, tests/broker/delivery.rs
+- REQ-180: tests/project_page.rs
+- REQ-181: ResponseTypeAnalysisTest, VerifyResponseFieldTest
+- REQ-182: src/retention.rs, src/store/kv/retention.rs, src/verification.rs, tests/broker/service_page.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs
+- REQ-183: tests/broker/service_page.rs
+- REQ-184: tests/broker/service_page.rs
+- REQ-185: tests/broker/service_page.rs, tests/store_conformance/behaviour.rs
+- REQ-186: tests/broker/service_page.rs
+- REQ-187: src/ui.rs
+- REQ-188: GradleBuildIT, VerifyMojoTest
+- REQ-189: src/retention.rs, tests/broker/paging.rs, tests/store_conformance/behaviour.rs
+- REQ-190: src/retention.rs, tests/broker/paging.rs, tests/store_conformance/behaviour.rs
+- REQ-191: src/api/paging.rs, tests/broker/paging.rs
+- REQ-192: src/api/paging.rs, tests/broker/paging.rs
+- REQ-193: OpenApiReaderTest, src/document.rs, src/rights.rs, src/swagger.rs, tests/broker/import.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs, tests/swagger2.rs
+- REQ-194: GradleBuildIT, tests/broker/delivery.rs
+- REQ-195: tests/broker/delivery.rs

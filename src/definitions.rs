@@ -32,10 +32,14 @@ pub fn api_version(path: &str) -> Option<&str> {
 pub fn digest(document: &Value) -> String {
     let mut text = Vec::new();
     canonical(document, &mut text);
-    Sha256::digest(&text)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let hash = Sha256::digest(&text);
+    let mut hex = String::with_capacity(hash.len() * 2);
+    for byte in hash.iter() {
+        hex.push(char::from(HEX[usize::from(byte >> 4)]));
+        hex.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    hex
 }
 
 /// Writes the canonical form. The depth is that of a parsed document, which is limited.
@@ -218,6 +222,11 @@ mod tests {
         let mut text = Vec::new();
         canonical(&one, &mut text);
         assert_eq!(text, br#"{"a":1,"b":[1,{"c":2,"d":"x"}]}"#);
+        // Lower-case hexadecimal SHA-256 of the canonical text, as `sha256sum` prints it.
+        assert_eq!(
+            digest(&serde_json::json!({"a": 1})),
+            "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"
+        );
     }
 
     use serde_json::json;

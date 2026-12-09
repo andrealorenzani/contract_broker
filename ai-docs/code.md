@@ -3,12 +3,12 @@
 ## Index of human docs (managed)
 
 - docs/code-architecture.md § Code: module architecture — L1-7 (7 lines)
-- docs/code-architecture.md § Broker: module dependencies — L8-113 (106 lines)
-- docs/code-architecture.md § Broker: storage — L114-137 (24 lines)
-- docs/code-architecture.md § Broker: a request from the network to the database — L138-164 (27 lines)
-- docs/code-architecture.md § Broker: tasks and shared state — L165-183 (19 lines)
-- docs/code-architecture.md § Maven and Gradle plugins: module dependencies — L184-199 (16 lines)
-- docs/code-architecture.md § The publish and verify flow — L200-215 (16 lines)
+- docs/code-architecture.md § Broker: module dependencies — L8-114 (107 lines)
+- docs/code-architecture.md § Broker: storage — L115-144 (30 lines)
+- docs/code-architecture.md § Broker: a request from the network to the database — L145-171 (27 lines)
+- docs/code-architecture.md § Broker: tasks and shared state — L172-194 (23 lines)
+- docs/code-architecture.md § Maven and Gradle plugins: module dependencies — L195-210 (16 lines)
+- docs/code-architecture.md § The publish and verify flow — L211-226 (16 lines)
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
 - docs/code-broker.md § Modules — L5-31 (27 lines)
 - docs/code-broker.md § Running — L32-56 (25 lines)
@@ -95,48 +95,23 @@ Refresh with `scripts/doc-index.sh docs/code*.md`.
 
 ## Sub-documents (ai-docs)
 
-- ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`).
-- ai-docs/code-history.md — decisions, deviations and proofs per version (0.1.1 .. 0.6.1 release).
+- ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`; identical to a fresh generation at the 1.2.2 release).
+- ai-docs/code-history.md — decisions, deviations, measurements and proofs per version (0.1.1 .. 1.2.2 release).
 
-## State (1.2.2: fixes only; final gate not yet run)
+## State (1.2.2 release consolidation; final gate not yet run)
 
-- serde, serde_core, serde_derive 1.0.229 were all yanked: `cargo update -p serde -p serde_core -p serde_derive` -> 1.0.230 (manifest minimum unchanged); page libraries table rewritten.
-- Release-window fix of the page tests (see the page blocks note below).
+Every planned REQ implemented except REQ-179 (`(planned, postponed from 1.1.0)`, see history 1.1.0). Plans 1.1.0 and 1.2.0 fully delivered, batch 6 of 1.1.0 included. Module map and flows: docs/code-index.md, docs/code-architecture.md (dependency table from `crate::` paths outside tests, multi-line `use crate::{...}` and inline calls counted; `scripts/module-deps.sh` misses multi-line imports; the generator used is a 40-line python pass, rebuild it the same way).
 
-## State (1.2.1: REQ-194, REQ-195 implemented; final gate not yet run)
-
-Gate times, this machine (8 cpus, 15 GB, desktop in use, load 6-8), seconds, before -> after:
-fmt 0.4 -> 0.4; clippy 27 -> 27 (unchanged; 4 s when only lib.rs is touched); `cargo test` 277 -> dropped from the gate (ADR-239); `coverage.sh` 317 (second run 277) -> 219 (build 192 -> 148, test run 70-85 both); `java-coverage.sh` 140 on JDK 21 (failed on 26) -> 105 on JDK 26; feature 1.8 -> 1.8. Total 763 -> about 353.
-- Kept: one Rust run; `[profile.dev] debug = "line-tables-only"` (clean project-crate build 215 -> 147 s); Maven `-T 1C` (128 -> 117 s, same coverage 94.0).
-- Rejected by measurement: merging small test binaries (they build in parallel off the critical path: `lib` 34 s then `broker` test 112 s); sharing containers (each engine already starts one per differently configured test: nothing to share); `llvm-cov --no-clean` (stale profraw would inflate coverage).
-- Remaining: compile of the `broker` test binary (generic handlers monomorphised; `bin` 59 s and `measure` 61 s in parallel), `store_conformance` ~47 s (container starts), `GradleBuildIT` ~60 s of the Java run.
-- Per-unit times: `cargo clean -p contract_broker` then `cargo test --no-run --timings`.
-- JDK 26 cause: Groovy of Gradle 8.11.1, "Unsupported class file major version 70". User decision: JDK 21 only when the default JDK is 24+ (8.11.1 runs up to 23) (CI stays on 17, Gradle 8 tested there; ADR-238's CI install of 21 is superseded). `jdk21.jvm` (profiles activated by `<jdk>[24,)</jdk>` AND file existence) runs surefire `gradle-builds` on 21, else on Maven's JDK; script and `GradleBuildIT.oldest` use the same limit. `@Tag("gradle-next")` tests run in `gradle-next-builds` on Maven's JDK (reports in `surefire-reports-gradle-next`). A new test of `gradle.version` goes through `oldest()`/`here()`; one of the next Gradle carries the tag.
-
-## State (1.2.0, implemented)
-
-Plan `ai-docs/architecture-plan-1.2.0.md`, all eight batches done (REQ-182 to REQ-193). Open points:
-
-- User decisions (1.2.0): `Right::ImportDefinitions` is writers and administrators, no team check (REQ-193, ADR-233 wording about the owning team is superseded); `prune_history` also deletes failed runs of live services older than `history_months` on every engine (REQ-190, over ADR-230).
-- Paging is in the store only for runs (`runs_page`); the other lists are sliced in `api`. KV `prune_runs` deletes everything matching in one call, one record per request (no transaction, so DynamoDB's 100-item limit does not apply; proved by `behaviour.rs:many_at_once`). `prune_history` ages every failed run of the store: in a conformance scenario run it after the assertions about runs.
+Open points:
+- Engine features (REQ-178): `Engine::compiled` is the one list; `provision::compiled_engine` guards open/test, `DatabaseSettings::validate` the saved fields, `ui::server_engines` the form. `PoolSettings` lives in `store` (re-exported by `store::postgres` for tests). After touching engine code: `RUSTFLAGS="-D warnings" cargo check --no-default-features --features X` for "" and each engine, own `CARGO_TARGET_DIR` (1.7 GB, delete after; ~4 min for all). Only the default build compiles the tests.
+- Page blocks: `scripts/page-data.py` holds the words; writing takes the newest release, `--check` the release the page names. Release window: `project_page.rs` `Releases::page_release` accepts the previous release only while `CARGO_PKG_VERSION` is the newest snapshot folder; every release-dependent check is a `check_*(html, &Releases)` function run on simulated states by `the_page_tests_pass_in_every_state...` (add new ones to `check_all`). In RELEASE mode run page-data.py after library updates. Deleting the previous snapshot by hand breaks the timeline tests.
+- Paging is in the store only for runs (`runs_page`); the other lists are sliced in `api`. KV `prune_runs` deletes everything matching in one call, one record per request (proved by `behaviour.rs:many_at_once`). `prune_history` ages every failed run of the store: in a conformance scenario run it after the assertions about runs.
 - Browser import: `Store::import_endpoints` + `store::Writing` (not a `Publisher` parameter of `publish`).
-- Swagger port: Java converter habits found by probing (`Each.java`-style runs): a nested schema loses default/enum/discriminator/externalDocs by type and format (`swagger::kept`), the converter's validation messages are not reproduced as notes, and Java itself fails on a sized-number default in a response schema. New fixture: write `NAME.swagger.*`, produce `NAME.openapi.json` with `OpenApiReader.read` (sorted keys) in a throwaway run, never by hand.
-- REQ-078 text says six configuration areas; there are seven (retention).
-- A test may not look for UI words in a whole page: the splash dialog shows changelog text.
-
-## State (1.1.0, verified)
-
-Plan `ai-docs/architecture-plan-1.1.0.md`: Batch 1 done (1.1 fault details REQ-169; 1.2 layout/areas REQ-078, REQ-171; 1.3 reference REQ-167; 1.4 service page and map REQ-168, REQ-170); Batch 2 done except REQ-179 (REQ-088, 108, 173, 174, 175); Batch 3 done (REQ-176); Batch 4 done (REQ-177, 178, 180); Batch 5 done (REQ-181); Batch 6 done (coverage read from the `contract-coverage` aggregate). REQ-179 is `(planned, postponed from 1.1.0)`.
-
-- REQ-179 not reachable on `ring` without a fork: `scylla` 1.10.0 depends on `rustls`/`tokio-rustls` with default features (aws-lc-rs). SDK side is easy (tried, reverted: `aws-config` default-features=false + `credentials-process, rt-tokio, sso`; dynamodb only `rt-tokio`; `aws-smithy-http-client` `rustls-ring`, `Builder::new().tls_provider(Provider::Rustls(CryptoMode::Ring)).build_https()` on the loader). Other way: everything on aws-lc-rs (sqlx `tls-rustls-aws-lc-rs-native-roots`, rcgen/rustls/tokio-rustls `aws_lc_rs`; redis has no default features) — contradicts ADR-181/213, owner/architect decision.
-- Engine features (REQ-178): `Engine::compiled` is the one list; `provision::compiled_engine` guards open/test, `DatabaseSettings::validate` the saved fields, `ui::server_engines` the form. `PoolSettings` lives in `store` (re-exported by `store::postgres` for tests). Check after touching engine code: `RUSTFLAGS="-D warnings" cargo check --no-default-features --features X` for "", each engine; own `CARGO_TARGET_DIR` (1.7 GB), delete after. Only the default build compiles the tests.
-- Page blocks: `scripts/page-data.py` holds the words; writing takes the newest release, `--check` the release the page names. Release window (1.2.2): `project_page.rs` `Releases::page_release` accepts the previous release only while `CARGO_PKG_VERSION` is the newest snapshot folder; every release-dependent check is a `check_*(html, &Releases)` function so `the_page_tests_pass_in_every_state...` runs them on simulated states (add a new such check to `check_all`). In RELEASE mode run page-data.py after library updates (state before the snapshot). Deleting the previous snapshot by hand breaks the timeline tests.
-- Plan said the default HTTPS address is 8443: it is `127.0.0.1:8080` (`settings::DEFAULT_LISTEN`; 8443 is the container).
-- Network HTTPS listener (`Mode::Tls`) checks no `Host` except on `/mcp`, although REQ-093 reads as if it did (ADR-071).
-- `.claude/skills/clone-workflow/check.sh` fails: build.yml template review, and `scripts/page-data.py` is not in its manifest (not mine to edit).
-- Verification rows: the wire check `broken_contract` is also what passed and warned rows carry; only a failed one is titled so (`web/service.rs:subject`).
-
-Suite numbers are in the last section. Module map and flows: docs/code-index.md, docs/code-architecture.md (mermaid; the dependency table there was made with a perl pass over `use crate::` lines per file, test modules cut; `scripts/module-deps.sh` misses multi-line `use crate::{...}` imports and reports far fewer edges; inline `crate::transport::crypto_provider()` calls in `health` and `store/kv/{redis,cassandra}` count as edges too).
+- Plan text mismatches kept: default HTTPS address is `127.0.0.1:8080` (`settings::DEFAULT_LISTEN`; 8443 is the container); the network listener (`Mode::Tls`) checks `Host` only on `/mcp` (ADR-071) although REQ-093 reads wider; REQ-078 says six configuration areas, there are seven (retention).
+- A test may not look for UI words in a whole page: the splash dialog shows changelog text. Verification rows: the wire check `broken_contract` is what passed and warned rows carry; only a failed one is titled so (`web/service.rs:subject`).
+- `.claude/skills/clone-workflow/check.sh` fails: build.yml template review, and `scripts/page-data.py` not in its manifest (not mine).
+- JDK: `jdk21.jvm` profiles (`<jdk>[24,)</jdk>` AND file existence) run surefire `gradle-builds` on 21, else on Maven's JDK; `@Tag("gradle-next")` tests run in `gradle-next-builds`. A new test of `gradle.version` goes through `oldest()`/`here()`; one of the next Gradle carries the tag. Plain `mvn -Dtest=GradleBuildIT` needs `CONTRACTBROKER_TEST_JDK21_HOME=$(scripts/java-coverage.sh --jdk21)` on JDK 26.
+- Per-unit build times: `cargo clean -p contract_broker` then `cargo test --no-run --timings`. Slowest left: the `broker` test binary compile (generic handlers), `store_conformance` ~50 s (containers), `GradleBuildIT` ~60 s.
 
 ## Patterns and why: broker
 
@@ -217,20 +192,18 @@ SPDX header on every .rs/.java (also build.rs, static/*.js, Dockerfile). `// cov
 - Validator: request media types other than first/JSON ignored; enum values and nullability not compared; cookies ignored.
 - `check_from_db`/`Status::from_db` fall back on unknown column text (role falls back to untrusted).
 - KV: lists read whole (pages of 500), SQL KV-style list reads unpaged; DynamoDB Local under 50 writers p95 about 4 s (shared meta record); DynamoDB with real AWS and TLS to MySQL/Redis/Cassandra on real services untested.
-- Page pictures quantised to 200 colours; the Libraries table is regenerated by hand (no script).
-- `src/store/sql_common.rs` (1745 lines, included by mysql.rs and sqlite.rs) and `src/store/kv/store.rs` (1644) are the largest modules; a split by store trait would read better, not done (no behaviour gain, high churn).
-- Timing in tests, removed in 1.1.0: the Cassandra node of the conformance test gets longer write and CAS timeouts (`engines::CASSANDRA_COMMAND`; the broker also does one LWT at a time, `CassandraBackend::turn`); log capture uses one process subscriber and a per-thread buffer (`support::collect_log`, called by `admin.rs` before `init_logging`).
-- testcontainers 0.27.3 (pinned by testcontainers-modules 0.15.0).
+- Page pictures quantised to 200 colours; the libraries table and timeline are written by `scripts/page-data.py` (its word lists are kept by hand).
+- Largest modules after the 1.2.2 split: `store/postgres/mod.rs` (1118), `swagger.rs` (1028), `ui.rs` (926), `store/provision.rs` (892); `tests/store_conformance/behaviour.rs` (1370). Split further only by trait or concern, verbatim.
 - serde_json has `raw_value` on (axum, sqlx): the parser expands a `$serde_json::private::RawValue` object into a `Value` with a fresh depth budget, so `definitions::parse` checks the depth (127) again on the value. 1.0.2: 1.0.156 -> 1.0.157 (RUSTSEC-2026-0649/0650).
 - cargo deny: duplicates warnings only (base64, digest, getrandom, hashbrown, rand, sha1, syn, windows-sys ...), all transitive.
 
-## Libraries (0.6.1 release)
+## Libraries (1.2.2 release)
 
-- Updated (Cargo.lock): 30 packages, among them rustls 0.23.46 -> 0.23.48, rcgen 0.14.10 -> 0.14.11, redis 1.8.3 -> 1.8.4, serde_json 1.0.154 -> 1.0.156, sha2 0.11.2 -> 0.11.3 and pin-project-lite 0.2.18 -> 0.2.19 (both yanked versions gone; `cargo deny check`: advisories, bans, licenses, sources ok), http 1.5.0 -> 1.6.0, cc 1.11.3 -> 1.13.0. Manifest minimums raised for rcgen, redis, rustls (both tables), serde_json, sha2. Every other direct dependency is already at its newest release.
-- Cost: rustls 0.23.48 deprecates `ring::default_provider` -> `transport::crypto_provider` (one allow, 9 call sites now one). No other code change.
-- Java: junit 5.14.4 -> 5.14.5, maven-plugin-tools 3.15.2 -> 3.16.0 (versions-maven-plugin 2.18.0 display-property-updates); every build plugin is at its newest version; jackson 2.23.0 newest.
-- Estimates (not adopted): rustls aws-lc-rs provider (already linked, adds X25519MLKEM768; changes the key exchange -> decision); `cargo-nextest` (runs test binaries in parallel: broker ~22 s would overlap conformance ~47 s, about 20 s of the gate; tool only; not now, ADR-239); splitting sql_common.rs (no new crate). No new runtime library is worth adding now.
+- Cargo.lock (`cargo update`, 33 packages): aws-config 1.13.4 -> 1.14.0, aws-sdk-dynamodb 1.141.0 -> 1.143.0 (with the aws-smithy-* and aws-sdk-sso/ssooidc/sts minors), hyper 1.13.0 -> 1.13.1, hyper-util 0.1.21 -> 0.1.22, rand 0.10.4 -> 0.10.5, rcgen 0.14.11 -> 0.14.12, rmcp 3.12.1 -> 3.13.0, getrandom 0.4.3 -> 0.4.4, jiff 1.1.0 -> 1.1.1, r-efi 6 -> 7.2.0, schannel 0.1.31. Held back by dependents only: crypto-common 0.1.6, matchit 0.8.4. Manifest minimums raised for aws-config, aws-sdk-dynamodb, hyper-util, rand, rcgen, rmcp and serde (1.0.229 was yanked -> 1.0.230). No code change. `cargo deny check`: advisories, bans, licenses, sources ok.
+- Not taken: pre-releases only (redis 2.0.0-rc.5, rustls 0.24.0-dev.3); testcontainers 0.28.0 waits for testcontainers-modules (0.15.0 pins 0.27.3).
+- Java (versions-maven-plugin 2.18.0): maven-compiler-plugin 3.15.0 -> 3.16.0, maven-surefire-plugin 3.5.6 -> 3.6.1, maven-jar-plugin 3.5.0 -> 3.5.1, maven-install/deploy-plugin 3.1.4 -> 3.2.0, maven-dependency-plugin 3.10.0 -> 3.11.0, build-helper-maven-plugin 3.8.0 -> 3.9.0, guava pin 33.7.2-android -> 33.8.0-android. Checked: reactor build + `QualityGateTest`; `GradleBuildIT` gradle-builds 4/4 on JDK 21 and gradle-next 1/1. Left: fixture libraries (Spring 6.2 / Boot 3.5 / Camel 4.18 / OpenFeign 4.3 are the lines tested on purpose; Boot 4 has its own properties), jackson 3 and junit 6 (pre-release or a major with no need), maven-plugin-tools 4 (beta).
+- Estimates (not adopted): rustls aws-lc-rs provider (already linked, adds X25519MLKEM768; changes the key exchange: owner/architect decision, also unblocks REQ-179); `cargo-nextest` (test binaries in parallel, ~20 s of the gate; tool only, ADR-239: not now); `hex` crate for `digest` (one 8-line loop does it: no); `cargo-outdated` as a tool (the `cargo search` loop in this release did the job: no). No new runtime library is worth adding.
 
-## Suite (1.1.0)
+## Suite (last full green run: 1.1.0; 1.2.2 gate pending)
 
 Green on 2026-12-08: fmt, clippy, test (262 passed, 4 ignored), coverage 96.3%, java 94.0% (140 tests, 1 skipped; aggregate), feature 178/178, `cargo deny` advisories and licences, Playwright Firefox 15/15. `QualityGateTest` (REQ-029) expects 9 Java modules: only `contract-coverage` may name jacoco and it must depend on every module with `src/main` (change it with a new module). `contract-annotations` reads 0% in the aggregate (annotation types only).

@@ -92,14 +92,14 @@ secondary edges; the complete list (from the `use crate::` lines outside the tes
 | `launcher` | api, app, config, control, retention, settings, store, transport |
 | `retention` | store |
 | `verification` | model, store |
-| `map` | model |
+| `map` | definitions, model |
 | `mcp` | api, error, session, store |
 | `resolve` | error, model, store |
 | `rights` | model |
 | `session` | auth, error, model, rights, store |
 | `settings` (with `settings/`) | config, model, store, transport |
-| `store` (with `store/`) | map, model, settings, throttle, transport, verification |
-| `transport` (with `transport/`) | config, error, settings |
+| `store` (with `store/`) | definitions, map, model, settings, throttle, transport, verification |
+| `transport` (with `transport/`) | config, error, mcp, settings |
 | `ui` | api, model, rights, session, splash, store, web |
 | `web` (with `web/service`) | api, error, map, model, rights, session, splash, store, ui, verification |
 | `document`, `model`, `splash`, `swagger`, `throttle` | nothing |
@@ -109,7 +109,8 @@ Cycles that exist on purpose: `api` with `web`, `health` and `mcp` (their handle
 set-up runs `app::bootstrap` on a new database; the launcher returns `app::AppError`); `settings`, `store` and `transport`
 (settings name the database and the certificate; `store::provision` and `transport` read the
 settings types; `store::kv::redis`, `store::kv::cassandra` and `health` take the TLS
-`transport::crypto_provider`).
+`transport::crypto_provider`); `transport` with `mcp` (the Host check of the network listener
+applies only to `mcp::PATH`).
 
 ## Broker: storage
 
@@ -120,8 +121,9 @@ graph LR
   AnyStore --> My["store::mysql::MySqlStore"]
   AnyStore --> Lite["store::sqlite::SqliteStore"]
   AnyStore --> Kv["store::kv::KvStore&lt;AnyKv&gt;"]
-  My -. "include!" .-> Common["store/sql_common.rs"]
+  My -. "include!" .-> Common["store/sql_common.rs<br/>+ sql_common/*.rs, one per trait"]
   Lite -. "include!" .-> Common
+  Kv -. "one trait per file" .-> KvParts["kv/store/{contracts, admin, account,<br/>interactions, history}.rs"]
   Kv --> Mem["kv::memory"]
   Kv --> Redis["kv::redis"]
   Kv --> Dyn["kv::dynamodb"]
@@ -133,7 +135,12 @@ Every engine implements the same traits of `store`: `Store` (contracts, deployme
 verifications), `AdminStore` (teams, tokens, assignment), `AccountStore` (users and sessions),
 `MapStore`, `HistoryStore`, `SecurityStore` (limits and audit) and `RetentionStore`; `Broker` is all of them.
 `Backend` forwards every trait call (`forward!`) to the store of the moment, so the set-up page
-can replace the database while the service runs.
+can replace the database while the service runs. MySQL and SQLite share one text,
+`sql_common.rs`, included in both modules with its per-trait files (`sql_common/shared.rs` holds
+the methods the traits share); each dialect file defines `Db`, `SqlStore` and its SQL constants.
+`kv/store.rs` keeps the records and the shared methods of `KvStore`, its child modules one trait
+each; `SecurityStore` and `RetentionStore` of the key-value engines are in `kv/security.rs` and
+`kv/retention.rs`.
 
 ## Broker: a request from the network to the database
 
@@ -175,9 +182,13 @@ graph TD
   State --> BackendLock["Backend: RwLock of the current store"]
   State --> Certs["transport::certificate: RwLock of the served pair"]
   State --> Hosts["transport::hosts::HostNames: RwLock"]
+  Main -->|"tokio::spawn, aborted on drop"| Retention["retention::spawn<br/>retention::repeat (hourly pass)"]
+  Retention --> BackendLock
 ```
 
-No background task runs besides the listeners and their connections: the start-up clean-up
+Besides the listeners and their connections one background task runs: the retention pass
+(`retention::spawn`, started by `app` and `launcher`; it does nothing while retention is off or
+no database is set, and stops when its `Running` guard is dropped). The start-up clean-up
 (`control::clean`) runs once before the listeners open, and settings changes are serialised
 by a `tokio::sync::Mutex` inside `Control`.
 

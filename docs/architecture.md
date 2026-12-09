@@ -7,6 +7,8 @@ The contract broker has two parts that talk only through the broker's REST API:
 
 Nothing runs the application: both sides work on definitions and bytecode (static analysis).
 
+The modules of the broker and of the plugins, their dependencies, the storage layout and the path of a request are in [code architecture](code-architecture.md), checked against the code at 1.2.2.
+
 ## Component map
 
 ```mermaid

@@ -15,7 +15,6 @@ Database and outages:
 - The outage and broken-contract histories have no time limit and cannot be edited or deleted.
 - Cassandra uses the operating system root certificates only, so a private certificate authority cannot secure its connections.
 
-
 Transport and accounts:
 
 - The certificate reload is on the configuration page only: there is no command-line reload, no automatic watch of the files and no automatic issuance.

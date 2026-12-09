@@ -47,8 +47,8 @@ data flows are in [Code: module architecture](code-architecture.md).
 | Store traits | `store/mod.rs:Store`, `AdminStore`, `Broker`, `store/accounts.rs:AccountStore`, `store/history.rs:HistoryStore` | `tests/store_conformance/behaviour.rs` | REQ-003, REQ-005, REQ-062, REQ-069, REQ-070 |
 | Engine choice and opening | `store/provision.rs:open`, `provision.rs:test`, `provision.rs:short_reason`, `store/engine.rs:AnyStore`, `store/backend.rs:Backend` | `provision.rs` unit, `store_conformance/engines.rs`, `tls.rs` | REQ-062, REQ-071, REQ-085, REQ-086, REQ-097, REQ-112, REQ-174 |
 | PostgreSQL | `store/postgres/{mod,accounts,history,map,security}.rs:PgStore`, `migrations/postgres/` | `tests/broker/*` (all on PostgreSQL) | REQ-062 |
-| MySQL and SQLite | `store/mysql.rs:MySqlStore`, `store/sqlite.rs:SqliteStore`, `store/sql_common.rs` (included by both), `migrations/{mysql,sqlite}/` | `store_conformance/engines.rs`, `migration.rs` | REQ-062, REQ-072 |
-| Key-value engines | `store/kv/store.rs:KvStore`, `store/kv/mod.rs:KvBackend`, `kv/{memory,redis,dynamodb,cassandra}.rs`, `kv/security.rs:remove_orphans` | `kv/tests.rs`, `store_conformance/{engines,transactions}.rs` | REQ-062, REQ-081, REQ-087, REQ-099 |
+| MySQL and SQLite | `store/mysql.rs:MySqlStore`, `store/sqlite.rs:SqliteStore`, `store/sql_common.rs` (included by both: shared helpers; one file per trait in `store/sql_common/{shared,store,admin,account,map,history,security,retention}.rs`), `migrations/{mysql,sqlite}/` | `store_conformance/engines.rs`, `migration.rs` | REQ-062, REQ-072 |
+| Key-value engines | `store/kv/store.rs:KvStore` (records and shared methods; one trait per file in `store/kv/store/{contracts,admin,account,interactions,history}.rs`), `store/kv/mod.rs:KvBackend`, `kv/retention.rs`, `kv/{memory,redis,dynamodb,cassandra}.rs`, `kv/security.rs:remove_orphans` | `kv/tests.rs`, `store_conformance/{engines,transactions}.rs` | REQ-062, REQ-081, REQ-087, REQ-099 |
 
 ## Maven and Gradle plugins (Java)
 

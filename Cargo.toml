@@ -25,8 +25,8 @@ sql = ["dep:sqlx"]
 [dependencies]
 argon2 = "0.6.0"
 askama = "0.16.1"
-aws-config = { version = "1.13.4", optional = true }
-aws-sdk-dynamodb = { version = "1.141.0", default-features = false, features = ["default-https-client", "rt-tokio"], optional = true }
+aws-config = { version = "1.14.0", optional = true }
+aws-sdk-dynamodb = { version = "1.143.0", default-features = false, features = ["default-https-client", "rt-tokio"], optional = true }
 axum = "0.8.9"
 base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
@@ -34,18 +34,18 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 directories = "6"
 futures-util = "0.3"
 http-body-util = "0.1.5"
-hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service", "server-graceful"] }
+hyper-util = { version = "0.1.22", features = ["server-auto", "tokio", "service", "server-graceful"] }
 open = "5.4"
-rand = "0.10.4"
-rcgen = { version = "0.14.11", default-features = false, features = ["crypto", "pem", "ring"] }
+rand = "0.10.5"
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 redis = { version = "1.8.4", default-features = false, features = ["tokio-comp", "tokio-rustls-comp", "script", "connection-manager"], optional = true }
-rmcp = { version = "3.12.1", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
+rmcp = { version = "3.13.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 rpassword = "7.5.5"
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std"] }
 rustls-native-certs = { version = "0.8.5", optional = true }
 rustls-pki-types = "1.16.0"
 scylla = { version = "1.10.0", features = ["rustls-023"], optional = true }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 serde_yaml_ng = "0.10.0"
 sha2 = "0.11.3"

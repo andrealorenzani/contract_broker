@@ -6,13 +6,13 @@ Design: [engines](architecture-storage.md), [outages](architecture-outage.md), [
 
 | Module | Content |
 |---|---|
-| `store/mod.rs`, `accounts.rs`, `map.rs`, `history.rs` | the traits `Store`, `AdminStore`, `AccountStore`, `MapStore`, `HistoryStore` (together `Broker`) and their records |
+| `store/mod.rs`, `accounts.rs`, `map.rs`, `history.rs`, `security.rs`, `retention.rs` | the traits `Store`, `AdminStore`, `AccountStore`, `MapStore`, `HistoryStore`, `SecurityStore`, `RetentionStore` (together `Broker`) and their records |
 | `store/engine.rs` | `AnyStore`: the store of the chosen engine; it only forwards |
 | `store/backend.rs` | the replaceable store of the running broker, empty without a database |
 | `store/provision.rs` | `open` (connect, create the missing database, prepare it) and `test`; TLS rule; secrets removed from errors |
 | `store/postgres/` | PostgreSQL |
-| `store/mysql.rs`, `store/sqlite.rs`, `store/sql_common.rs` | MySQL and SQLite: one body of statements included in both; each file holds its dialect constants and connection |
-| `store/kv/` | key-value engines: `store.rs` implements the traits once over `KvBackend` (`memory.rs`, `redis.rs`, `dynamodb.rs`, `cassandra.rs`) |
+| `store/mysql.rs`, `store/sqlite.rs`, `store/sql_common.rs`, `store/sql_common/` | MySQL and SQLite: one body of statements included in both (`sql_common.rs` the shared helpers, `sql_common/` one file per trait and `shared.rs`); each dialect file holds its constants and connection |
+| `store/kv/` | key-value engines: the traits implemented once over `KvBackend` (`memory.rs`, `redis.rs`, `dynamodb.rs`, `cassandra.rs`); `store.rs` holds the records and shared methods, `store/` one trait per file, `security.rs` and `retention.rs` the other two |
 | `settings/database.rs` | `DatabaseSettings` (engine and fields), validation, the settings file form, database addresses |
 
 Each engine is a cargo feature (`postgres`, `mysql`, `sqlite`, `cassandra`, `dynamodb`, `redis`), all in the default build; `memory` is always compiled. The module, its driver and its arms in `AnyStore`, `AnyKv` and `provision` are behind that feature (`sql` is the part the three SQL engines share, not chosen by itself). A broker built with `cargo build --release --no-default-features --features sqlite` offers only its engines on the set-up page; settings or an address that name another engine are refused with a message naming the feature (`Engine::compiled`, `Engine::not_compiled`). The tests need the default features. The CI job `engines` compiles each engine alone, and none, without warnings.

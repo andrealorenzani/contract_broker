@@ -42,8 +42,6 @@ Prebuilt executables for Linux, macOS and Windows, and the Java artefacts zip, a
 - **Broker** (Rust): install the latest stable Rust, clone the repository and run `cargo build --release`. The executable is `target/release/contract_broker`.
 - **Maven plugin** (Java, Maven): clone the repository and run `mvn -f java/pom.xml install`. This installs every Java module, among them `contract-annotations`, `contract-maven-plugin` and the Gradle plugin, in the local Maven repository, where the projects that use them find them.
 
-Prebuilt executables and the Maven artefacts will be attached to the GitHub Releases.
-
 ## Usage
 
 The steps below run a broker on your machine over HTTPS and publish one service to it. Prerequisites: Docker, Java 17 or later, Maven and Rust. Each step links to the document that holds every detail; the whole list is in the [usage documents](docs/usage.md). Every connection that leaves the machine is encrypted: the broker serves HTTPS only. Plain HTTP is accepted only to `127.0.0.1`, for tools on the same machine; it is off by default until the operator switches it on.
