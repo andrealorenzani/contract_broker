@@ -13,7 +13,7 @@
 
   <groupId>name.andrealorenzani.contractbroker.example</groupId>
   <artifactId>example-consumer</artifactId>
-  <version>1.2.1</version>
+  <version>1.2.2</version>
   <name>example-consumer</name>
   <description>Example service that calls the producer</description>
 

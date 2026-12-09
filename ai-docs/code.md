@@ -49,8 +49,8 @@
 - docs/code-pages.md § API reference — L15-23 (9 lines)
 - docs/code-pages.md § Service page and fault mark — L24-28 (5 lines)
 - docs/code-pages.md § Splash screen — L29-39 (11 lines)
-- docs/code-pages.md § Project page — L40-49 (10 lines)
-- docs/code-pages.md § Community files — L50-52 (3 lines)
+- docs/code-pages.md § Project page — L40-50 (11 lines)
+- docs/code-pages.md § Community files — L51-53 (3 lines)
 - docs/code-plugin.md § Code: Maven and Gradle plugins — L1-4 (4 lines)
 - docs/code-plugin.md § Modules — L5-18 (14 lines)
 - docs/code-plugin.md § Using the plugin — L19-69 (51 lines)
@@ -98,6 +98,11 @@ Refresh with `scripts/doc-index.sh docs/code*.md`.
 - ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`).
 - ai-docs/code-history.md — decisions, deviations and proofs per version (0.1.1 .. 0.6.1 release).
 
+## State (1.2.2: fixes only; final gate not yet run)
+
+- serde, serde_core, serde_derive 1.0.229 were all yanked: `cargo update -p serde -p serde_core -p serde_derive` -> 1.0.230 (manifest minimum unchanged); page libraries table rewritten.
+- Release-window fix of the page tests (see the page blocks note below).
+
 ## State (1.2.1: REQ-194, REQ-195 implemented; final gate not yet run)
 
 Gate times, this machine (8 cpus, 15 GB, desktop in use, load 6-8), seconds, before -> after:
@@ -125,7 +130,7 @@ Plan `ai-docs/architecture-plan-1.1.0.md`: Batch 1 done (1.1 fault details REQ-1
 
 - REQ-179 not reachable on `ring` without a fork: `scylla` 1.10.0 depends on `rustls`/`tokio-rustls` with default features (aws-lc-rs). SDK side is easy (tried, reverted: `aws-config` default-features=false + `credentials-process, rt-tokio, sso`; dynamodb only `rt-tokio`; `aws-smithy-http-client` `rustls-ring`, `Builder::new().tls_provider(Provider::Rustls(CryptoMode::Ring)).build_https()` on the loader). Other way: everything on aws-lc-rs (sqlx `tls-rustls-aws-lc-rs-native-roots`, rcgen/rustls/tokio-rustls `aws_lc_rs`; redis has no default features) — contradicts ADR-181/213, owner/architect decision.
 - Engine features (REQ-178): `Engine::compiled` is the one list; `provision::compiled_engine` guards open/test, `DatabaseSettings::validate` the saved fields, `ui::server_engines` the form. `PoolSettings` lives in `store` (re-exported by `store::postgres` for tests). Check after touching engine code: `RUSTFLAGS="-D warnings" cargo check --no-default-features --features X` for "", each engine; own `CARGO_TARGET_DIR` (1.7 GB), delete after. Only the default build compiles the tests.
-- Page blocks: `scripts/page-data.py` holds the words; writing takes the newest release, `--check` the release the page names (so a new snapshot does not break it). Other tests of `project_page.rs` require the page to name the newest release: they fail between the release snapshot (step 3) and PAGE mode (step 6).
+- Page blocks: `scripts/page-data.py` holds the words; writing takes the newest release, `--check` the release the page names. Release window (1.2.2): `project_page.rs` `Releases::page_release` accepts the previous release only while `CARGO_PKG_VERSION` is the newest snapshot folder; every release-dependent check is a `check_*(html, &Releases)` function so `the_page_tests_pass_in_every_state...` runs them on simulated states (add a new such check to `check_all`). In RELEASE mode run page-data.py after library updates (state before the snapshot). Deleting the previous snapshot by hand breaks the timeline tests.
 - Plan said the default HTTPS address is 8443: it is `127.0.0.1:8080` (`settings::DEFAULT_LISTEN`; 8443 is the container).
 - Network HTTPS listener (`Mode::Tls`) checks no `Host` except on `/mcp`, although REQ-093 reads as if it did (ADR-071).
 - `.claude/skills/clone-workflow/check.sh` fails: build.yml template review, and `scripts/page-data.py` is not in its manifest (not mine to edit).

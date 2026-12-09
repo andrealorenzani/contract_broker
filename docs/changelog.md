@@ -2,6 +2,10 @@
 
 Changes since the last release, newest first. Each entry: version and date-time. On release the entries become `releases/<version> - <name>/RELEASE_NOTES.md` and this file is cleaned.
 
+## 1.2.2 — 2026-12-09 00:17 +0000
+- Changed: the serde, serde_core and serde_derive libraries moved from 1.0.229, which was yanked from crates.io, to 1.0.230 (`Cargo.lock`).
+- Fixed: the project page tests pass during a release: while the newest snapshot in `releases/` is the current version, the page may name the previous release (`tests/project_page.rs`, page timeline); the open item of `docs/problems.md` is closed.
+
 ## 1.2.1 — 2026-12-08 21:59 +0000
 - Changed: requirements REQ-194 (Java tests pass on the default JDK, including JDK 26 early access, with Java 17 bytecode) and REQ-195 (faster full test suite, no test removed or weakened) are built; the Gradle 8.11.1 test uses JDK 21 only when the default JDK is 24 or later. The final gate is faster with no test removed or skipped: the 1.2.0 steps summed to about 763 s; the 1.2.1 steps summed to about 353 s when timed one by one, and a whole run took 555 s on a busy machine. The stale "planned" wording of REQ-179 is fixed (it stays postponed).
 - Changed: architecture of 1.2.1 (ADR-238 to ADR-241): the Gradle 8.11.1 test build runs on JDK 21 (`CONTRACTBROKER_TEST_JDK21_HOME`) only when the default JDK is 24 or later, nothing is skipped; the Java suite runs on the default JDK; the Rust suite runs once in the final gate (the duplicate `cargo test` run is dropped); test speed changes are kept only with measured gains, and no test is removed.

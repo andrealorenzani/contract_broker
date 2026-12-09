@@ -3,7 +3,10 @@
 
 //! The project page in `github_page/`: static HTML, checked against the repository's own files.
 
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 const REPOSITORY: &str = "https://github.com/andrealorenzani/contract_broker";
 
@@ -52,10 +55,6 @@ fn text(html: &str) -> String {
     out
 }
 
-fn released(html: &str) -> bool {
-    !html.contains("No release exists yet")
-}
-
 // covers: REQ-134
 #[test]
 fn the_title_comes_first_and_the_download_link_just_after_it() {
@@ -79,8 +78,12 @@ fn the_title_comes_first_and_the_download_link_just_after_it() {
     ] {
         assert!(html.contains(link), "{link}");
     }
-    if released(&html) {
-        let version = last_release().expect("the page names a release that the repository has");
+    check_header(&html, &Releases::of_repository());
+}
+
+/// The header names the release of the page, or says that there is none.
+fn check_header(html: &str, releases: &Releases) {
+    if let Some(version) = releases.expected_by(html) {
         let header = html
             .split("class=\"links\"")
             .nth(1)
@@ -215,34 +218,88 @@ fn versions_in(text: &str) -> impl Iterator<Item = String> + '_ {
     })
 }
 
-/// The versions in the release notes of every release.
-fn released_versions() -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    if let Ok(releases) = std::fs::read_dir(root().join("releases")) {
-        for entry in releases.flatten() {
-            if let Ok(notes) = std::fs::read_to_string(entry.path().join("RELEASE_NOTES.md")) {
-                found.extend(versions_in(&notes));
-            }
+/// What the repository says about its releases.
+///
+/// `/release` writes the snapshot of version V first, commits and tags it while `Cargo.toml` still
+/// says V, then moves to the next major version and only then regenerates the page. So while the
+/// project version is the newest snapshot, the page may still name the release before it; once the
+/// version has moved on, it must name the newest one.
+#[derive(Clone)]
+struct Releases {
+    /// The project version.
+    version: String,
+    /// The version and the release notes of every snapshot in `releases/`, oldest first.
+    snapshots: Vec<(String, String)>,
+}
+
+impl Releases {
+    fn new(version: &str, mut snapshots: Vec<(String, String)>) -> Self {
+        snapshots.sort_by_key(|(version, _)| key(version));
+        Self {
+            version: version.to_string(),
+            snapshots,
         }
     }
-    found
-}
 
-/// The versions the timeline shows: once a release exists, the released versions (the changelog
-/// then holds only the version in development, which is not on the page until it is released);
-/// before the first release, the versions of the changelog.
-fn documented_versions() -> BTreeSet<String> {
-    let released = released_versions();
-    if released.is_empty() {
-        versions_in(&read("docs/changelog.md")).collect()
-    } else {
-        released
+    fn of_repository() -> Self {
+        let mut found = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(root().join("releases")) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if let Some((version, _)) = name.split_once(" - ") {
+                    let notes = std::fs::read_to_string(entry.path().join("RELEASE_NOTES.md"))
+                        .unwrap_or_else(|e| panic!("{name}: {e}"));
+                    found.push((version.to_string(), notes));
+                }
+            }
+        }
+        Self::new(env!("CARGO_PKG_VERSION"), found)
     }
-}
 
-/// The newest released version, the one the page points to.
-fn last_release() -> Option<String> {
-    released_versions().into_iter().max_by_key(|v| key(v))
+    /// The release the page is for (`None`: it says that there is none), when it may name it now.
+    fn page_release(&self, html: &str) -> Result<Option<String>, String> {
+        let named = if html.contains("No release exists yet") {
+            None
+        } else {
+            let tag = format!("{REPOSITORY}/releases/tag/v");
+            let rest = html.split(&tag).nth(1).ok_or("the page names no release")?;
+            rest.split('"').next().map(str::to_string)
+        };
+        let mut newest_first = self.snapshots.iter().rev().map(|(v, _)| v.clone());
+        let newest = newest_first.next();
+        let mut allowed = vec![newest.clone()];
+        if newest.as_deref() == Some(self.version.as_str()) {
+            // The release is in progress: the page is regenerated after the version moves.
+            allowed.push(newest_first.next());
+        }
+        if allowed.contains(&named) {
+            Ok(named)
+        } else {
+            Err(format!(
+                "the page is for {named:?}, version {} wants one of {allowed:?}",
+                self.version
+            ))
+        }
+    }
+
+    fn expected_by(&self, html: &str) -> Option<String> {
+        self.page_release(html).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// The versions the timeline shows: those in the release notes up to the release of the page
+    /// (the version in development is not on the page until it is released); before the first
+    /// release, the versions of the changelog.
+    fn documented(&self, release: Option<&str>) -> BTreeSet<String> {
+        match release {
+            None => versions_in(&read("docs/changelog.md")).collect(),
+            Some(release) => self
+                .snapshots
+                .iter()
+                .flat_map(|(_, notes)| versions_in(notes))
+                .filter(|version| key(version) <= key(release))
+                .collect(),
+        }
+    }
 }
 
 fn key(version: &str) -> Vec<u32> {
@@ -252,8 +309,14 @@ fn key(version: &str) -> Vec<u32> {
 // covers: REQ-139
 #[test]
 fn the_timeline_lists_every_documented_version_newest_first() {
-    let html = page();
-    let part = section(&html, "timeline");
+    check_timeline(&page(), &Releases::of_repository());
+    let css = read("github_page/style.css");
+    assert!(css.contains("overflow-x: auto"), "the timeline scrolls");
+    assert!(css.contains("flex-direction: row"));
+}
+
+fn check_timeline(html: &str, releases: &Releases) {
+    let part = section(html, "timeline");
     let shown: Vec<String> = part
         .split("<h3>")
         .skip(1)
@@ -264,7 +327,7 @@ fn the_timeline_lists_every_documented_version_newest_first() {
     let mut sorted = shown.clone();
     sorted.sort_by_key(|v| std::cmp::Reverse(key(v)));
     assert_eq!(shown, sorted, "newest first");
-    let documented = documented_versions();
+    let documented = releases.documented(releases.expected_by(html).as_deref());
     for version in &shown {
         assert!(documented.contains(version), "{version} is not documented");
     }
@@ -275,18 +338,17 @@ fn the_timeline_lists_every_documented_version_newest_first() {
     for version in &documented {
         assert!(shown.contains(version), "{version} is missing");
     }
-    let css = read("github_page/style.css");
-    assert!(css.contains("overflow-x: auto"), "the timeline scrolls");
-    assert!(css.contains("flex-direction: row"));
 }
 
 // covers: REQ-140
 #[test]
 fn the_downloads_section_lists_the_release_or_says_there_is_none() {
-    let html = page();
-    let part = section(&html, "downloads");
-    if released(&html) {
-        let version = last_release().expect("a released version");
+    check_downloads(&page(), &Releases::of_repository());
+}
+
+fn check_downloads(html: &str, releases: &Releases) {
+    let part = section(html, "downloads");
+    if let Some(version) = releases.expected_by(html) {
         let base = format!("{REPOSITORY}/releases/download/v{version}/contract_broker-{version}-");
         // Executables for three systems and the Java artefacts, the names the build gives them.
         for file in [
@@ -440,7 +502,10 @@ fn the_libraries_section_lists_the_main_libraries_with_holder_and_licence() {
 // covers: REQ-142
 #[test]
 fn the_footer_has_the_three_lines() {
-    let html = page();
+    check_footer(&page(), &Releases::of_repository());
+}
+
+fn check_footer(html: &str, releases: &Releases) {
     let footer = html
         .split("<footer>")
         .nth(1)
@@ -464,8 +529,7 @@ fn the_footer_has_the_three_lines() {
         date.split(' ').next().unwrap().parse::<u32>().is_ok(),
         "{date}"
     );
-    if released(&html) {
-        let version = last_release().expect("a released version");
+    if let Some(version) = releases.expected_by(html) {
         assert_eq!(rest, format!("for release {version}."));
     } else {
         assert_eq!(rest, "before the first release.");
@@ -576,15 +640,27 @@ fn the_forbidden_word_check_works() {
     assert_eq!(forbidden("said the maid"), None);
 }
 
-/// Runs the script that writes the libraries and the timeline, in checking mode.
-fn check_generated(page: &Path) -> std::process::Output {
-    std::process::Command::new("python3")
-        .arg(root().join("scripts/page-data.py"))
-        .arg("--check")
+/// Runs the script that writes the libraries and the timeline, from the tree it is in.
+fn page_data(tree: &Path, page: &Path, check: bool) -> std::process::Output {
+    let mut command = std::process::Command::new("python3");
+    command
+        .arg(tree.join("scripts/page-data.py"))
         .arg("--page")
-        .arg(page)
+        .arg(page);
+    if check {
+        command.arg("--check");
+    }
+    command
         .output()
         .expect("python3 is needed to check the project page")
+}
+
+fn assert_success(output: std::process::Output) {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 /// The three-part versions in a text; an address such as 127.0.0.1 has four parts.
@@ -602,28 +678,148 @@ fn versions_typed(text: &str) -> BTreeSet<String> {
 // covers: REQ-180
 #[test]
 fn the_libraries_and_the_timeline_are_what_the_script_writes() {
-    let output = check_generated(&root().join("github_page/index.html"));
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert_success(page_data(
+        root(),
+        &root().join("github_page/index.html"),
+        true,
+    ));
     // A version typed by hand inside a block is found out.
-    let version = last_release().expect("a released version");
     let changed = page().replacen("<td>asm ", "<td>asm 0", 1);
     assert_ne!(changed, page());
     let copy = std::env::temp_dir().join(format!("page-{}.html", std::process::id()));
     std::fs::write(&copy, changed).unwrap();
-    let output = check_generated(&copy);
+    let output = page_data(root(), &copy, true);
     std::fs::remove_file(&copy).unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("out of date"));
-    // Outside the blocks the page names no version but the release it is for.
-    let mut rest = page();
+    check_typed_versions(&page(), &Releases::of_repository());
+}
+
+/// Outside the generated blocks the page names no version but the release it is for.
+fn check_typed_versions(html: &str, releases: &Releases) {
+    let mut rest = html.to_string();
     for name in ["libraries", "timeline"] {
         let start = rest.find(&format!("<!-- generated:{name} -->")).unwrap();
         let end = rest.find(&format!("<!-- end:{name} -->")).unwrap();
         rest.replace_range(start..end, "");
     }
-    assert_eq!(versions_typed(&rest), BTreeSet::from([version]));
+    assert_eq!(
+        versions_typed(&rest),
+        releases.expected_by(html).into_iter().collect()
+    );
+}
+
+/// A copy of what the page script reads, with the given snapshots; removed on drop.
+struct Tree(PathBuf);
+
+impl Tree {
+    fn new(releases: &Releases) -> Self {
+        let tree = Self(std::env::temp_dir().join(format!("release-{}", std::process::id())));
+        for path in [
+            "scripts/page-data.py",
+            "Cargo.toml",
+            "Cargo.lock",
+            "java/pom.xml",
+        ] {
+            tree.write(path, &read(path));
+        }
+        for (version, notes) in &releases.snapshots {
+            tree.write(
+                &format!("releases/{version} - simulated/RELEASE_NOTES.md"),
+                notes,
+            );
+        }
+        tree
+    }
+
+    fn write(&self, path: &str, content: &str) {
+        let path = self.0.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn check_all(html: &str, releases: &Releases) {
+    check_header(html, releases);
+    check_timeline(html, releases);
+    check_downloads(html, releases);
+    check_footer(html, releases);
+    check_typed_versions(html, releases);
+}
+
+// covers: REQ-134, REQ-139, REQ-140, REQ-142, REQ-180
+#[test]
+fn the_page_tests_pass_in_every_state_of_a_release_and_refuse_a_page_left_behind() {
+    // Today's page and the snapshots up to its release; then a release that does not exist yet.
+    let old_page = page();
+    let repository = Releases::of_repository();
+    let old = repository.expected_by(&old_page).expect("a released page");
+    let mut snapshots = repository.snapshots.clone();
+    snapshots.retain(|(version, _)| key(version) <= key(&old));
+    let (new, next) = ("998.0.0", "999.0.0");
+    // The snapshot is written before the version moves: the gate before it, ...
+    check_all(&old_page, &Releases::new(new, snapshots.clone()));
+    snapshots.push((
+        new.to_string(),
+        format!(
+            "# contract_broker {new} — Simulated\n\nReleased on 2030-01-02.\n\n\
+             ## {new} — 2030-01-02 10:00 +0000\n- Added: a simulated change\n"
+        ),
+    ));
+    // ... then the gate and the continuous integration of the release commit and its tag.
+    let in_progress = Releases::new(new, snapshots.clone());
+    check_all(&old_page, &in_progress);
+    let tree = Tree::new(&in_progress);
+    tree.write("index.html", &old_page);
+    let written = tree.0.join("index.html");
+    assert_success(page_data(&tree.0, &written, true));
+    // The version has moved: the old page is refused until it is regenerated.
+    let moved = Releases::new(next, snapshots);
+    let refused = moved.page_release(&old_page).unwrap_err();
+    assert!(refused.contains(&old), "{refused}");
+    tree.write("index.html", &old_page.replace(&old, new));
+    assert_success(page_data(&tree.0, &written, false));
+    assert_success(page_data(&tree.0, &written, true));
+    let new_page = std::fs::read_to_string(&written).unwrap();
+    check_all(&new_page, &moved);
+    assert_eq!(moved.expected_by(&new_page), Some(new.to_string()));
+}
+
+#[test]
+fn the_page_may_lag_behind_only_while_its_successor_is_being_released() {
+    let named = |v: &str| format!("<a href=\"{REPOSITORY}/releases/tag/v{v}\">{v}</a>");
+    let none = "No release exists yet";
+    let snapshots = |versions: &[&str]| {
+        versions
+            .iter()
+            .map(|v| (v.to_string(), String::new()))
+            .collect::<Vec<_>>()
+    };
+    // Newest by number, not by text: 10.0.0 comes after 9.0.0.
+    let releasing = Releases::new("10.0.0", snapshots(&["10.0.0", "2.0.0", "9.0.0"]));
+    assert!(releasing.page_release(&named("10.0.0")).is_ok());
+    assert!(releasing.page_release(&named("9.0.0")).is_ok());
+    assert!(releasing.page_release(&named("2.0.0")).is_err());
+    assert!(releasing.page_release(none).is_err());
+    for version in ["11.0.0", "10.0.1"] {
+        let moved = Releases::new(version, releasing.snapshots.clone());
+        assert!(moved.page_release(&named("10.0.0")).is_ok());
+        assert!(moved.page_release(&named("9.0.0")).is_err());
+    }
+    // A page for a release without a snapshot is refused.
+    assert!(releasing.page_release(&named("11.0.0")).is_err());
+    assert!(releasing.page_release("nothing").is_err());
+    // The first release.
+    let first = Releases::new("0.1.0", Vec::new());
+    assert_eq!(first.page_release(none), Ok(None));
+    let first = Releases::new("0.1.0", snapshots(&["0.1.0"]));
+    assert_eq!(first.page_release(none), Ok(None));
+    let after = Releases::new("1.0.0", first.snapshots.clone());
+    assert!(after.page_release(none).is_err());
 }

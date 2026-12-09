@@ -1,7 +1,7 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-1.2.1-blue)
-![coverage](https://img.shields.io/badge/coverage-96.3%25-brightgreen)
+![version](https://img.shields.io/badge/version-1.2.2-blue)
+![coverage](https://img.shields.io/badge/coverage-96.2%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-94.0%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
@@ -88,13 +88,13 @@ The steps below run a broker on your machine over HTTPS and publish one service 
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>1.2.1</version>
+     <version>1.2.2</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>1.2.1</version>
+     <version>1.2.2</version>
      <configuration>
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
@@ -123,7 +123,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
    ```groovy
    plugins {
-     id 'name.andrealorenzani.contractbroker' version '1.2.1'
+     id 'name.andrealorenzani.contractbroker' version '1.2.2'
    }
    ```
 
