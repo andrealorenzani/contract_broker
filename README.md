@@ -1,8 +1,8 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-2.0.0-blue)
+![version](https://img.shields.io/badge/version-2.0.1-blue)
 ![coverage](https://img.shields.io/badge/coverage-96.3%25-brightgreen)
-![java_coverage](https://img.shields.io/badge/java_coverage-94.0%25-green)
+![java_coverage](https://img.shields.io/badge/java_coverage-94.1%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
 ![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
 ![axum](https://img.shields.io/badge/axum-0.8.9-blue)
@@ -23,7 +23,7 @@
 
 ## What the project is
 
-contract_broker keeps the API contracts of Spring Boot services in one place. It tells teams, at build time, when a change in one service would break another service that calls it, or that it calls.
+<img src="assets/images/splash_readme.png" align="right" width="180" alt="contract_broker splash screen">contract_broker keeps the API contracts of Spring Boot services in one place. It tells teams, at build time, when a change in one service would break another service that calls it, or that it calls.
 
 It has three parts:
 
@@ -31,6 +31,7 @@ It has three parts:
 - **Maven plugin** (Java): added to a Spring Boot 3.x or 4.x project or to an Apache Camel 3 or 4 project, it reads the Java and Kotlin compiled classes, publishes the project's contracts after the build and checks them at test time, in both directions, against the broker.
 - **Gradle plugin** (Java): the same contract checks for Gradle builds.
 - **Annotations library** (Java, `contract-annotations`): two annotations that name a service and the provider of its HTTP calls, so that the plugin knows where each call goes.
+- **Flutter apps** (Dart): a Dart annotation package, a command line that reads the HTTP calls of a Flutter app and checks them against the broker, and a Gradle plugin for the Android build. Apps are checked on the developer's machine or in CI; no phone contacts the broker.
 
 Teams get a single view of their callers and providers, and the build fails before a breaking change is merged.
 
@@ -40,8 +41,10 @@ Prebuilt executables for Linux, macOS and Windows, and the Java artefacts zip, a
 
 - **Container image** (broker): `docker build -t contract_broker .` in the repository root. Once a version is released, the image is published to `ghcr.io/andrealorenzani/contract_broker`.
 - **Broker** (Rust): install the latest stable Rust, clone the repository and run `cargo build --release`. The executable is `target/release/contract_broker`.
-- **Maven plugin** (Java, Maven): the versions in the snippets below are the latest published on Maven Central. The Gradle plugin is not on Maven Central yet.
-- **Latest version on your local machine**: clone the repository and run `mvn install -f java`. This installs every Java module, among them `contract-annotations`, `contract-maven-plugin` and the Gradle plugin, in the local Maven repository, where the projects that use them find them. Use the version of the badge above in your project.
+- **Maven plugin** (Java, Maven): the versions in the snippets below are the latest published on Maven Central. The Gradle plugin is on Maven Central too.
+- **Latest version on your local machine**: clone the repository and run `mvn install -f java`. This installs every Java module, among them `contract-annotations`, `contract-maven-plugin`, the Gradle plugin and the Flutter Gradle plugin, in the local Maven repository, where the projects that use them find them. Use the version of the badge above in your project.
+- **Flutter apps** (Dart, local): until the Dart packages are published, depend on the folders of the repository: `dart/contract_broker_annotations` (in `dependencies`) and `dart/contract_broker_flutter` (in `dev_dependencies`), with `path:` entries in `pubspec.yaml`. Then run `flutter pub get`.
+- **Flutter Gradle plugin** (Android, local): after `mvn install -f java`, add `mavenLocal()` to the plugin repositories of the Android project and apply `id 'name.andrealorenzani.contractbroker.flutter' version '2.0.1'`. It has not yet been tried on a real Flutter app build.
 
 ## Usage
 
@@ -87,13 +90,13 @@ The steps below run a broker on your machine over HTTPS and publish one service 
    <dependency>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-annotations</artifactId>
-     <version>0.6.1</version>
+     <version>1.2.2</version>
    </dependency>
 
    <plugin>
      <groupId>name.andrealorenzani.contractbroker</groupId>
      <artifactId>contract-maven-plugin</artifactId>
-     <version>0.6.1</version>
+     <version>1.2.2</version>
      <configuration>
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
@@ -110,7 +113,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
    </plugin>
    ```
 
-   In a Gradle build, use the Gradle plugin instead. It is not on Maven Central yet: install it as in [Installation](#installation), add `mavenLocal()` and `mavenCentral()` to `pluginManagement` in `settings.gradle`, then apply the plugin in `build.gradle` with the version you installed:
+   In a Gradle build, use the Gradle plugin instead. It is on Maven Central too; install it as in [Installation](#installation), add `mavenLocal()` and `mavenCentral()` to `pluginManagement` in `settings.gradle`, then apply the plugin in `build.gradle` with the version you installed:
 
    ```groovy
    pluginManagement {
@@ -123,7 +126,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
    ```groovy
    plugins {
-     id 'name.andrealorenzani.contractbroker' version '0.6.1'
+     id 'name.andrealorenzani.contractbroker' version '1.2.2'
    }
    ```
 
@@ -155,11 +158,30 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
 8. **Examples**: [example/](example/README.md) holds two Spring Boot services and two Apache Camel services that publish in the same way.
 
+### Flutter apps
+
+The Dart package `contract_broker_flutter` checks the HTTP calls of a Flutter app (Android and iOS) against the services it calls; the app is never run. Name the service of each API client with the annotation of `contract_broker_annotations`:
+
+```dart
+@ContractProvider('orders')
+class OrdersClient {
+  // the calls made through http or dio are read from the code
+}
+```
+
+Put the broker address in `contract_broker.yaml`, next to `pubspec.yaml`, with `broker` and `environment`, then run `flutter pub get` and:
+
+- `dart run contract_broker_flutter verify`: checks the calls against the services and fails when one no longer matches;
+- `dart run contract_broker_flutter publish`: sends the calls to the broker under the name and version of `pubspec.yaml`, only on the branch set in `branch` (`main` by default); the team token is read from the environment variable `CONTRACT_BROKER_TOKEN`, never from a file;
+- `dart run contract_broker_flutter scan`: prints what is read from the code and contacts nobody.
+
+The details, the settings and the list of what is read are in the [Flutter package README](dart/contract_broker_flutter/README.md).
+
 ## Latest changes
 
-- **1.2.0** — the service page is cleaned up: a test badge (grey for "No test results"), report a service as faulty, the last five runs and the full run list; the API reference buttons; `Add external API` and external providers declared in bulk; any writer can import definitions in the interface; lists are paged; retention of verification runs and audit history, off by default (when on, it also deletes old failed runs). Changed: the `undeclaredProvider` build option is retired (ignored with a warning), and a misspelled provider name now passes.
-- **1.1.0** — a new interface: a side menu for each top-menu entry, six Configuration areas, History areas with their own addresses, a service page with a fault form (severity and a description) and the verification results, and a view-only API reference; fault severity and description in REST, MCP and the command line; response fields checked for HttpClient 5 and Camel calls; the examples use HTTPS; one cargo feature per database engine. Breaking: MCP clients need an accepted host name, and a DynamoDB endpoint that is not loopback must use HTTPS; see [upgrading to 1.1.0](docs/usage-upgrade.md#upgrading-to-110).
-- **1.0.2** — a document uploaded with too many nested levels is refused instead of being accepted; a security update of a JSON library.
+- **2.0.1** — Flutter apps: a Dart annotation package, the `contract_broker_flutter` command line (`verify`, `publish`, `scan`) for Android and iOS apps, and a Gradle plugin for the Android build (not yet tried on a real Flutter app build); see [Flutter apps](#flutter-apps).
+- **2.0.0** — the README Maven and Gradle snippets show the latest version published on Maven Central, and the README says how to install the latest version locally with `mvn install -f java`; the Maven Central publication retries more reliably.
+- **1.2.2** — production-ready interface and functions: side menus, six Configuration areas, History areas, service and API pages, fault severity and description, certificates and sign-in, analysis of Camel, Gradle and Kotlin projects, encrypted transport by default, retention, paging and external APIs in bulk.
 
 Older changes: [changelog](docs/changelog.md) and the release notes in [releases](releases/).
 
@@ -177,6 +199,8 @@ Older changes: [changelog](docs/changelog.md) and the release notes in [releases
 ## Licence
 
 GPL-3.0. Copyright (C) 2026 Andrea Lorenzani.
+
+The Dart annotation package `dart/contract_broker_annotations` is BSD-3-Clause, so an app of any licence may depend on it. The Java annotations, the Dart command line, the Gradle plugins and the rest of the project are GPL-3.0-only.
 
 ### Ode to the creator
 

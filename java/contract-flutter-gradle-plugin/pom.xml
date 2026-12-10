@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>name.andrealorenzani.contractbroker</groupId>
+    <artifactId>contract-broker-parent</artifactId>
+    <version>2.0.1</version>
+  </parent>
+
+  <artifactId>contract-flutter-gradle-plugin</artifactId>
+  <packaging>jar</packaging>
+  <name>contract-flutter-gradle-plugin</name>
+  <description>Runs the contract checks of a Flutter app from its Android build</description>
+
+  <properties>
+    <!-- The API the plugin is compiled against, and the release the tests run it on. -->
+    <gradle.version>8.11.1</gradle.version>
+    <!-- The JVM of the tests. Empty: the JDK of Maven. That Gradle does not start on JDK 24 or
+         later: there the profiles take the JDK 21 named by CONTRACTBROKER_TEST_JDK21_HOME. -->
+    <jdk21.jvm/>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.gradleplugins</groupId>
+      <artifactId>gradle-api</artifactId>
+      <version>${gradle.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>dev.gradleplugins</groupId>
+      <artifactId>gradle-test-kit</artifactId>
+      <version>${gradle.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-launcher</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <useManifestOnlyJar>false</useManifestOnlyJar>
+          <jvm>${jdk21.jvm}</jvm>
+          <systemPropertyVariables>
+            <plugin.classes>${project.build.outputDirectory}</plugin.classes>
+            <testkit.directory>${user.home}/.gradle/contract-broker-testkit</testkit.directory>
+            <gradle.version>${gradle.version}</gradle.version>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <!-- Active only on a Maven JDK of 24 or later, when the variable names a folder that holds a
+       java executable. -->
+  <profiles>
+    <profile>
+      <id>jdk21-tests</id>
+      <activation>
+        <jdk>[24,)</jdk>
+        <file>
+          <exists>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java</exists>
+        </file>
+      </activation>
+      <properties>
+        <jdk21.jvm>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java</jdk21.jvm>
+      </properties>
+    </profile>
+    <profile>
+      <id>jdk21-tests-windows</id>
+      <activation>
+        <jdk>[24,)</jdk>
+        <file>
+          <exists>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java.exe</exists>
+        </file>
+      </activation>
+      <properties>
+        <jdk21.jvm>${env.CONTRACTBROKER_TEST_JDK21_HOME}/bin/java.exe</jdk21.jvm>
+      </properties>
+    </profile>
+  </profiles>
+</project>

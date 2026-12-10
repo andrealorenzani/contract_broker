@@ -24,7 +24,6 @@ Roadmap items that are not in version 0.4.1. Each one needs either an owner deci
 
 ## Needs an external account or service
 
-- Maven Central set-up and the first publication (namespace, Central Portal token, signing key); the publishing job and the example job have never run.
 - Container registries other than GitHub Container Registry (for example Docker Hub).
 - Real AWS DynamoDB tests and the DynamoDB limits (100 actions per transaction, 400 KB name item) against AWS.
 - Automatic certificate issuance (a certificate authority or ACME account); OCSP stapling (needs the authority's responses).

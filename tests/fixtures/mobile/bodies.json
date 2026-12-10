@@ -1,0 +1,414 @@
+{
+  "description": "Request bodies and response types.",
+  "endpoints": {
+    "openapi": "3.0.3",
+    "info": {
+      "title": "orders",
+      "version": "1"
+    },
+    "paths": {
+      "/orders": {
+        "post": {
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "reference",
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "readOnly": true
+                    },
+                    "reference": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "created",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "a": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "b": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/payments": {
+        "post": {
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "card": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "iban": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "ok",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/amounts": {
+        "get": {
+          "responses": {
+            "200": {
+              "description": "ok",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "whole": {
+                        "type": "integer"
+                      },
+                      "real": {
+                        "type": "number"
+                      },
+                      "text": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "clients": {
+    "schemaVersion": 1,
+    "service": "shop_app",
+    "version": "1.4.0",
+    "calls": [
+      {
+        "id": "created",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "POST",
+        "path": "/orders",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "extra": {
+              "type": "boolean"
+            }
+          }
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            },
+            "b": {
+              "type": "integer"
+            }
+          }
+        },
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "created",
+          "line": 1
+        }
+      },
+      {
+        "id": "wrong",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "POST",
+        "path": "/orders",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "c": {
+              "type": "string"
+            }
+          }
+        },
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "wrong",
+          "line": 1
+        }
+      },
+      {
+        "id": "empty",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "POST",
+        "path": "/orders",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "empty",
+          "line": 1
+        }
+      },
+      {
+        "id": "iban",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "POST",
+        "path": "/payments",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": {
+          "type": "object",
+          "properties": {
+            "iban": {
+              "type": "integer"
+            }
+          }
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "anything": {
+              "type": "string"
+            }
+          }
+        },
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "iban",
+          "line": 1
+        }
+      },
+      {
+        "id": "neither",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "POST",
+        "path": "/payments",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "neither",
+          "line": 1
+        }
+      },
+      {
+        "id": "widened",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/amounts",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": {
+          "type": "object",
+          "properties": {
+            "whole": {
+              "type": "number"
+            },
+            "real": {
+              "type": "number"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "widened",
+          "line": 1
+        }
+      },
+      {
+        "id": "narrowed",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/amounts",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": {
+          "type": "object",
+          "properties": {
+            "real": {
+              "type": "integer"
+            },
+            "text": {
+              "type": "boolean"
+            }
+          }
+        },
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "narrowed",
+          "line": 1
+        }
+      },
+      {
+        "id": "nothing",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/amounts",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": {},
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "nothing",
+          "line": 1
+        }
+      }
+    ],
+    "unresolved": []
+  },
+  "problems": {
+    "created": [],
+    "wrong": [
+      "request body.count has type integer but the provider expects integer (int32)",
+      "request body.tags[] has type integer but the provider expects string",
+      "request body.reference is required by the provider and is not sent",
+      "response.c is read but the provider no longer has it"
+    ],
+    "empty": [
+      "the provider requires a request body, which is not sent"
+    ],
+    "iban": [],
+    "neither": [
+      "request body has type array but the provider expects object"
+    ],
+    "widened": [],
+    "narrowed": [
+      "response.real is read as integer but the provider delivers number",
+      "response.text is read as boolean but the provider delivers string"
+    ],
+    "nothing": []
+  }
+}

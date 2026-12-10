@@ -5,7 +5,7 @@ The contract broker has two parts that talk only through the broker's REST API:
 1. **Broker** (Rust, repository root): a web service backed by a database (PostgreSQL in 0.1.0 and 0.2.0; six engines and a memory store from 0.3.0). It stores endpoint definitions (OpenAPI), client definitions (outgoing calls), external Swagger files, deployments per environment and verification results. It answers reads without a token and checks a team token on every write. From 0.1.0 it also has user accounts with four roles, a configuration page, HTTPS served by itself on every address, never without a certificate (from 0.6.1; plain HTTP only on `127.0.0.1`, opt-in) and a container image.
 2. **Maven plugin** (Java 17 bytecode, `java/`): added to a Spring Boot 3.x project. After the build it reads the compiled classes and publishes the project's endpoints and calls. At test time it compares the project with the definitions of its counterparts and fails the build on a broken contract.
 
-Nothing runs the application: both sides work on definitions and bytecode (static analysis).
+Nothing runs the application: both sides work on definitions and bytecode (static analysis). From 2.0.1 a Flutter library and command line read the Dart code of an app in the same way, and the app's connections are checked against the services it calls ([Flutter apps](architecture-mobile.md)).
 
 The modules of the broker and of the plugins, their dependencies, the storage layout and the path of a request are in [code architecture](code-architecture.md), checked against the code at 1.2.2.
 
@@ -56,12 +56,13 @@ flowchart LR
 - [Libraries](architecture-libraries.md) (0.5.0, built): Apache Camel 4 routes and REST DSL, Apache HttpClient 5 and Retrofit calls, bytecode models and their limits.
 - [Local use](architecture-localhost.md) (0.6.1): HTTPS on `localhost`, plain HTTP on `127.0.0.1` only, the command's certificate, the plugin's CA file.
 - [Standalone Camel and XML routes](architecture-camel.md) (0.6.0; 1.0.1: YAML routes, Camel 3 standalone, camel-ahc): which projects the plugin accepts, Camel 4 without Spring Boot, Camel XML route files and their provider link.
-- [Splash screen](architecture-splash.md) (0.6.0): the splash on every page once per browser per version, the picture and the changes embedded at build time.
+- [Splash screen](architecture-splash.md) (0.6.0): the splash on every page once per browser per version, the picture and the changes embedded at build time; 2.0.1: README picture.
 - [Community documents and project page](architecture-page.md) (0.6.0): the GitHub community files, the static project page in `github_page/`, its pictures and the Pages workflow.
 - [Service page and verification runs](architecture-service-page.md) (1.2.0): the test badge, the five-run section, the runs page, the expandable sections, the reference buttons.
 - [Retention](architecture-retention.md) (1.2.0): the latest-run summary, the retention settings and pass, the audit history it deletes.
 - [Paging](architecture-paging.md) (1.2.0): the `page` and `size` parameters of the REST lists, the total header, the configuration lists.
 - [External APIs in bulk](architecture-external.md) (1.2.0): undeclared providers listed in the build, the folder of definitions, the browser import.
+- [Flutter apps](architecture-mobile.md) (2.0.1): the Dart annotation package (BSD-3-Clause), the command line that reads the Dart code, the Gradle plugin for Android, apps as services with clients only.
 
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.

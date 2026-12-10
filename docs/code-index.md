@@ -66,6 +66,20 @@ data flows are in [Code: module architecture](code-architecture.md).
 | Analysis time | — | `AnalysisTimeTest` (`-Dmeasure=true`), `tests/measure.rs`, `tests/concurrency.rs` (ignored, run by scripts) | REQ-114, REQ-115 |
 | External providers of a build | `runner/{VerifyRunner, ExternalFolder, ExternalFile}.java` | `VerifyMojoTest`, `GradleBuildIT` | REQ-188 |
 
+## Flutter apps (Dart and Java)
+
+| Area | Code | Tests | Requirements |
+|---|---|---|---|
+| Annotation | `dart/contract_broker_annotations/lib/contract_broker_annotations.dart:ContractProvider` | `annotation_test.dart` | REQ-196, REQ-201 |
+| Command line, project and settings | `dart/contract_broker_flutter/lib/src/{cli,project,config,branch,publish,verify,broker}.dart` | `command_test.dart`, `settings_test.dart` | REQ-197, REQ-198, REQ-200, REQ-201 |
+| Reading the Dart code | `lib/src/scan/{scanner,calls,url,schemas,response}.dart:scanProject` | `analysis_test.dart` | REQ-196, REQ-199 |
+| Comparison rules | `lib/src/check/validator.dart:validateCall`, `check/schema_compatibility.dart` | `comparison_test.dart`, `SharedMobileFixturesTest`, `VerifyMojoTest` | REQ-199 |
+| Apps in the broker | no code of its own: a service with clients only | `tests/broker/mobile.rs` | REQ-198, REQ-199, REQ-205 |
+| Gradle plugin of the Android build | `java/contract-flutter-gradle-plugin`: `ContractBrokerFlutterPlugin`, `FlutterContractTask`, `FlutterApp` | `FlutterPluginTest` | REQ-197 |
+| Publication to pub.dev and Maven Central | `.github/workflows/build.yml` (jobs `dart`, `pub-dev`, `maven-central`) | `tests/broker/delivery.rs` | REQ-202 |
+| Example app | `example/flutter-app/` | `contract_test.dart` | REQ-206 (in part) |
+| README picture, Maven Central wording | `README.md`, `assets/images/splash_readme.png`, `github_page/index.html` | `tests/usage_steps.rs` | REQ-203, REQ-204 |
+
 ## Delivery and project files
 
 | Area | Code | Tests | Requirements |

@@ -95,7 +95,6 @@ Depends on: an account or a machine for each item; no code dependency.
 
 Goal: the packages are signed and published where users expect them. Waits for accounts and owner decisions.
 
-- Maven Central set-up (namespace record and repository secrets) — the owner's account first; then the publishing job runs.
 - Signed and notarised macOS app, Windows SmartScreen signing, double-click start per platform, macOS and Windows builds with the new database drivers.
 - Multi-architecture container images and other container registries — owner decision first (which architectures and which registry).
 - Gradle Plugin Portal and the Gradle example project — owner decision first.

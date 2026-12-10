@@ -7,7 +7,7 @@
   <parent>
     <groupId>name.andrealorenzani.contractbroker</groupId>
     <artifactId>contract-broker-parent</artifactId>
-    <version>2.0.0</version>
+    <version>2.0.1</version>
   </parent>
 
   <!-- One coverage report over all modules: a class counts when the tests of any module run it.
@@ -56,6 +56,11 @@
     <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>contract-gradle-plugin</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>contract-flutter-gradle-plugin</artifactId>
       <version>${project.version}</version>
     </dependency>
   </dependencies>

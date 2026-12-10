@@ -116,6 +116,55 @@ jobs:
         working-directory: tests/browser
         run: npx playwright test --project=firefox
 
+  dart:
+    name: dart format, analysis, tests, coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OSV_SCANNER_VERSION: "2.7.1"
+      OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: "3.14.3"
+      - name: Licences, versions, format, analysis and a dry run of the publication
+        run: scripts/dart-check.sh
+      - name: Dart tests, with line coverage >= 85%
+        run: scripts/dart-coverage.sh --fail-under 85
+      - name: Dart advisories
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v$OSV_SCANNER_VERSION/osv-scanner_linux_amd64"
+          echo "$OSV_SCANNER_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source \
+            -L dart/contract_broker_flutter/pubspec.lock -L example/flutter-app/pubspec.lock
+
+  # pub.dev accepts the upload from this workflow only: automated publishing of both packages is
+  # set up by their owner for tags of the form v{{version}}. No secret is stored.
+  pub-dev:
+    name: publish to pub.dev (tags v* only)
+    needs: [check, dart]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The identity token that pub.dev verifies.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: "3.14.3"
+      - name: Publish the annotation package
+        working-directory: dart/contract_broker_annotations
+        run: dart pub publish --force
+      - name: Publish the command line
+        working-directory: dart/contract_broker_flutter
+        run: dart pub publish --force
+
   advisories:
     name: dependency advisories and licences
     runs-on: ubuntu-24.04

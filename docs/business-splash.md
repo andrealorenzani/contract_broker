@@ -23,3 +23,9 @@ Each new version of the broker shows its users what changed, once, on the first 
 ## Known limitations
 
 - The text rectangle is fixed to the image as delivered; a new image needs new coordinates.
+
+## README picture (2.0.1)
+
+- REQ-204 (implemented): The README shows the splash picture at the start of its introduction, floated on the right so that the text runs beside it, at a fixed narrow width. It is used only because it floats right on GitHub; if it cannot float, it is left out. Accepted when the first picture of the README is the splash picture with the right alignment, and a test reads the README and finds it.
+- Decision (MINOR): the README uses a 360 px copy of the splash picture, `assets/images/splash_readme.png`, for the narrow float; the broker keeps the full-size `splash_screen.png`.
+- The README picture is a separate file, so a new splash image needs a new README copy as well.

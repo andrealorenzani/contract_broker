@@ -17,7 +17,12 @@
 
 - Last README poem: 2026-12-09 (POEM mode, opened 2.0.0 after 1.2.2). Rewritten only by /release POEM.
 - README has no Known limitations section: the list is in docs/usage-limitations.md (linked from docs/usage.md). Its cleaned copy is the hand-off below.
-- Latest changes in README: 1.2.0, 1.1.0, 1.0.2 (1.2.1, 1.2.2 and 1.0.3 are workflow or quality only).
+- Latest changes in README: 2.0.1, 1.2.0, 1.1.0 (1.2.1, 1.2.2, 1.0.2 and 1.0.3 are not in the last three user-facing versions).
+
+## Developments
+
+- 2.0.1 (business, 2026-12-10): REQ-196 to REQ-206 planned (mobile, splash picture); Gradle plugin on Maven Central (1.2.2) fixed in README and docs-distribution; `version.sh published 1.2.2`.
+- 2.0.1 (code, 2026-12-10): REQ-196 to REQ-205 implemented (Dart packages, Flutter Gradle plugin), REQ-206 planned. Fixed the BSD-3-Clause statement in docs/business.md (only the Dart annotation package is BSD-3-Clause). README: Flutter usage, Flutter Gradle plugin (not yet tried on a real app), licence line for the Dart package; Latest changes now 2.0.1, 1.2.0, 1.1.0. Roadmap section 7 (Flutter apps). Changelog 2.0.1 rewritten, workflow bullet added.
 
 ## Release hand-off: known limitations (RELEASE-CLEAN 1.2.2, for the Product Manager)
 
@@ -126,3 +131,7 @@ Distribution:
 - 1.2.2 RELEASE-CLEAN (2026-12-09): hand-off above; github_page/after release.md created with the Documenter section; docs/usage-limitations.md, docs/roadmap.md and README cleaned; docs-check ok; version unchanged at 1.2.2.
 - 1.2.2 RELEASE (2026-12-09): changelog gets `### Release 1.2.2 — production-ready UI and functionalities` with the summary since 0.6.1 and bullets for the library updates, the store split (ADR-242) and the document consolidation; docs/business.md batch 6 of 1.1.0 is now stated as delivered (the "not confirmed" wording is gone; the 1.1.0 entry already said the tests were made deterministic); README Latest changes unchanged (1.2.2 has no user-facing change); version unchanged at 1.2.2; roadmap and poem not touched.
 - 2.0.0 POEM (2026-12-09 23:58 +0000): README poem replaced (10 verses, 1-9 end with backslash) for the 1.2.2 release and the open 2.0.0 version; no other README change; docs-check ok; version unchanged at 2.0.0.
+- 2.0.1 architecture part (2026-12-10 00:55 +0000): changelog 2.0.1 gets the architecture bullet (Flutter apps ADR-243 to ADR-260, README splash picture planned); docs/architecture.md index line of the splash screen mentions the planned README picture; version unchanged at 2.0.1; docs-check ok; no inconsistency left.
+- 2.0.1 close part (2026-12-10): README Latest changes now lists 2.0.1, 2.0.0 and 1.2.2 (last three user-facing versions); docs-check ok; version consistent at 2.0.1; no doc says the Java artefacts or the Gradle plugin are missing from Maven Central, and only the Dart annotation package is BSD-3-Clause; roadmap Flutter section already holds this development's future work, not changed.
+- Open for the owner: docs/usage-limitations.md says the Maven Central publishing job has never run, while README and changelog say the 1.2.2 artefacts are on Maven Central; the two facts conflict and need the owner's check (documenter, not changed).
+- 2026-12-10 — 2.0.1: stale Maven Central wording removed (publishing job has run, 1.2.2 on Maven Central) in business-distribution, business-later, usage-limitations, roadmap, architecture-distribution and architecture-mobile; changelog bullet added; docs-check ok.

@@ -1,0 +1,212 @@
+{
+  "description": "Path, query and header parameters.",
+  "endpoints": {
+    "openapi": "3.0.3",
+    "info": {
+      "title": "orders",
+      "version": "1"
+    },
+    "paths": {
+      "/orders/{id}": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "get": {
+          "parameters": [
+            {
+              "name": "page",
+              "in": "query",
+              "schema": {
+                "type": "integer"
+              },
+              "required": false
+            },
+            {
+              "name": "status",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "X-Tenant",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "ok"
+            }
+          }
+        }
+      },
+      "/search": {
+        "get": {
+          "x-open-query": true,
+          "x-open-headers": true,
+          "responses": {
+            "200": {
+              "description": "ok"
+            }
+          }
+        }
+      }
+    }
+  },
+  "clients": {
+    "schemaVersion": 1,
+    "service": "shop_app",
+    "version": "1.4.0",
+    "calls": [
+      {
+        "id": "good",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/orders/{id}",
+        "pathParams": [
+          {
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "queryParams": [
+          {
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "schema": {}
+          }
+        ],
+        "headers": [
+          {
+            "name": "x-tenant",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Authorization",
+            "schema": {}
+          }
+        ],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "good",
+          "line": 1
+        }
+      },
+      {
+        "id": "bad",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/orders/{key}",
+        "pathParams": [
+          {
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "queryParams": [
+          {
+            "name": "page",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "headers": [
+          {
+            "name": "X-Trace",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "bad",
+          "line": 1
+        }
+      },
+      {
+        "id": "open",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/search",
+        "pathParams": [],
+        "queryParams": [
+          {
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "headers": [
+          {
+            "name": "X-Any",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "open",
+          "line": 1
+        }
+      }
+    ],
+    "unresolved": []
+  },
+  "problems": {
+    "good": [],
+    "bad": [
+      "path parameter id has type string but the provider expects integer",
+      "query parameter page has type boolean but the provider expects integer",
+      "the provider has no query parameter sort (removed or renamed)",
+      "the provider requires the query parameter status, which is not sent",
+      "the provider has no header X-Trace (removed or renamed)",
+      "the provider requires the header X-Tenant, which is not sent"
+    ],
+    "open": []
+  }
+}

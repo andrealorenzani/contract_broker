@@ -1,0 +1,4 @@
+# The tests read files of the repository that are not part of the package.
+test/
+coverage/
+.dart_tool/

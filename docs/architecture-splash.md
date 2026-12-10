@@ -52,6 +52,12 @@ Business rules: [splash screen](business-splash.md). Pages and headers: [configu
 - Storage failure hides the splash; the origin limit is accepted (ADR-157).
 - List rule: top-level bullets, no list for the first version (ADR-158).
 
+## README picture (2.0.1, planned)
+
+- The README shows the same picture at the start of its introduction, floated on the right with the text beside it: `assets/images/splash_readme.png`, a 360 pixel copy made from `assets/images/splash_screen.png` (ImageMagick), shown at 180 pixels wide with `align="right"`.
+- The copy is for the README only; the broker keeps the original, so the text rectangle above is unchanged.
+- If GitHub does not keep the float, the picture is removed (REQ-204).
+
 ## Limits
 
 - The text rectangle is fixed to the image as delivered; a new image needs new coordinates.

@@ -132,3 +132,70 @@ fn no_document_asks_for_openssl_and_none_names_a_plain_url_of_another_host() {
     }
     assert!(Path::new(&root().join("docs/usage.md")).is_file());
 }
+
+// covers: REQ-203
+#[test]
+fn no_document_says_that_the_java_artefacts_are_missing_from_maven_central() {
+    // The requirements and the changelog record the correction, so they quote the old words.
+    let mut files = vec!["README.md".to_owned(), "github_page/index.html".to_owned()];
+    files.extend(
+        std::fs::read_dir(root().join("docs"))
+            .unwrap()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.ends_with(".md"))
+            .filter(|name| !name.starts_with("business") && name != "changelog.md")
+            .map(|name| format!("docs/{name}")),
+    );
+    for file in &files {
+        let text = read(file)
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for statement in [
+            "not on maven central",
+            "not yet on maven central",
+            "not yet published to maven central",
+            "not published to maven central yet",
+            "missing from maven central",
+            "central has only an older version",
+        ] {
+            assert!(!text.contains(statement), "{file} says '{statement}'");
+        }
+    }
+    assert!(read("README.md").contains("The Gradle plugin is on Maven Central"));
+}
+
+// covers: REQ-204
+#[test]
+fn the_readme_introduction_starts_with_the_splash_picture_floated_right() {
+    let readme = read("README.md");
+    let start = readme
+        .find("\n## What the project is\n\n")
+        .expect("the introduction")
+        + "\n## What the project is\n\n".len();
+    let first = readme[start..].lines().next().unwrap();
+    let tag = &first[..=first.find('>').expect("a picture")];
+    assert!(
+        tag.starts_with("<img src=\"assets/images/splash_readme.png\""),
+        "{first}"
+    );
+    assert!(tag.contains("align=\"right\""), "{tag}");
+    assert!(tag.contains("width=\"180\""), "{tag}");
+    // The text runs beside it: it follows on the same line.
+    assert!(first.len() > tag.len(), "{first}");
+    // No other picture of the README comes before it, the status badges aside.
+    assert!(!readme[..start].contains("<img"));
+    // The copy is the splash picture at a smaller size, not another file.
+    let size = |path: &str| {
+        let bytes = std::fs::read(root().join(path)).unwrap();
+        assert_eq!(&bytes[1..4], b"PNG", "{path}");
+        let number = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        (number(16), number(20))
+    };
+    let (width, height) = size("assets/images/splash_readme.png");
+    let (full_width, full_height) = size("assets/images/splash_screen.png");
+    assert_eq!(width, 360);
+    assert!((height * full_width).abs_diff(width * full_height) <= full_width);
+}

@@ -1,0 +1,172 @@
+{
+  "description": "The app calls a path and a method the service does not expose.",
+  "endpoints": {
+    "openapi": "3.0.3",
+    "info": {
+      "title": "orders",
+      "version": "1"
+    },
+    "paths": {
+      "/orders/{orderId}": {
+        "get": {
+          "responses": {
+            "200": {
+              "description": "ok"
+            }
+          }
+        }
+      },
+      "/files/{name}.json": {
+        "get": {
+          "responses": {
+            "200": {
+              "description": "ok"
+            }
+          }
+        }
+      }
+    },
+    "servers": [
+      {
+        "url": "https://shop.example.org/api/v2/"
+      }
+    ]
+  },
+  "clients": {
+    "schemaVersion": 1,
+    "service": "shop_app",
+    "version": "1.4.0",
+    "calls": [
+      {
+        "id": "history",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/orders/{id}/history",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "history",
+          "line": 1
+        }
+      },
+      {
+        "id": "remove",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "DELETE",
+        "path": "/orders/{id}",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "remove",
+          "line": 1
+        }
+      },
+      {
+        "id": "renamed",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/orders/{id}",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "renamed",
+          "line": 1
+        }
+      },
+      {
+        "id": "mixed",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/files/report.json",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "mixed",
+          "line": 1
+        }
+      },
+      {
+        "id": "based",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/api/v2/orders/7",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": null,
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "based",
+          "line": 1
+        }
+      },
+      {
+        "id": "reads",
+        "library": "dart-http",
+        "provider": "orders",
+        "providerSource": "annotation",
+        "method": "GET",
+        "path": "/orders/{id}",
+        "pathParams": [],
+        "queryParams": [],
+        "headers": [],
+        "requestBody": null,
+        "response": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            }
+          }
+        },
+        "location": {
+          "className": "lib/orders.dart:Orders",
+          "method": "reads",
+          "line": 1
+        }
+      }
+    ],
+    "unresolved": []
+  },
+  "problems": {
+    "history": [
+      "the provider has no path /orders/{id}/history (removed or renamed)"
+    ],
+    "remove": [
+      "the provider has no method DELETE on /orders/{orderId} (removed or renamed)"
+    ],
+    "renamed": [],
+    "mixed": [],
+    "based": [],
+    "reads": [
+      "a response body is read but the provider declares none"
+    ]
+  }
+}

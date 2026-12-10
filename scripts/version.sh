@@ -9,7 +9,9 @@
 #                                       in the README Maven and Gradle snippets
 # Locations: Cargo.toml [package] version, Cargo.lock, README.md version badge,
 # every pom.xml under java/ and example/ (project and own <parent> version; test fixtures are
-# left out).
+# left out), the pubspec.yaml of the Dart packages and of example/flutter-app (the build number
+# after "+" is kept), the CHANGELOG.md of the Dart packages (an entry for the version), and the
+# dependency lines "contract_broker_...: ^X.Y.Z" of README.md and of the Dart package READMEs.
 # The README Maven snippets of our own groupId and the README Gradle plugin snippet
 # (id 'name.andrealorenzani.contractbroker' version 'X') are not the project version: they show the
 # latest version published on Maven Central, so "set" leaves them alone and "check" only requires
@@ -28,6 +30,36 @@ poms() {
     [[ ! -d $d ]] || find "$d" -name pom.xml -not -path '*/target/*' -not -path '*/src/test/*'
   done | sort
 }
+pubspecs() { ls dart/*/pubspec.yaml example/flutter-app/pubspec.yaml 2>/dev/null || true; }
+dart_changelogs() { ls dart/*/CHANGELOG.md 2>/dev/null || true; }
+dart_readmes() { ls README.md dart/*/README.md 2>/dev/null || true; }
+dart_snippet='^\( *contract_broker_\(annotations\|flutter\): *\^\)'
+dart_versions_set() {
+  local v=$1 f
+  for f in $(pubspecs); do sed -i "s/^version: *[0-9][0-9.]*/version: $v/" "$f"; done
+  for f in $(dart_changelogs); do
+    [[ $(sed -n 's/^## *//p' "$f" | head -1) == "$v" ]] ||
+      sed -i "1i ## $v\n\n- See the changelog of contract_broker.\n" "$f"
+  done
+  for f in $(dart_readmes); do sed -i "s/$dart_snippet[0-9][0-9.]*/\1$v/" "$f"; done
+}
+dart_versions_check() {
+  local v=$1 f found bad=0
+  for f in $(pubspecs); do
+    found=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' "$f")
+    [[ $found == "$v" ]] || { echo "version mismatch: $f has $found" >&2; bad=1; }
+  done
+  for f in $(dart_changelogs); do
+    found=$(sed -n 's/^## *//p' "$f" | head -1)
+    [[ $found == "$v" ]] || { echo "version mismatch: $f starts with $found" >&2; bad=1; }
+  done
+  for f in $(dart_readmes); do
+    for found in $(sed -n "s/$dart_snippet\([0-9][0-9.]*\).*/\3/p" "$f"); do
+      [[ $found == "$v" ]] || { echo "version mismatch: $f asks for $found" >&2; bad=1; }
+    done
+  done
+  return $bad
+}
 # pom_versions set|check version: the POM locations (see scripts/pom-version.py).
 pom_versions() { local mode=$1 v=$2; local -a files=(); mapfile -t files < <(poms); python3 -I scripts/pom-version.py "$mode" "$v" "${files[@]}"; }
 set_published() {
@@ -38,6 +70,7 @@ set_published() {
 check() {
   local c l r g; c=$(get); l=$(lock_version "$name"); r=$(readme_version); g=$(gradle_readme_version)
   pom_versions check "$c" || return 1
+  dart_versions_check "$c" || return 1
   python3 -I scripts/pom-version.py check "$g" README.md || return 1
   if [[ "$c" == "$l" && "$c" == "$r" ]]; then echo "version $c consistent (README snippets: $g on Maven Central)"; return 0; fi
   echo "version mismatch: Cargo.toml=$c Cargo.lock=$l README badge=$r" >&2; return 1
@@ -55,11 +88,14 @@ case "${1:-}" in
     cp Cargo.toml Cargo.lock README.md "$backup/"
     mapfile -t pomfiles < <(poms)
     [[ ${#pomfiles[@]} -eq 0 ]] || cp --parents "${pomfiles[@]}" "$backup/"
+    mapfile -t dartfiles < <(pubspecs; dart_changelogs; dart_readmes | grep -v '^README.md$' || true)
+    [[ ${#dartfiles[@]} -eq 0 ]] || cp --parents "${dartfiles[@]}" "$backup/"
     restore() { cp -r "$backup/." .; rm -rf "$backup"; echo "version.sh: failed, nothing changed" >&2; }
     trap 'restore; exit 1' ERR
     sed -i "/^\[package\]/,/^\[/ s/^version = \".*\"/version = \"$v\"/" Cargo.toml
     sed -i "s/badge\/version-[0-9][0-9.]*-/badge\/version-$v-/" README.md
     pom_versions set "$v"
+    dart_versions_set "$v"
     # Rewrite only the entries of our package in Cargo.lock: no build, no system libraries needed.
     cargo update --workspace --offline -q 2>/dev/null || cargo update --workspace -q
     check
@@ -71,5 +107,5 @@ case "${1:-}" in
     set_published "$v"
     check ;;
   check) check ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

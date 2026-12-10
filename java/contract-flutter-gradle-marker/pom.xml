@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>name.andrealorenzani.contractbroker</groupId>
+    <artifactId>contract-broker-parent</artifactId>
+    <version>2.0.1</version>
+  </parent>
+
+  <!-- What "plugins { id 'name.andrealorenzani.contractbroker.flutter' }" resolves: Gradle looks
+       for the group named like the plugin id. -->
+  <groupId>name.andrealorenzani.contractbroker.flutter</groupId>
+  <artifactId>name.andrealorenzani.contractbroker.flutter.gradle.plugin</artifactId>
+  <packaging>pom</packaging>
+  <name>contract-flutter-gradle-marker</name>
+  <description>Gradle plugin marker of name.andrealorenzani.contractbroker.flutter</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>name.andrealorenzani.contractbroker</groupId>
+      <artifactId>contract-flutter-gradle-plugin</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+</project>

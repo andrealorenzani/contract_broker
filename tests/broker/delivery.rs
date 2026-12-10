@@ -196,6 +196,8 @@ fn the_maven_mirror_and_retries_belong_to_the_ci_build_only() {
         "contract-runner/",
         "contract-gradle-plugin/",
         "contract-gradle-marker/",
+        "contract-flutter-gradle-plugin/",
+        "contract-flutter-gradle-marker/",
     ] {
         let pom = read(&format!("java/{module}pom.xml"));
         for ci_only in ["ci-settings", "storage-download.googleapis.com"] {
@@ -277,6 +279,68 @@ fn the_gradle_plugin_is_published_with_its_marker_and_windows_runs_its_tests() {
         .expect("a Windows job");
     assert!(job.contains("runs-on: windows-2025"));
     assert!(job.contains("cargo test --locked --lib -- windows_acl key_check"));
+}
+
+// covers: REQ-197, REQ-202
+#[test]
+fn the_flutter_gradle_plugin_goes_to_maven_central_with_the_other_libraries() {
+    // The maven-central job deploys every module of the build.
+    let modules = read("java/pom.xml");
+    for module in [
+        "contract-flutter-gradle-plugin",
+        "contract-flutter-gradle-marker",
+    ] {
+        assert!(modules.contains(&format!("<module>{module}</module>")));
+    }
+    // Gradle finds a plugin by a group and an artefact named after its id.
+    let marker = read("java/contract-flutter-gradle-marker/pom.xml");
+    for expected in [
+        "<groupId>name.andrealorenzani.contractbroker.flutter</groupId>",
+        "<artifactId>name.andrealorenzani.contractbroker.flutter.gradle.plugin</artifactId>",
+        "<artifactId>contract-flutter-gradle-plugin</artifactId>",
+    ] {
+        assert!(marker.contains(expected), "{expected}");
+    }
+    let applied = read(
+        "java/contract-flutter-gradle-plugin/src/main/resources/META-INF/gradle-plugins/\
+         name.andrealorenzani.contractbroker.flutter.properties",
+    );
+    assert!(applied.contains("ContractBrokerFlutterPlugin"));
+}
+
+// covers: REQ-202
+#[test]
+fn only_a_version_tag_publishes_the_dart_packages_to_pub_dev() {
+    let workflow = read(".github/workflows/build.yml");
+    let (_, rest) = workflow
+        .split_once("\n  pub-dev:\n")
+        .expect("a pub-dev job");
+    let (job, _) = rest.split_once("\n  advisories:\n").expect("a next job");
+    for expected in [
+        "if: startsWith(github.ref, 'refs/tags/v')",
+        "needs: [check, dart]",
+        // pub.dev trusts the identity of the workflow: no token is stored.
+        "id-token: write",
+        "working-directory: dart/contract_broker_annotations",
+        "working-directory: dart/contract_broker_flutter",
+        "dart pub publish --force",
+    ] {
+        assert!(job.contains(expected), "{expected}");
+    }
+    assert!(!job.contains("secrets."));
+    // No other job publishes: the checks only try it.
+    assert_eq!(workflow.matches("dart pub publish").count(), 2);
+    assert!(read("scripts/dart-check.sh").contains("dart pub publish --dry-run"));
+    for (package, licence) in [
+        ("contract_broker_annotations", "BSD 3-Clause License"),
+        ("contract_broker_flutter", "GNU GENERAL PUBLIC LICENSE"),
+    ] {
+        let pubspec = read(&format!("dart/{package}/pubspec.yaml"));
+        assert!(pubspec.contains(&format!("name: {package}\n")));
+        assert!(pubspec.contains(&format!("\nversion: {}\n", env!("CARGO_PKG_VERSION"))));
+        assert!(!pubspec.contains("publish_to: none"), "{package}");
+        assert!(read(&format!("dart/{package}/LICENSE")).contains(licence));
+    }
 }
 
 // covers: REQ-061

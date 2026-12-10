@@ -24,7 +24,8 @@
 - docs/code-index.md § Broker (Rust) — L8-42 (35 lines)
 - docs/code-index.md § Storage (Rust) — L43-52 (10 lines)
 - docs/code-index.md § Maven and Gradle plugins (Java) — L53-68 (16 lines)
-- docs/code-index.md § Delivery and project files — L69-76 (8 lines)
+- docs/code-index.md § Flutter apps (Dart and Java) — L69-82 (14 lines)
+- docs/code-index.md § Delivery and project files — L83-90 (8 lines)
 - docs/code-libraries.md § Code: Camel, HttpClient 5, Retrofit and local HTTPS — L1-4 (4 lines)
 - docs/code-libraries.md § Where each model is registered — L5-16 (12 lines)
 - docs/code-libraries.md § Camel — L17-28 (12 lines)
@@ -37,13 +38,21 @@
 - docs/code-libraries.md § HTTP and HTTPS on localhost — L79-87 (9 lines)
 - docs/code-libraries.md § Tests — L88-106 (19 lines)
 - docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-16 (12 lines)
-- docs/code.md § Layout — L17-35 (19 lines)
-- docs/code.md § Requirements to build and test — L36-43 (8 lines)
-- docs/code.md § Commands — L44-67 (24 lines)
-- docs/code.md § Maven downloads in CI — L68-77 (10 lines)
-- docs/code.md § Conventions — L78-85 (8 lines)
-- docs/code.md § Testing approach — L86-97 (12 lines)
+- docs/code.md § Sub-documents — L5-17 (13 lines)
+- docs/code.md § Layout — L18-37 (20 lines)
+- docs/code.md § Requirements to build and test — L38-45 (8 lines)
+- docs/code.md § Commands — L46-70 (25 lines)
+- docs/code.md § Maven downloads in CI — L71-80 (10 lines)
+- docs/code.md § Conventions — L81-88 (8 lines)
+- docs/code.md § Testing approach — L89-100 (12 lines)
+- docs/code-mobile.md § Code: Flutter apps — L1-4 (4 lines)
+- docs/code-mobile.md § Layout — L5-14 (10 lines)
+- docs/code-mobile.md § Modules of the command line — L15-31 (17 lines)
+- docs/code-mobile.md § Build and test — L32-44 (13 lines)
+- docs/code-mobile.md § Conventions — L45-51 (7 lines)
+- docs/code-mobile.md § Tests — L52-60 (9 lines)
+- docs/code-mobile.md § The Gradle plugin — L61-72 (12 lines)
+- docs/code-mobile.md § Limits — L73-78 (6 lines)
 - docs/code-pages.md § Code: interface, splash screen, project page and community files — L1-4 (4 lines)
 - docs/code-pages.md § Interface — L5-14 (10 lines)
 - docs/code-pages.md § API reference — L15-23 (9 lines)
@@ -98,7 +107,18 @@ Refresh with `scripts/doc-index.sh docs/code*.md`.
 - ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`; identical to a fresh generation at the 1.2.2 release).
 - ai-docs/code-history.md — decisions, deviations, measurements and proofs per version (0.1.1 .. 1.2.2 release).
 
-## State (1.2.2 release consolidation; final gate not yet run)
+## State 2.0.1 (implemented, final gate not yet run)
+
+REQ-196..205 implemented; REQ-206 in part (Dart code of the example only; no Flutter shell, no `flutter-app` CI job: no Flutter SDK here, only the Dart SDK was approved). Detail: docs/code-mobile.md.
+- Dart SDK: `$HOME/dart-sdk/3.14.3/dart-sdk/bin/dart` (SHA-256 checked); `scripts/dart-sdk.sh` finds it. `dart-check.sh` and `dart-coverage.sh` apply limited.sh themselves; direct `dart test` goes through it by hand (memory-guard does not know `dart`). Coverage 91.8%, tests ~60 s.
+- Analyzer 14.7.0: AST has twin getters (`arguments`/`arguments2`); the code uses the unnumbered ones. `ClassDeclaration.namePart.typeName`, members in `BlockClassBody`.
+- Test apps: `test/support/app.dart` builds package_config from the CLI's own plus the annotation package; real `http`/`dio` are dev dependencies. Fixtures are excluded from `dart analyze` and `.pubignore` drops `test/`.
+- The dry run is done from a copy outside git (pub warns on uncommitted files, exit 65).
+- Gradle: dependsOn/finalizedBy need a `Callable` (a mapped Provider of an array is ignored). `contractBrokerPublishRelease` depends on assembleRelease so a failed build publishes nothing. `QualityGateTest` now expects 11 modules.
+- scan: a no-provider call goes to `unresolved` (plan), reported as `unannotated_call` by verify. Unreadable headers/query/body keep the call and add an unresolved entry.
+- Debt: base URL of `BaseOptions` not read; response followed in one function only; `Uri(path:)`/`replace` unresolved; severity not on the Dart annotation; `environment.sdk ^3.14.3` excludes older Flutter SDKs.
+
+## State (1.2.2 release consolidation)
 
 Every planned REQ implemented except REQ-179 (`(planned, postponed from 1.1.0)`, see history 1.1.0). Plans 1.1.0 and 1.2.0 fully delivered, batch 6 of 1.1.0 included. Module map and flows: docs/code-index.md, docs/code-architecture.md (dependency table from `crate::` paths outside tests, multi-line `use crate::{...}` and inline calls counted; `scripts/module-deps.sh` misses multi-line imports; the generator used is a 40-line python pass, rebuild it the same way).
 

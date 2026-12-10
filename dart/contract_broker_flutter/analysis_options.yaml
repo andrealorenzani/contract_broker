@@ -1,0 +1,9 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    # Apps read by the tests; their packages are resolved by the tests.
+    - test/fixtures/**
+  language:
+    strict-casts: true
+    strict-raw-types: true

@@ -104,7 +104,6 @@ Reason: the downloads and the container image must work on the machines users ha
 - **Full Docker image build** — the full image build was not run for 0.6.0; check it at the first release, and make sure the image build finds `releases/*/RELEASE_NOTES.md` in the tagged source. *Waits: a real project, measurement or release.* (source: 0.6.0, not run).
 - **Multi-architecture container images** — the container image is built for `linux/amd64` only; images for several architectures would run on more hosts (REQ-041 and REQ-042 do not state the architectures). *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.1.0, business future work; known limitation).
 - **Other container registries** — 0.1.0 publishes the image to the GitHub Container Registry only; Docker Hub or another registry would reach other users. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.1.0, business future work).
-- **Maven Central set-up** — before the first publishing release the owner must add the namespace TXT record in the Sonatype Central Portal and set the repository secrets `CENTRAL_USERNAME`, `CENTRAL_PASSWORD`, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`; the publishing job and the example CI job have never run, and a version published to Maven Central cannot be changed or deleted. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.2.0, business and architecture future work).
 - **Signed and notarised macOS app** — the macOS executables are not signed or notarised; a signed app needs an Apple Developer membership and would open without the Gatekeeper steps. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.2.0, architecture decision).
 - **Windows SmartScreen warning** — the Windows executable is not signed, so SmartScreen warns on first start. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.2.0, known limitation).
 - **Double-click start per platform** — the double-click start depends on each operating system and needs its own packaging and checks. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.2.0, business future work).
@@ -141,6 +140,17 @@ Reason: the checks that prove the product works on a clean machine and in real b
 - **Docker for the Rust coverage gate** — the Rust tests of the database engines run against containers, so the coverage gate needs Docker on the machine. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.3.0, architecture quality).
 - **Compact the architecture design notes at release** — the design notes, about 530 lines, are compacted at each release. *Waits: a real project, measurement or release.* (source: 0.6.0, architecture).
 - **Compact the superseded 0.4.0 page sections at release** — the page sections superseded by the 1.1.0 interface are removed at the next release, when the snapshot is taken. (source: 1.1.0, documentation clean-up).
+
+## 7. Flutter apps
+
+- **Flutter sample app and Android build in CI** — an example Flutter app in `example/` that calls the Spring Boot example service, so both checks have an end-to-end example, and an Android build in the CI workflow (source: 2.0.1, postponed from REQ-206).
+- **Try the Flutter Gradle plugin on a real app** — the plugin has not yet been run in a real Flutter app build; run it, fix what it finds and document the result (source: 2.0.1, known limitation).
+- **First publication of the Dart packages to pub.dev** — the first publication of `contract_broker_annotations` and `contract_broker_flutter` must be done by hand by the owner before the automated publishing works (source: 2.0.1, assumption, not verified).
+- **Older Flutter and Dart versions** — the packages require Dart SDK `^3.14.3`, which is strict; support older versions and check possible analyzer version conflicts with other packages (source: 2.0.1, known limitation).
+- **Dart reader limits** — the reader does not read `dio` `BaseOptions.baseUrl`, follows responses only inside the calling function, does not resolve `Uri(path:)` and `Uri.replace`, and the Dart annotation has no severity (source: 2.0.1, known limitation).
+- **iOS build plugin** — an iOS build step (Xcode) for the checks; today iOS apps are checked only through the Flutter command line (source: 2.0.1, known limitation).
+- **Flutter web and desktop** — checks for Flutter web and desktop apps (source: 2.0.1, not yet analysed).
+- **Other HTTP packages** — read calls of HTTP packages other than `http` and `dio` (source: 2.0.1, not yet analysed).
 
 ## Accepted limitations
 

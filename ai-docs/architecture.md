@@ -1,20 +1,21 @@
 # Architecture notes (AI, owner: architect)
 
-Version 1.2.2 released with this release (RELEASE step 2.4 done: module architecture verified, notes and human docs compacted). Next version 2.0.0 (set by the command after the release; no plan open). This file is the index, the status, the verification, the open questions, the decisions summary, NFR, crates, risks, future work and the component map. Decisions: `ai-docs/architecture-adr.md` (ADR-001 to ADR-242; superseded ADRs as one line with the replacement). Next free ADR: ADR-243.
+Version 1.2.2 released with this release (RELEASE step 2.4 done: module architecture verified, notes and human docs compacted). Current development 2.0.1 (plan open: Flutter apps, REQ-196 to REQ-206, REQ-203, REQ-204; plan in `ai-docs/architecture-plan-2.0.1.md`, split into Part A and Part B there). This file is the index, the status, the verification, the open questions, the decisions summary, NFR, crates, risks, future work and the component map. Decisions: `ai-docs/architecture-adr.md` (ADR-001 to ADR-260; superseded ADRs as one line with the replacement). Next free ADR: ADR-261.
 
 ## Index
 
 ### Sub-documents (ai-docs)
 
-- ai-docs/architecture-adr.md — ADR-001 to ADR-242 (context, choice, alternatives, reason); grep `^- ADR-NNN`.
+- ai-docs/architecture-adr.md — ADR-001 to ADR-260 (context, choice, alternatives, reason); grep `^- ADR-NNN`.
+- ai-docs/architecture-plan-2.0.1.md — the plan of 2.0.1 (fit and split, components, data flow, analysis, comparison, build and CI, NFR, tests per REQ, security, steps); archived in the latest `releases/<version> - <name>/docs/ai-docs/` after its release; no per-plan line after that.
 - ai-docs/architecture-plan-1.0.1.md, architecture-plan-1.1.0.md, architecture-plan-1.2.0.md, architecture-plan-1.2.1.md — the plans of the 1.x line (steps, tests per REQ, NFR, risks; their decisions are in the ADRs). Archived by the command in the latest `releases/<version> - <name>/docs/ai-docs/` after the release snapshot (step 4); no per-plan line here.
 
 ### Human docs (managed; `scripts/doc-index.sh docs/architecture*.md`)
 
 - docs/architecture.md § Architecture — L1-11 (11 lines)
 - docs/architecture.md § Component map — L12-34 (23 lines)
-- docs/architecture.md § Sub-documents — L35-69 (35 lines)
-- docs/architecture.md § Main technical decisions — L70-102 (33 lines)
+- docs/architecture.md § Sub-documents — L35-70 (36 lines)
+- docs/architecture.md § Main technical decisions — L71-103 (33 lines)
 - docs/architecture-accounts.md § Architecture: accounts and sign-in (0.1.0) — L1-4 (4 lines)
 - docs/architecture-accounts.md § Components — L5-14 (10 lines)
 - docs/architecture-accounts.md § Users and roles — L15-21 (7 lines)
@@ -231,7 +232,19 @@ Version 1.2.2 released with this release (RELEASE step 2.4 done: module architec
 - docs/architecture-splash.md § Security — L36-41 (6 lines)
 - docs/architecture-splash.md § Tests — L42-46 (5 lines)
 - docs/architecture-splash.md § Decisions (0.6.0) — L47-54 (8 lines)
-- docs/architecture-splash.md § Limits — L55-59 (5 lines)
+- docs/architecture-splash.md § README picture (2.0.1, planned) — L55-60 (6 lines)
+- docs/architecture-splash.md § Limits — L61-65 (5 lines)
+- docs/architecture-mobile.md § Architecture: Flutter apps (2.0.1, planned) — L1-4 (4 lines)
+- docs/architecture-mobile.md § Components — L5-12 (8 lines)
+- docs/architecture-mobile.md § How a check works — L13-19 (7 lines)
+- docs/architecture-mobile.md § Static reading of the Dart code — L20-27 (8 lines)
+- docs/architecture-mobile.md § Comparison rules — L28-31 (4 lines)
+- docs/architecture-mobile.md § Decisions (2.0.1; ADR-243 to ADR-260 in the architecture notes) — L32-41 (10 lines)
+- docs/architecture-mobile.md § Non-functional targets (assumptions, to measure) — L42-47 (6 lines)
+- docs/architecture-mobile.md § Security — L48-54 (7 lines)
+- docs/architecture-mobile.md § Dependencies (versions on pub.dev, 2026-12-10; to pin at development) — L55-63 (9 lines)
+- docs/architecture-mobile.md § Tests — L64-72 (9 lines)
+- docs/architecture-mobile.md § Limits (2.0.1) — L73-78 (6 lines)
 - docs/architecture-start.md § Architecture: start, database set-up and settings (0.2.0) — L1-4 (4 lines)
 - docs/architecture-start.md § Launch — L5-12 (8 lines)
 - docs/architecture-start.md § Platforms — L13-22 (10 lines)
@@ -306,7 +319,8 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 - 0.6.0 released: standalone Camel and XML routes, splash screen, community files, project page (ADR-152 to ADR-168).
 - 0.6.1 released: HTTPS for every connection, plain HTTP on `127.0.0.1` only (opt-in), the `certificate` command, one broker-URL rule (ADR-169 to ADR-180); ADR-181 (rustls provider stays `ring`) decided at its consolidation. Superseded at 0.6.1: ADR-026 (plugin part), ADR-051, ADR-060, ADR-100, ADR-101, ADR-112 (warning part), ADR-118, ADR-119 (container part), ADR-173; ADR-059 amended (no start without a pair).
 - 1.0.1 to 1.2.2: developed after 0.6.1 (the version moved to 1.0.0 at that release); no separate snapshot of the intermediate versions is in `releases/`. Decisions: 1.0.1 to 1.0.3 ADR-182 to ADR-201 (plan `architecture-plan-1.0.1.md`); 1.1.0 ADR-202 to ADR-220; 1.2.0 ADR-221 to ADR-237; 1.2.1 ADR-238 to ADR-241; 1.2.2 ADR-242 (store module split, no behaviour change). Superseded inside the line: the reuse-or-replace authority rule of ADR-180 (ADR-183) and the `--force` authority rule of the certificate doc (1.0.1).
-- Next: 2.0.0, opened by the command after this release.
+- 2.0.0: opened after 1.2.2, not released (its entry is in the changelog; no architecture change beyond the 2.0.1 plan).
+- 2.0.1 (in development, plan `ai-docs/architecture-plan-2.0.1.md`): Flutter apps (Dart annotation package, command line, Gradle plugin for Android in Part B) and the README splash picture (REQ-204); ADR-243 to ADR-260 (ADR-259 licence and ADR-260 Dart SDK decided at the REFINE). Verdict: the whole list does not fit one development comfortably; Part A is for 2.0.1, Part B moves to 2.0.2 if not green (ADR-257).
 
 ## Verification at the 1.2.2 release (architect, step 2.4)
 
@@ -318,7 +332,8 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 
 ## Open questions
 
-- None `[SEVERE PRODUCT-CHANGING]` open.
+- Closed at the 2.0.1 REFINE (owner's answers): the licence of `contract_broker_annotations` is BSD-3-Clause, the rest stays GPL-3.0-only (ADR-259); the Dart SDK 3.14.3 may be downloaded into the owner's home folder, the Flutter SDK was not asked for (ADR-260).
+- 2.0.1 `[TECHNICAL]`: the Flutter SDK is not installed here and is not installed in 2.0.1 (ADR-253); the owner approved only the Dart SDK in this REFINE (ADR-260).
 - Decided by the owner at the 1.0.1 REFINE (final): set-up token in the owner-only local page `setup-open.html`, deleted when the broker stops (ADR-187); Gradle plugin on Maven Central only, no Gradle Plugin Portal (ADR-197); admin exemption, same-key renewal, loopback off by default, Gradle with Groovy and Kotlin, Kotlin from compiled classes, Camel 3 standalone only, camel-ahc, last publish wins with history, API version as a label, reload on the configuration page only.
 - To verify on real platforms (not in the repository): Safari keeps a `Secure` cookie over plain `127.0.0.1` (ADR-062, ADR-178); Safari, Chrome and Firefox accept the server certificate signed by the authority, and Safari keeps the launcher's exception (ADR-082, ADR-180); macOS and Windows warnings for unsigned executables (ADR-084); Windows ACL on the Windows runner (ADR-186).
 - Closed answers kept for the record: Q1 "100% secure" (ADR-059 to ADR-062, ADR-090); 0.2.0 Q1 (ADR-084), Q2 (ADR-082, ADR-083); 0.3.0 Q1 (ADR-092), Q2 (ADR-091); 0.4.0 Q1 (ADR-103), Q2 (ADR-100, ADR-101 superseded), Q3 (ADR-116, ADR-113); 1.2.0 Q1 (ADR-233), Q2 (ADR-233, amended at the build: any writer and administrators), Q3 (ADR-236), Q4 (ADR-222, ADR-231).
@@ -338,6 +353,7 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 - Gradle and Maven plugins share the `contract-runner` module (ADR-197 to ADR-199); Kotlin metadata from compiled classes (ADR-200).
 - Import and paging: browser import by any writer or administrator, Swagger 2.0 converted by the broker with the plugin's rules (ADR-233, ADR-236); lists paged with a total header (ADR-226); retention off by default; the latest run goes too when a rule deletes it (ADR-222, ADR-228 to ADR-231).
 - Dependencies: no runtime dependency added without a reason in the quality doc; `serde_yaml_ng` for the import (ADR-237); `aws-lc-rs` not used by the rustls provider (ADR-181, ADR-213).
+- 2.0.1 (planned, ADR-243 to ADR-260; detail in `docs/architecture-mobile.md`): Flutter apps through two Dart packages in `dart/` (annotation with no dependency; command line with `analyzer`, static reading of `lib/`, no code run); an app is a broker service with clients only, no schema change (ADR-246); both checks read the existing REST API; the app-side rules are a Dart port checked by fixtures shared with Java (ADR-248); the Gradle plugin is a thin wrapper of the Dart command line (ADR-249); token only in the environment (ADR-250); licence of the annotation package BSD-3-Clause, the rest GPL-3.0-only (ADR-259); the README picture is a 360 px copy floated right (ADR-256).
 
 ## NFR targets (assumptions unless measured)
 
@@ -354,6 +370,7 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 - 1.1.0 (assumptions): CSP unchanged (`script-src 'self'`, no inline script or style); no request outside the broker origin from any page; reference page 300 operations and 500 schemas under 1 s; added static assets at most 120 KB source; binary growth at most 150 KB over 1.0.1 (measure at release with `scripts/measure.sh`); contrast 4.5:1 in both themes; usable from 320 px width.
 - 1.0.1 (assumptions, to measure): certificate make or renew under 1 s; reload under 1 s, existing connections unaffected; sign-in p95 still under 300 ms (one tally call per attempt); API and map targets of 0.4.1 unchanged; republication of an unchanged version writes nothing; Gradle publish and verify under 60 s for 500 classes; Camel YAML and version reads add at most 10 % to the 500-class measurement.
 - 1.2.0 (assumptions, detail in `ai-docs/architecture-plan-1.2.0.md`): paged list of 100 rows out of 10,000 p95 under 300 ms (PostgreSQL); service page with 500 runs and 50 consumers under 300 ms; retention batches of 1,000 rows, each under 1 s, a pass over 100,000 runs under 5 min; import file at most 10 MiB, its Swagger 2.0 conversion under 2 s; binary growth at most 500 KB; static assets at most 60 KB source.
+- 2.0.1 (assumptions, to measure; `docs/architecture-mobile.md`): static check of an app with 200 Dart files and 100 calls under 30 s, warm cache; one publish under 5 s on the network, 3 retries, 10 s timeout; release build of the example the same size with and without the annotation, no contract text in it; broker binary growth 0 KB (measure with `scripts/measure.sh` at release); the token in no file, log or app build.
 
 ## Crates (requirements in `Cargo.toml` at 1.2.2; reasons and licences in `docs/architecture-quality.md`)
 
@@ -363,9 +380,11 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 - Transitive, relevant to TLS: `ring` 0.17.14 (rustls, sqlx, rcgen; ADR-181); `aws-lc-rs` 1.19.0 (through the AWS SDK; the 1.1.0 feature change drops it where the SDK allows, ADR-213).
 - Java (versions in the POMs; reasons in `docs/architecture-quality.md`): `kotlinx-metadata-jvm` 0.9.0 (Apache-2.0, analysis runtime, 1.0.1); `dev.gradleplugins:gradle-api` 8.11.1 (compile-only) and `gradle-test-kit` 8.11.1 (test); Camel 3.22.4 (`camel-core`, `camel-http`, `camel-ahc`, `camel-yaml-dsl`, `camel-xml-jaxb`; test); the Kotlin JVM Gradle plugin (test fixture only). No Java library is recorded as added for 1.2.0 to 1.2.2 (not re-checked against the POMs at 1.2.2).
 - Toolchain: `rust-version = "1.100"` (equal to the installed stable rustc 1.100.0); Java 17 bytecode.
+- 2.0.1 (planned, pub.dev versions of 2026-12-10, pinned at development; licences BSD-3-Clause or MIT): Dart command line `analyzer` 14.7.0, `http` 1.6.0, `args`, `yaml`; dev `test`, `lints`, `coverage` 1.16.2; example `dio` 5.11.1 (MIT), `http` 1.6.0. Java: no new library. CI actions pinned by commit (Dart SDK, Flutter SDK for Part B, osv-scanner). Tools: standalone Dart SDK 3.14.3 approved for `$HOME/dart-sdk/3.14.3/` (ADR-260, installed by the Principal Engineer), Flutter not installed, Android SDK in `~/Android/Sdk` (platform 34, build-tools 34.0.0), ImageMagick `convert` (used for the README copy).
 
 ## Risks (for future work)
 
+- 2.0.1 (planned): Flutter size and split (ADR-257; Part B may move to 2.0.2); analyser API changes (pin, fixtures); two comparison implementations (shared fixtures, ADR-248); static reading misses dynamic code (unresolved, documented); pub.dev name `contract_broker_annotations` returned 404 on 2026-12-10 (assumed free, owner checks at first publish); GitHub keeps `align="right"` on the README image (to verify after the push; the picture is removed if not, REQ-204); no Flutter SDK here, Part B verified in CI first; Dart in the quality suite needs the `/change-workflow` run.
 - 1.0.1: per-address sign-in lock behind one shared proxy not in the trusted list locks every user of that proxy for 15 minutes (owner's rule; stated on the page). The set-up token page (ADR-187) asks for no token from the user, but a browser that keeps the file URL shows the path in its history. Gradle is on Maven Central only (ADR-197): users add mavenCentral() to pluginManagement. `caCertificate` comma list: a path with a comma is not supported. Kotlin metadata depends on the Kotlin version (fixture on Kotlin 2.x). Camel 3 standalone is tested with fixtures only. Docker Desktop relaxation (ADR-185) is a judgment; the container logs it. Trusted-proxy change needs a restart (REQ-051 rule). Gradle 9 is tested by TestKit, the API jar is 8.11.1.
 - 0.6.1 breaking change in a patch version (chosen by the user): plain HTTP from other machines stops; the release notes say so (containers without mounts, `http://` pipelines, example run and README steps need the pair).
 - Safari may refuse the `Secure` cookie over `127.0.0.1` plain HTTP (ADR-178); browsers may refuse the authority-signed server certificate (ADR-180). Both need the platform check above.
@@ -392,11 +411,12 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 - 1.1.0 items for later: owner's wording "dialog" read as the view each menu entry opens (business MINOR decision; modal dialogs later if asked); Swagger look is own rendering (ADR-203), swagger-ui-dist the later option (size and CSP cost in ADR-203); browser specs need a headless Firefox (CI browser job).
 - 1.2.0 items for later: key-value engines page the runs of a service by reading them all (no index; acceptable while retention is on); endpoint and client documents, `GET /api/v1/teams` and the API page's endpoint listing are not paged (assumption, REQ-191 read as lists of rows); the retention pass and the import have no lock across engines, several instances rely on idempotent statements (ADR-229); a Swagger 2.0 feature outside the conversion rules is refused in the browser while the plugin converts it (say so in the release notes); YAML parser `serde_yaml_ng` with `cargo deny` and the billion-laughs fixture (fallback `serde_norway`).
 - 1.2.2 (verification, for the Principal Engineer): `docs/code-architecture.md` draws no edge for `health` to `api` and `store`, `mcp` to `store`, `web` to `api`, nor the direct POM edges of the Maven and Gradle plugins to analysis, client, core and annotations; the table has them. Add them to the diagram or state that the diagram shows the main edges only.
+- 2.0.1 (for the Principal Engineer and the command): the workflow changes listed in the plan section 12 (quality suite with Dart, `scripts/version.sh`, `scripts/feature-coverage.sh`, new `scripts/dart-check.sh` and `scripts/dart-coverage.sh`, CI jobs `dart`, `pub-dev`, `flutter-app`, rules 7, 7b, 10, 11 of `AGENTS.md`, clone-workflow templates) go through `/change-workflow`; the owner's pub.dev publisher and automated publishing; the Part B cut (2.0.2) if the gate is not reached; the project page sentence of REQ-203 is fixed now (ADR-258), the release regenerates the page.
 - 1.2.2 (for the Documenter): the changelog does not mention the store module split (ADR-242, no behaviour change); a Changed bullet can say so.
 
 ## Component map (verified at 1.2.2; module edges in `docs/code-architecture.md`)
 
-Rust (`src/`, `lib.rs` wires the modules, `main.rs` calls `app::run`): account, admin, api (`api/`: account, certificates, endpoints, history, import, map, paging, setup, teams), app, auth, config, control, definitions, document, error, health, launcher, map, mcp, model, resolve, retention, rights, session, settings (`settings/`: database, tests), splash (`splash/`: changes), store (`store/`: accounts, backend, engine, history, map, mod, provision, retention, security, sqlite, mysql, postgres/, sql_common.rs with `sql_common/`, kv/ with `store.rs` and `store/`, memory, redis, dynamodb, cassandra, security, retention), swagger, throttle, transport (`transport/`: certificate, hosts, issue, key_check, local_cert, proxies, windows_acl), ui, verification, web (`web/`: service). Java (`java/`): contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-runner, contract-maven-plugin, contract-gradle-plugin, contract-gradle-marker; contract-coverage is an unpublished aggregator. Examples in `example/`, outside the reactor.
+Rust (`src/`, `lib.rs` wires the modules, `main.rs` calls `app::run`): account, admin, api (`api/`: account, certificates, endpoints, history, import, map, paging, setup, teams), app, auth, config, control, definitions, document, error, health, launcher, map, mcp, model, resolve, retention, rights, session, settings (`settings/`: database, tests), splash (`splash/`: changes), store (`store/`: accounts, backend, engine, history, map, mod, provision, retention, security, sqlite, mysql, postgres/, sql_common.rs with `sql_common/`, kv/ with `store.rs` and `store/`, memory, redis, dynamodb, cassandra, security, retention), swagger, throttle, transport (`transport/`: certificate, hosts, issue, key_check, local_cert, proxies, windows_acl), ui, verification, web (`web/`: service). Java (`java/`): contract-annotations, contract-core, contract-broker-client, contract-analysis, contract-runner, contract-maven-plugin, contract-gradle-plugin, contract-gradle-marker; contract-coverage is an unpublished aggregator. Examples in `example/`, outside the reactor. Planned 2.0.1: Dart in `dart/` (`contract_broker_annotations`, `contract_broker_flutter`: `project`, `config`, `scan` (analyser), `definition`, `broker`, `check`, `cli`); Part B: `java/contract-flutter-gradle-plugin` and its marker; `example/flutter-app/`; broker: no new module.
 
 ## Main flows
 

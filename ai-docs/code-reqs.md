@@ -194,3 +194,14 @@ Generated from the `// covers:` comments (Rust paths; Java = test class name). R
 - REQ-193: OpenApiReaderTest, src/document.rs, src/rights.rs, src/swagger.rs, tests/broker/import.rs, tests/store_conformance/behaviour.rs, tests/store_conformance/migration.rs, tests/swagger2.rs
 - REQ-194: GradleBuildIT, tests/broker/delivery.rs
 - REQ-195: tests/broker/delivery.rs
+- REQ-196: analysis_test.dart, annotation_test.dart
+- REQ-197: FlutterPluginTest, command_test.dart, settings_test.dart, tests/broker/delivery.rs
+- REQ-198: FlutterPluginTest, command_test.dart, tests/broker/mobile.rs
+- REQ-199: SharedMobileFixturesTest, VerifyMojoTest, analysis_test.dart, command_test.dart, comparison_test.dart, tests/broker/mobile.rs
+- REQ-200: settings_test.dart
+- REQ-201: annotation_test.dart, command_test.dart
+- REQ-202: tests/broker/delivery.rs
+- REQ-203: tests/usage_steps.rs
+- REQ-204: tests/usage_steps.rs
+- REQ-205: tests/broker/mobile.rs
+- REQ-206: example/flutter-app/test/contract_test.dart (in part; stays planned)

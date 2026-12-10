@@ -2,7 +2,7 @@
 
 The contract broker keeps the API contracts of Spring Boot services in one place and tells teams, at build time, when a change in one service would break another service that calls it or that it calls.
 
-Status: version 1.2.2. Every requirement is implemented except REQ-179 (postponed). The owner's open items are in the [roadmap](roadmap.md), with the order of the next versions in [roadmap tasks](roadmap_tasks.md).
+Status: version 2.0.1. Every requirement is implemented except REQ-179 (postponed) and REQ-206 (the example Flutter app, planned). The owner's open items are in the [roadmap](roadmap.md), with the order of the next versions in [roadmap tasks](roadmap_tasks.md).
 
 Sub-documents:
 - [Broker](business-broker.md): the shared store, its REST API, its web page, its security.
@@ -25,6 +25,7 @@ Sub-documents:
 - [Certificates and sign-in](business-certificates.md): certificate form and renewal, several authority files for the plugin, sign-in lock, trusted proxies (1.0.1).
 - [API versions and re-submission](business-versions.md): API version read from the path, repeated publication of a version (1.0.1).
 - [Gradle and Kotlin](business-build-tools.md): Spring Boot projects built with Gradle and written in Kotlin (1.0.1).
+- [Mobile apps built with Flutter](business-mobile.md): a Dart library and build-tool plugins that check the calls of Android and iOS apps against the services (2.0.1).
 
 ## Purpose and problems solved
 
@@ -51,6 +52,7 @@ Sub-documents:
 - **New users of the README** (0.5.0): they start the database, the broker, the team and the plugin by following short steps, each with its details in `docs/`.
 - **Standalone Camel teams and teams with Camel XML routes** (0.6.0): the same build-time contract checks without Spring Boot, and for routes written in XML.
 - **Visitors of the GitHub project page and contributors** (0.6.0): they read what the project is, download it, and find how to report a problem or send a change.
+- **Mobile teams that build Flutter apps** (2.0.1): the same build-time contract checks for the calls of their Android and iOS apps, with the library and the build plugins of [mobile apps](business-mobile.md).
 
 ## Scope by version (history)
 
@@ -69,6 +71,7 @@ Each version's requirements are in the sub-documents, each marked implemented. T
 - **1.2.0**: service page clean-up (REQ-182 to REQ-186), API reference buttons and the `Add external API` import (REQ-187, REQ-193), bulk external providers (REQ-188, which supersedes the build failure of REQ-018 and REQ-024), retention, off by default (REQ-189, REQ-190), pagination on request and of the user and team lists (REQ-191, REQ-192). Configuration menu has seven areas (REQ-078). Spring Boot 2.x not chosen.
 - **1.2.1** (maintenance, no business feature): Java tests on the default JDK (REQ-194) and a faster test suite (REQ-195), both in the [hardening](business-hardening.md) document.
 - **1.2.2** (maintenance, no requirement): withdrawn serde versions replaced; the project page tests pass during a release.
+- **2.0.1**: mobile apps built with Flutter: a Dart annotation library, the Flutter command line and a Gradle plugin for Android that publish and check the calls of apps, both directions, apps on the map and service page (REQ-196 to REQ-202, REQ-205); the README picture of the splash screen floated right (REQ-204); no document says the Java artefacts are missing from Maven Central (REQ-203). The example Flutter app is planned (REQ-206).
 
 ## Key decisions
 
@@ -85,6 +88,7 @@ Each version's requirements are in the sub-documents, each marked implemented. T
 - **Quality**: the Java side has the same gates as the Rust side (REQ-029).
 - **Assumption**: every analysed Spring Boot project is 3.x or later. Standalone Camel projects are analysed without Spring Boot (REQ-127, REQ-162).
 - **Retention**: off after the upgrade and by default; one switch on the configuration page, with the limits of REQ-189 and REQ-190 (decisions in [verification](business-verification.md)).
+- **Licence** (owner's decision, 2.0.1): the project is GPL-3.0-only; the Dart annotation package `dart/contract_broker_annotations` is BSD-3-Clause; the Java `contract-annotations` module stays GPL-3.0-only. The licence text of the repository (`LICENSE`) stays GPL-3.0.
 
 ## Out of scope (current)
 

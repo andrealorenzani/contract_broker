@@ -75,7 +75,6 @@ Map, faults and aliases:
 
 Distribution:
 
-- The Maven Central publishing job and the example CI job have never run; publishing needs the owner Maven Central set-up first.
 - A version published to Maven Central cannot be changed or deleted.
 
 Camel, Apache HttpClient 5 and Retrofit (0.5.0):

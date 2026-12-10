@@ -197,6 +197,37 @@ class VerifyMojoTest {
         lines.contains("fail broken_contract audit billing 7 (deployed)"), lines.toString());
   }
 
+  // covers: REQ-199
+  @Test
+  void aFieldAFlutterAppReadsThatTheServiceNoLongerHasFailsTheServiceBuild() throws Exception {
+    // The client definition as the Dart command line publishes it.
+    broker.answer(
+        CONSUMERS,
+        200,
+        """
+        {"consumers":[{"service":"shop_app","version":"1.4.0","source":"latest","definition":{
+         "schemaVersion":1,"service":"shop_app","version":"1.4.0","unresolved":[],"calls":[
+          {"id":"lib/api.dart#invoice:9","library":"dart-http","provider":"billing",
+           "providerSource":"annotation","method":"GET","path":"/invoices/{n}",
+           "pathParams":[{"name":"n","schema":{}}],"queryParams":[],"headers":[],
+           "requestBody":null,
+           "response":{"type":"object","properties":{"removed":{"type":"integer"}}},
+           "location":{"className":"lib/api.dart:Api","method":"invoice","line":9}}]}}]}
+        """);
+    VerifyMojo goal = goal();
+    // Only broken contracts may fail, so the failure is the app's.
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "ignore";
+    assertThrows(MojoFailureException.class, goal::execute);
+    List<String> lines = findings(posted());
+    assertTrue(
+        lines.contains("fail broken_contract shop_app billing 1.4.0 (latest)"), lines.toString());
+    assertTrue(
+        maven.log.text().contains("response.removed is read but the provider no longer has it"),
+        maven.log.text());
+    assertTrue(maven.log.text().contains("lib/api.dart:Api.invoice:9"), maven.log.text());
+  }
+
   // covers: REQ-024
   @Test
   void eachModeLowersItsOwnCheck() throws Exception {

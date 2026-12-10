@@ -13,6 +13,7 @@ mod health;
 mod import;
 mod instances;
 mod map;
+mod mobile;
 mod outage;
 mod paging;
 mod security;

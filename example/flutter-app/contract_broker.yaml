@@ -1,0 +1,4 @@
+# The settings of the contract checks. The team token is never written here: it is read from the
+# environment variable CONTRACT_BROKER_TOKEN.
+broker: https://127.0.0.1:8080
+environment: test

@@ -23,7 +23,7 @@ Requirements checked (Central publishing rules):
 - POM metadata: name, description, URL, licence (present in the parent POM), and developers and SCM (not present yet: to add to the parent POM).
 - Versions are immutable on Central: a published version cannot be replaced, so a failed release needs a new version.
 
-### What the owner must set up before the first release that publishes
+### What the owner set up for Maven Central (done: 1.2.2 is published)
 
 1. Sign in at `central.sonatype.com`, add the namespace `name.andrealorenzani`, and create the TXT record it shows on `andrealorenzani.name`; wait for "verified".
 2. Generate a user token in the Portal (its username and password are not the account's).
@@ -31,7 +31,7 @@ Requirements checked (Central publishing rules):
 4. In the GitHub repository secrets, add `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (the token), `GPG_PRIVATE_KEY` (armoured export) and `GPG_PASSPHRASE`.
 5. Confirm that the release tag `v0.2.0` is the trigger (no other owner action; ordinary pushes never publish).
 
-Until these are done the publish job fails at the start on a tag; the executables and the Maven repository zip of the release are not affected (assumption: the GitHub release job does not wait for it).
+Without these the publish job fails at the start on a tag; the executables and the Maven repository zip of the release are not affected (assumption: the GitHub release job does not wait for it).
 
 ### Pipeline (ADR-080)
 

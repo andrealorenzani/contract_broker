@@ -116,6 +116,9 @@ Project skills go in `.claude/skills/<name>/SKILL.md`.
 | `scripts/coverage.sh` | line coverage with one decimal (`cargo llvm-cov`), `--update-readme`, `--fail-under N` (Principal Engineer and CI only); `--badge NN.N` writes the README badge without running tests (the command, after the final gate) |
 | `scripts/java-coverage.sh` | `mvn verify` on `java/` (JUnit, JaCoCo), prints Java line coverage, `--fail-under N` (Principal Engineer and CI only) |
 | `scripts/pom-version.py` | used by `version.sh`: sets/checks the project version in the POMs, and the published version in the README Maven snippets |
+| `scripts/dart-sdk.sh` | finds the Dart SDK |
+| `scripts/dart-check.sh` | Dart licences, headers, lock files, versions, format, analysis and publication dry run (final gate) |
+| `scripts/dart-coverage.sh` | Dart tests and line coverage, `--fail-under N` (final gate) |
 | `scripts/feature-coverage.sh` | every implemented `REQ-NNN` (in `docs/business*.md`) has a `covers:` test |
 | `scripts/collect-release.sh` | `<version> "<name>"`: create `releases/<version> - <name>/` with `docs/` (README, docs, ai-docs unchanged), `sources.zip` (tracked + new files, without `releases/`) and `RELEASE_NOTES.md` (changelog entries) |
 | `scripts/release-guard.sh` | fail if a file under `releases/` was modified/renamed |
@@ -168,3 +171,4 @@ Never cloned: sources, `java/`, `Cargo.*`, `README.md`, release snapshots, sub-d
 - 2026-12-07 — the whole suite runs only as the final gate after the last documentation step (fixed and rerun until it passes), specific tests before; every build and test runs under a memory limit
 - 2026-12-08 — the Rust tests run once in the final gate, inside the coverage run (no separate `cargo test`); the Java step needs JDK 21 only on a default JDK of 24 or later; CI template of the clone gains the workflow lint
 - 2026-12-09 — the README Maven and Gradle snippets show the latest version published on Maven Central, no longer the project version; the README says how to install the latest version locally
+- 2026-12-10 — a Dart part (Flutter support) enters the workflow: `scripts/dart-check.sh` and `scripts/dart-coverage.sh --fail-under 85` are part of the final gate, feature coverage counts Dart tests, the version script covers the Dart packages, the memory limit covers `dart`, and the annotation package has a BSD-3-Clause header

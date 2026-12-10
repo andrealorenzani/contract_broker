@@ -14,13 +14,11 @@ Two things help a team adopt the project: a working example of the producer and 
 ## Decisions
 
 - Publication happens only at a release, as the user asked.
-- Feasible (assumption, to confirm by the owner): Maven Central accepts the project through the Sonatype Central Portal. The group `name.andrealorenzani` needs a verified namespace, which the owner proves with a DNS record on the domain `andrealorenzani.name`. Signing needs a GPG key, and the portal token and key live in the repository secrets. The owner must set these up before the first release that publishes.
+- Done: Maven Central accepts the project through the Sonatype Central Portal. The group `name.andrealorenzani` needs a verified namespace, which the owner proves with a DNS record on the domain `andrealorenzani.name`. Signing needs a GPG key, and the portal token and key live in the repository secrets. The owner set these up; the Java artefacts of 1.2.2, the Gradle plugin included, are on Maven Central.
 - The Rust executables are not published to Maven Central; they stay on GitHub releases and in the container registry.
 
 ## Known limitations
 
-- Until the owner completes the namespace and the key, the first release cannot publish to Maven Central; the publication step fails (assumption: the GitHub release is not blocked by it).
-- The Maven Central publication (REQ-060) is written but has never run: it is proven only at the first `v*` tag.
 
 ## Requirements (1.1.0)
 
@@ -29,3 +27,11 @@ Two things help a team adopt the project: a working example of the producer and 
 ## Decisions (1.1.0)
 
 - The examples follow the HTTPS defaults of REQ-043, REQ-145 and REQ-148 (MINOR); no example is added, and the Gradle example stays out of 1.1.0 (it needs a Gradle download and a layout choice).
+
+## Requirements (2.0.1)
+
+- REQ-203 (implemented): No document says that the Java artefacts, the Gradle plugin included, are missing from Maven Central. The README, the project page and the usage documents state the Maven Central versions as published. Accepted when a test reads the README, the documents and the project page sources and finds no such statement, and the README snippets show the Gradle plugin as available on Maven Central.
+
+## Decisions (2.0.1)
+
+- The Gradle plugin is on Maven Central (checked on 2026-12-10: the Java artefacts, the Gradle plugin and its marker, version 1.2.2). The earlier statements that it is "not on Maven Central yet" were wrong and are removed (owner's request, MINOR on wording only).

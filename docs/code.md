@@ -10,6 +10,7 @@ How the code is organised, built, tested and run.
 - [Start, settings, map and MCP](code-start.md): the launcher, the settings file, running without a database, aliases, faults, MCP, the example and Maven Central.
 - [Database engines, outages and history](code-storage.md): store modules per engine, settings, key-value rules, routes.
 - [Maven and Gradle plugins](code-plugin.md): Java modules, plugin settings, Gradle, Kotlin, how the analysis works.
+- [Flutter apps](code-mobile.md): the Dart packages, the command line, the Gradle plugin of the Android build, the example.
 - [Camel, HttpClient 5, Retrofit and local HTTPS](code-libraries.md): where the library models are registered, Camel rules and limits, the project gate, the Camel XML reader and its provider link, the skip switches of the goals, the HTTPS checks on localhost, the tests of REQ-017, REQ-116 to REQ-123 and REQ-127 to REQ-130.
 - [Interface, splash screen, project page and community files](code-pages.md): the build script and the splash, the page and its pictures, the community documents, the tests of REQ-124 to REQ-126 and REQ-131 to REQ-144.
 - [Limits, audit history, certificates and clean-up](code-security.md): sign-in limits, audit, certificate reload, host names, database TLS, supply chain.
@@ -24,8 +25,9 @@ How the code is organised, built, tested and run.
 | `tests/measure.rs`, `tests/concurrency.rs` | measurements, ignored by `cargo test` and run by their scripts |
 | `tests/swagger2.rs`, `tests/fixtures/swagger2/` | Swagger 2.0 files with the OpenAPI the plugin's converter writes, checked by the broker and by `contract-core` |
 | `tests/browser/` | the pages in headless Firefox (Node and Playwright, not shipped) |
-| `java/` | the Maven build of the Maven and Gradle plugins and their libraries (eight modules and `contract-coverage`, the coverage report) |
-| `example/` | a producer and a consumer Spring Boot project, and a Camel producer and consumer (`camel-producer`, `camel-consumer`), that use the plugin |
+| `java/` | the Maven build of the Maven and Gradle plugins and their libraries (ten modules and `contract-coverage`, the coverage report) |
+| `dart/` | the annotation package and the command line for Flutter apps ([Flutter apps](code-mobile.md)) |
+| `example/` | a producer and a consumer Spring Boot project, a Camel producer and consumer (`camel-producer`, `camel-consumer`), and `flutter-app`, the Dart code of an app that calls the producer |
 | `scripts/` | version, coverage and consistency scripts |
 | `Dockerfile`, `.dockerignore` | the container image of the broker |
 | `github_page/` | the project page (static HTML, CSS and pictures) |
@@ -55,6 +57,7 @@ How the code is organised, built, tested and run.
 | Rust tests while developing | `cargo test <name>` |
 | All Rust tests with line coverage, in one run (needs `cargo-llvm-cov`) | `scripts/coverage.sh --fail-under 85` |
 | Java tests and line coverage (all modules aggregated) | `scripts/java-coverage.sh --fail-under 85` |
+| Dart checks, then Dart tests and line coverage (needs a Dart SDK) | `scripts/dart-check.sh`, `scripts/dart-coverage.sh --fail-under 85` |
 | Every implemented requirement has a test | `scripts/feature-coverage.sh` |
 | Same version everywhere | `scripts/version.sh check` |
 | Libraries and timeline of the project page | `scripts/page-data.py` ([project page](code-pages.md#project-page)) |
@@ -77,7 +80,7 @@ Maven Central limits the shared addresses of GitHub runners (HTTP 429). The jobs
 
 ## Conventions
 
-- Every Rust and Java source file starts with the licence header (`SPDX-License-Identifier: GPL-3.0-only`, copyright).
+- Every Rust, Java and Dart source file starts with the licence header (`SPDX-License-Identifier: GPL-3.0-only`, copyright; `BSD-3-Clause` in `dart/contract_broker_annotations`).
 - No `unsafe` Rust, except the Windows access list calls in `transport/windows_acl.rs`, each with its justification. No panic on user input: names and documents are validated and errors are returned.
 - A test names the requirements it covers in a comment: `// covers: REQ-NNN`.
 - The project version is changed only with `scripts/version.sh`, which also updates the POMs.
