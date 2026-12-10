@@ -5,10 +5,15 @@
 #   scripts/version.sh next-major     next major release            (0.1.2 -> 1.0.0)
 #   scripts/version.sh set X.Y.Z      write X.Y.Z everywhere, then check
 #   scripts/version.sh check          fail if any location disagrees
+#   scripts/version.sh published X.Y.Z  write X.Y.Z, a version published on Maven Central,
+#                                       in the README Maven and Gradle snippets
 # Locations: Cargo.toml [package] version, Cargo.lock, README.md version badge,
 # every pom.xml under java/ and example/ (project and own <parent> version; test fixtures are
-# left out), README.md Maven snippets of our own groupId and the README Gradle plugin snippet
-# (id 'name.andrealorenzani.contractbroker' version 'X').
+# left out).
+# The README Maven snippets of our own groupId and the README Gradle plugin snippet
+# (id 'name.andrealorenzani.contractbroker' version 'X') are not the project version: they show the
+# latest version published on Maven Central, so "set" leaves them alone and "check" only requires
+# that they agree with each other.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,14 +28,19 @@ poms() {
     [[ ! -d $d ]] || find "$d" -name pom.xml -not -path '*/target/*' -not -path '*/src/test/*'
   done | sort
 }
-# pom_versions get|set [version]: the POM and README locations (see scripts/pom-version.py).
-pom_versions() { local mode=$1 v=$2; local -a files=(); mapfile -t files < <(poms); python3 -I scripts/pom-version.py "$mode" "$v" README.md "${files[@]}"; }
+# pom_versions set|check version: the POM locations (see scripts/pom-version.py).
+pom_versions() { local mode=$1 v=$2; local -a files=(); mapfile -t files < <(poms); python3 -I scripts/pom-version.py "$mode" "$v" "${files[@]}"; }
+set_published() {
+  sed -i "s/\(id 'name\.andrealorenzani\.contractbroker' version '\)[0-9][0-9.]*'/\1$1'/" README.md
+  python3 -I scripts/pom-version.py set "$1" README.md
+}
 
 check() {
   local c l r g; c=$(get); l=$(lock_version "$name"); r=$(readme_version); g=$(gradle_readme_version)
   pom_versions check "$c" || return 1
-  if [[ "$c" == "$l" && "$c" == "$r" && "$c" == "$g" ]]; then echo "version $c consistent"; return 0; fi
-  echo "version mismatch: Cargo.toml=$c Cargo.lock=$l README badge=$r README Gradle=$g" >&2; return 1
+  python3 -I scripts/pom-version.py check "$g" README.md || return 1
+  if [[ "$c" == "$l" && "$c" == "$r" ]]; then echo "version $c consistent (README snippets: $g on Maven Central)"; return 0; fi
+  echo "version mismatch: Cargo.toml=$c Cargo.lock=$l README badge=$r" >&2; return 1
 }
 
 case "${1:-}" in
@@ -49,13 +59,17 @@ case "${1:-}" in
     trap 'restore; exit 1' ERR
     sed -i "/^\[package\]/,/^\[/ s/^version = \".*\"/version = \"$v\"/" Cargo.toml
     sed -i "s/badge\/version-[0-9][0-9.]*-/badge\/version-$v-/" README.md
-    sed -i "s/\(id 'name\.andrealorenzani\.contractbroker' version '\)[0-9][0-9.]*'/\1$v'/" README.md
     pom_versions set "$v"
     # Rewrite only the entries of our package in Cargo.lock: no build, no system libraries needed.
     cargo update --workspace --offline -q 2>/dev/null || cargo update --workspace -q
     check
     trap - ERR
     rm -rf "$backup" ;;
+  published)
+    v="${2:?usage: published X.Y.Z}"
+    [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid version: $v" >&2; exit 1; }
+    set_published "$v"
+    check ;;
   check) check ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

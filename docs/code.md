@@ -69,11 +69,11 @@ How the code is organised, built, tested and run.
 
 The Java job also caches the Gradle distributions. The job `windows-keys` runs the key file tests on Windows.
 
-Maven Central limits the shared addresses of GitHub runners (HTTP 429). Only the Java job of the workflow runs Maven, and it protects itself in three ways; none of them changes a local build or how users of the plugin resolve artefacts:
+Maven Central limits the shared addresses of GitHub runners (HTTP 429). The jobs of the workflow that run Maven (`advisories`, `example`, `java`, `maven-central`) protect themselves as follows; none of this changes a local build or how users of the plugin resolve artefacts:
 
-- `java/ci-settings.xml`, copied to `~/.m2/settings.xml` by the job, asks Google's mirror of Maven Central first. Maven Central stays behind it and serves what the mirror cannot. A wrong checksum from the mirror is refused.
+- `java/ci-settings.xml` asks Google's mirror of Maven Central first. Maven Central stays behind it and serves what the mirror cannot. A wrong checksum from the mirror is refused. The jobs copy it to `~/.m2/settings.xml`, except `maven-central`: there that file holds the publishing credentials written by `setup-java`, so the mirror is passed as global settings (`mvn -gs java/ci-settings.xml`) and Maven merges the two.
 - `MAVEN_OPTS` repeats a refused download 5 times instead of 3, with the property names of Maven 3.9 and of 3.10.
-- The local repository is cached: an older cache is restored when the POMs change, and what was downloaded is saved also when the job fails. The project's own artefacts are not cached.
+- The Java job caches the local repository: an older cache is restored when the POMs change, and what was downloaded is saved also when the job fails. The project's own artefacts are not cached.
 
 ## Conventions
 

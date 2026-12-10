@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Used by scripts/version.sh: set or check the project version in POMs and README snippets.
+"""Used by scripts/version.sh: set or check a version in POMs or in the README snippets.
 
-usage: pom-version.py set|check VERSION README [POM...]
+usage: pom-version.py set|check VERSION FILE...
 In a POM: the <version> of <project> and of a <parent> with our groupId.
 In the README: a <version> following our <groupId> and an <artifactId>.
 """
@@ -41,12 +41,12 @@ def pom_spans(text):
 
 
 def main():
-    mode, version, readme, *poms = sys.argv[1:]
+    mode, version, *files = sys.argv[1:]
     bad = []
-    for name in [readme, *poms]:
+    for name in files:
         path = pathlib.Path(name)
         text = path.read_text(encoding="utf-8")
-        if name == readme:
+        if path.name == "README.md":
             spans = [m.span(2) for m in SNIPPET.finditer(text)]
         else:
             spans = pom_spans(text)

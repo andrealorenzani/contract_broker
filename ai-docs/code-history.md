@@ -6,7 +6,7 @@ live in `ai-docs/code.md`; requirement -> tests in `ai-docs/code-reqs.md`.
 ## 0.1.1 — Maven downloads in CI
 
 - Run on ddfa9be, java job: BOM imports got HTTP 429 from Central. setup-java `cache: maven` keys on the POM hash, has no restore-keys, saves only on success.
-- Now: `actions/cache` restore/save (SHA pinned) + `java/ci-settings.xml` (profile repo `google-maven-central` before central; not a `<mirror>`, so Central is the fallback) + `MAVEN_OPTS` retry count 5.
+- Now: `actions/cache` restore/save (SHA pinned) + `java/ci-settings.xml` (profile repo `google-maven-central` before central; not a `<mirror>`, so Central is the fallback) + `MAVEN_OPTS` retry count 5. 1.2.2 tag run: job `maven-central` had neither and got 429; it passes the file with `-gs` (never over `~/.m2/settings.xml`: setup-java credentials; merge checked with help:effective-settings).
 - Verified with fake 429/404 servers on Maven 3.9.10 and 3.10.1: retry property is `aether.connector.http.*` (resolver 1.9) vs `aether.transport.http.*` (2.0), each ignores the other; defaults retry 429/503 3 times, 5 s linear; do not lower `intervalMax` (default 5 min bounds Retry-After).
 - Test: `broker/delivery.rs::the_maven_mirror_and_retries_belong_to_the_ci_build_only` (no REQ).
 

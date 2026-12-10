@@ -220,8 +220,18 @@ fn only_a_version_tag_publishes_the_signed_libraries_to_maven_central() {
         "secrets.GPG_PRIVATE_KEY",
         "secrets.GPG_PASSPHRASE",
         "deploy -DskipTests -P central",
+        // Downloads are retried and go to the mirror first, as in the other Java jobs.
+        "-Daether.transport.http.retryHandler.count=5",
+        "-Daether.connector.http.retryHandler.count=5",
+        "server-id: central",
+        "run: mvn -B -ntp -gs java/ci-settings.xml -f java/pom.xml deploy -DskipTests -P central",
     ] {
         assert!(job.contains(expected), "{expected}");
+    }
+    // The mirror is passed as global settings only: the user settings that setup-java wrote,
+    // with the credentials, are neither overwritten nor replaced.
+    for overwrite in [".m2/settings.xml\"", "-s java/", "--settings"] {
+        assert!(!job.contains(overwrite), "{overwrite}");
     }
     let pom = read("java/pom.xml");
     for expected in [

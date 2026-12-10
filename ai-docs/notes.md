@@ -15,7 +15,7 @@
 
 ## Poem and README
 
-- Last README poem: 2026-12-07 (POEM mode, opened 1.0.0 after 0.6.1). Rewritten only by /release POEM.
+- Last README poem: 2026-12-09 (POEM mode, opened 2.0.0 after 1.2.2). Rewritten only by /release POEM.
 - README has no Known limitations section: the list is in docs/usage-limitations.md (linked from docs/usage.md). Its cleaned copy is the hand-off below.
 - Latest changes in README: 1.2.0, 1.1.0, 1.0.2 (1.2.1, 1.2.2 and 1.0.3 are workflow or quality only).
 
@@ -125,3 +125,4 @@ Distribution:
 - 1.2.2 code part (2026-12-09 00:17 +0000): version set to 1.2.2; changelog entry 1.2.2 (serde 1.0.230 moved from yanked 1.0.229; project page tests pass during a release); roadmap Quality section gains the page-data after library update and the snapshot deletion items; README unchanged (no user-facing change).
 - 1.2.2 RELEASE-CLEAN (2026-12-09): hand-off above; github_page/after release.md created with the Documenter section; docs/usage-limitations.md, docs/roadmap.md and README cleaned; docs-check ok; version unchanged at 1.2.2.
 - 1.2.2 RELEASE (2026-12-09): changelog gets `### Release 1.2.2 — production-ready UI and functionalities` with the summary since 0.6.1 and bullets for the library updates, the store split (ADR-242) and the document consolidation; docs/business.md batch 6 of 1.1.0 is now stated as delivered (the "not confirmed" wording is gone; the 1.1.0 entry already said the tests were made deterministic); README Latest changes unchanged (1.2.2 has no user-facing change); version unchanged at 1.2.2; roadmap and poem not touched.
+- 2.0.0 POEM (2026-12-09 23:58 +0000): README poem replaced (10 verses, 1-9 end with backslash) for the 1.2.2 release and the open 2.0.0 version; no other README change; docs-check ok; version unchanged at 2.0.0.

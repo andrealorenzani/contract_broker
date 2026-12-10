@@ -55,6 +55,13 @@ PLUGIN = [
 
 # The sentence about a version, as HTML. A version without one gets a line of its release notes.
 SENTENCES = {
+    "1.2.2": "The second release, &ldquo;production-ready UI and functionalities&rdquo;: library updates, a yanked serde version replaced, the storage code split into smaller modules with the same behaviour, and the documents compacted.",
+    "1.2.1": "Faster test runs with no test removed, and the Java tests pass on recent JDKs while the plugins stay Java 17 bytecode; not visible to users.",
+    "1.2.0": "The service page shows a test badge, the last five verification runs and the full run list, and reports a service as faulty; <code>Add external API</code> imports Swagger and OpenAPI files in bulk; long lists are paged; optional retention of verification runs and audit history, off by default.",
+    "1.1.0": "A new interface: a side menu for each top-menu entry, six Configuration areas, History areas, a service page and a view-only API reference; fault severity and description in REST, MCP and the command line; response fields of HttpClient 5 and Camel calls; one build feature per database engine.",
+    "1.0.3": "Builds and tests run under a memory limit; not visible to users.",
+    "1.0.2": "An uploaded document nested too deeply is refused instead of accepted, and a security update of the JSON library.",
+    "1.0.1": "Certificates made, renewed and reloaded from the configuration page; plain HTTP only on 127.0.0.1 and off by default; trusted proxies and a per-address sign-in limit; a Gradle plugin; Kotlin classes, Camel 3 and Camel YAML routes analysed; outages declared through MCP.",
     "0.6.1": "The first release, &ldquo;Broker and plugin for Maven Camel and Spring&rdquo;. Every connection that leaves the machine is encrypted: the broker serves HTTPS only, plain HTTP stays on 127.0.0.1, the command <code>contract_broker certificate</code> makes the local certificate, and the Maven plugin accepts a plain broker URL only to 127.0.0.1.",
     "0.6.0": "Community documents (code of conduct, contributing, security policy, support), Apache Camel 4 without Spring Boot, Camel routes in XML, a splash screen with the changes of each version, and this page.",
     "0.5.0": "Apache Camel 4, Apache HttpClient 5 and Retrofit calls are analysed by the Maven plugin; a Camel example; HTTP and HTTPS on localhost with a CA certificate; a shorter README with usage steps.",

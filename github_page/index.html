@@ -13,7 +13,7 @@
     <h1>contract_broker</h1>
     <a class="download" href="#downloads">Download</a>
     <ul class="links">
-      <li>Latest release: <a href="https://github.com/andrealorenzani/contract_broker/releases/tag/v0.6.1">0.6.1, Broker and plugin for Maven Camel and Spring</a></li>
+      <li>Latest release: <a href="https://github.com/andrealorenzani/contract_broker/releases/tag/v1.2.2">1.2.2, production-ready UI and functionalities</a></li>
       <li><a href="https://andrealorenzani.github.io/contract_broker/">Project page</a></li>
       <li><a href="https://github.com/andrealorenzani/contract_broker/actions/workflows/build.yml?query=branch%3Amain">Latest build of the main branch</a></li>
       <li><a href="https://github.com/andrealorenzani/contract_broker">Source code</a></li>
@@ -36,7 +36,10 @@
           <li>database engines: MySQL, PostgreSQL, Cassandra, DynamoDB, Redis, SQLite and an in-memory store;</li>
           <li>the history of outages and of broken contracts;</li>
           <li>teams that own their services;</li>
-          <li>Apache Camel and HTTP library support;</li>
+          <li>Apache Camel (routes in Java and XML), Apache HttpClient 5 and Retrofit support;</li>
+          <li>a Gradle plugin, for Gradle 8 and 9;</li>
+          <li>a service page with its test badge and verification runs, and a view-only API reference;</li>
+          <li>external APIs imported from Swagger and OpenAPI files, one or many at a time;</li>
           <li>a configuration page.</li>
         </ul>
       </div>
@@ -46,7 +49,7 @@
     <section id="incident-tracking" class="with-picture">
       <div>
         <h2>Incident tracking</h2>
-        <p>The project is not only contract testing. It keeps a map of the services and their calls and marks a service as faulty. It then shows the impact: the services that depend on the faulty one, their severity and the affected endpoints, through the REST API and MCP.</p>
+        <p>The project is not only contract testing. It keeps a map of the services and their calls and marks a service as faulty. It then shows the impact: the services that depend on the faulty one, their severity and the affected endpoints, through the REST API and MCP. A service can also be reported as faulty from its own page, with a severity and a description.</p>
       </div>
       <img src="images/incident_impact.png" alt="A row of men in suits leaning on each other like falling dominoes, with a warning sign" width="800" height="386">
     </section>
@@ -56,7 +59,7 @@
         <h2>Security</h2>
         <p>What was considered about security and TLS:</p>
         <ul>
-          <li>every connection that leaves the machine is encrypted with HTTPS (TLS 1.3), and the broker does not start without a certificate and its key;</li>
+          <li>every connection that leaves the machine is encrypted with HTTPS (TLS 1.3), the browser is told to keep using HTTPS (HSTS), and the broker does not start without a certificate and its key;</li>
           <li>plain HTTP is off by default and switched on by the operator, only on the loopback address <code>127.0.0.1</code>; connections from other machines are closed;</li>
           <li>a token per team for writes, limited to the services of the team and revoked at once; reads are open without a token;</li>
           <li>passwords, session cookies and tokens are sent over HTTPS, and over plain HTTP only on the same machine;</li>
@@ -74,6 +77,13 @@
       <p>From the newest version on the left to the first on the right: scroll to go back.</p>
       <!-- generated:timeline -->
       <ol class="timeline">
+        <li><h3>1.2.2</h3><time datetime="2026-12-09">released 2026-12-09</time><p>The second release, &ldquo;production-ready UI and functionalities&rdquo;: library updates, a yanked serde version replaced, the storage code split into smaller modules with the same behaviour, and the documents compacted.</p></li>
+        <li><h3>1.2.1</h3><time datetime="2026-12-08">2026-12-08</time><p>Faster test runs with no test removed, and the Java tests pass on recent JDKs while the plugins stay Java 17 bytecode; not visible to users.</p></li>
+        <li><h3>1.2.0</h3><time datetime="2026-12-08">2026-12-08</time><p>The service page shows a test badge, the last five verification runs and the full run list, and reports a service as faulty; <code>Add external API</code> imports Swagger and OpenAPI files in bulk; long lists are paged; optional retention of verification runs and audit history, off by default.</p></li>
+        <li><h3>1.1.0</h3><time datetime="2026-12-08">2026-12-08</time><p>A new interface: a side menu for each top-menu entry, six Configuration areas, History areas, a service page and a view-only API reference; fault severity and description in REST, MCP and the command line; response fields of HttpClient 5 and Camel calls; one build feature per database engine.</p></li>
+        <li><h3>1.0.3</h3><time datetime="2026-12-07">2026-12-07</time><p>Builds and tests run under a memory limit; not visible to users.</p></li>
+        <li><h3>1.0.2</h3><time datetime="2026-12-07">2026-12-07</time><p>An uploaded document nested too deeply is refused instead of accepted, and a security update of the JSON library.</p></li>
+        <li><h3>1.0.1</h3><time datetime="2026-12-07">2026-12-07</time><p>Certificates made, renewed and reloaded from the configuration page; plain HTTP only on 127.0.0.1 and off by default; trusted proxies and a per-address sign-in limit; a Gradle plugin; Kotlin classes, Camel 3 and Camel YAML routes analysed; outages declared through MCP.</p></li>
         <li><h3>0.6.1</h3><time datetime="2026-12-07">released 2026-12-07</time><p>The first release, &ldquo;Broker and plugin for Maven Camel and Spring&rdquo;. Every connection that leaves the machine is encrypted: the broker serves HTTPS only, plain HTTP stays on 127.0.0.1, the command <code>contract_broker certificate</code> makes the local certificate, and the Maven plugin accepts a plain broker URL only to 127.0.0.1.</p></li>
         <li><h3>0.6.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Community documents (code of conduct, contributing, security policy, support), Apache Camel 4 without Spring Boot, Camel routes in XML, a splash screen with the changes of each version, and this page.</p></li>
         <li><h3>0.5.0</h3><time datetime="2026-12-06">2026-12-06</time><p>Apache Camel 4, Apache HttpClient 5 and Retrofit calls are analysed by the Maven plugin; a Camel example; HTTP and HTTPS on localhost with a CA certificate; a shorter README with usage steps.</p></li>
@@ -91,15 +101,15 @@
 
     <section id="downloads">
       <h2>Downloads</h2>
-      <p>Release <a href="https://github.com/andrealorenzani/contract_broker/releases/tag/v0.6.1">0.6.1, Broker and plugin for Maven Camel and Spring</a>, published on 7 December 2026. The executables are single files: no installer, and they are not code-signed, so macOS and Windows may warn on the first run. The README explains how to start the broker and how to add the plugin to a build.</p>
+      <p>Release <a href="https://github.com/andrealorenzani/contract_broker/releases/tag/v1.2.2">1.2.2, production-ready UI and functionalities</a>, published on 9 December 2026. The executables are single files: no installer, and they are not code-signed, so macOS and Windows may warn on the first run. Each executable includes every database engine. The README explains how to start the broker and how to add the plugin to a build.</p>
       <ul>
-        <li>Linux (x86_64): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-x86_64-unknown-linux-gnu">contract_broker-0.6.1-x86_64-unknown-linux-gnu</a>, 61.8 MB</li>
-        <li>macOS (Apple silicon): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-aarch64-apple-darwin">contract_broker-0.6.1-aarch64-apple-darwin</a>, 50.8 MB</li>
-        <li>Windows (x86_64): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-x86_64-pc-windows-msvc.exe">contract_broker-0.6.1-x86_64-pc-windows-msvc.exe</a>, 47.5 MB</li>
-        <li>Java (Maven plugin and its libraries, Java 17 or later): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v0.6.1/contract_broker-0.6.1-maven-repository.zip">contract_broker-0.6.1-maven-repository.zip</a>, 8.6 MB, a Maven repository to unpack</li>
-        <li>Container image (linux/amd64): <code>ghcr.io/andrealorenzani/contract_broker:0.6.1</code>; it needs a certificate and key mounted at run time</li>
+        <li>Linux (x86_64): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v1.2.2/contract_broker-1.2.2-x86_64-unknown-linux-gnu">contract_broker-1.2.2-x86_64-unknown-linux-gnu</a>, 66.2 MB</li>
+        <li>macOS (Apple silicon): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v1.2.2/contract_broker-1.2.2-aarch64-apple-darwin">contract_broker-1.2.2-aarch64-apple-darwin</a>, 54.3 MB</li>
+        <li>Windows (x86_64): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v1.2.2/contract_broker-1.2.2-x86_64-pc-windows-msvc.exe">contract_broker-1.2.2-x86_64-pc-windows-msvc.exe</a>, 51.8 MB</li>
+        <li>Java (Maven plugin, Gradle plugin and their libraries, Java 17 or later): <a href="https://github.com/andrealorenzani/contract_broker/releases/download/v1.2.2/contract_broker-1.2.2-maven-repository.zip">contract_broker-1.2.2-maven-repository.zip</a>, 17.2 MB, a Maven repository to unpack</li>
+        <li>Container image (linux/amd64): <code>ghcr.io/andrealorenzani/contract_broker:1.2.2</code>; it needs a certificate and key mounted at run time</li>
       </ul>
-      <p>The Maven artefacts are not on Maven Central. To build from the <a href="https://github.com/andrealorenzani/contract_broker">source code</a> instead, follow the README.</p>
+      <p>This release is not on Maven Central: Central has only an older version, with the Maven plugin and no Gradle plugin. To use this release, unpack the Java zip, or run <code>mvn install -f java</code> in the <a href="https://github.com/andrealorenzani/contract_broker">source code</a> to install the newest plugins in the local Maven repository. To build the broker from the source code too, follow the README.</p>
     </section>
 
     <section id="libraries">
@@ -143,7 +153,7 @@
     </section>
   </main>
   <footer>
-    <p>Page updated on 7 December 2026 for release 0.6.1.</p>
+    <p>Page updated on 10 December 2026 for release 1.2.2.</p>
     <p>Copyright (C) 2026 <a href="https://andrealorenzani.github.io">Andrea Lorenzani</a>.</p>
     <p>Released under the GNU General Public License v3.0. See <a href="https://github.com/andrealorenzani/contract_broker/blob/main/LICENSE">LICENSE</a>, and the <a href="https://github.com/andrealorenzani/contract_broker">source code</a> on GitHub.</p>
   </footer>

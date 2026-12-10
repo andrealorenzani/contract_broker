@@ -56,7 +56,7 @@ No changes since <V> (release "<name>", notes in `releases/<V> - <name>/RELEASE_
 4. The tag push triggers `.github/workflows/build.yml`: executables, the Java artefacts zip and the **GitHub release `v<V>`** with `releases/<V> - <name>/RELEASE_NOTES.md` as notes. Watch the run until it ends (`gh run watch` if available, otherwise poll the public API `https://api.github.com/repos/<owner>/<repo>/actions/runs?head_sha=<sha>` with a background wait loop) and report the result. If it fails, read the annotations, report them and stop before step 6 only if the user asks; the release commit and tag stay as they are. The project page of step 6 points to the artefacts of this release, so they must exist.
 
 ## 6. Open the next major version
-1. `N = scripts/version.sh next-major` (0.4.1 → 1.0.0, 1.3.0 → 2.0.0); `scripts/version.sh set <N>` (Cargo.toml, Cargo.lock, README badge).
+1. `N = scripts/version.sh next-major` (0.4.1 → 1.0.0, 1.3.0 → 2.0.0); `scripts/version.sh set <N>` (Cargo.toml, Cargo.lock, README badge). The README Maven and Gradle snippets are not the project version (`AGENTS.md` rule 5b): read the latest version on Maven Central and, if it is newer than the one shown, run `scripts/version.sh published <it>`.
 2. Add at the top of `docs/changelog.md` (below the introduction, replacing the "No changes since" line):
    ```
    ## <N> — <date '+%Y-%m-%d %H:%M %z'>
