@@ -116,6 +116,10 @@ struct ApiPage {
     menu: Menu,
     /// The account may import API files.
     may_import: bool,
+    /// The rows of the table.
+    rows: Vec<crate::web::navigation::ApiRowView>,
+    /// The one service the table is limited to, from the address.
+    only: Option<String>,
 }
 
 #[derive(Template)]
@@ -264,21 +268,43 @@ async fn map<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) ->
     })
 }
 
-/// The endpoint listing: a page for signed-in readers, filled by the script from the open API.
-async fn api<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
+/// The service an address limits the table of APIs to.
+#[derive(serde::Deserialize)]
+struct Only {
+    service: Option<String>,
+}
+
+/// The table of all APIs (REQ-216): server-rendered; only who may import API files gets a script,
+/// for the button that adds an external API.
+async fn api<S: Broker>(
+    State(state): State<AppState<S>>,
+    axum::extract::Query(only): axum::extract::Query<Only>,
+    headers: HeaderMap,
+) -> Response {
     if let Some(refused) = web::refusal(&state, &headers).await {
         return web::private(refused);
     }
-    let may_import = session::authenticate(state.store.as_ref(), &headers)
+    let store = state.store.as_ref();
+    let may_import = session::authenticate(store, &headers)
         .await
         .is_ok_and(|session| session.require(Right::ImportDefinitions).is_ok());
-    scripted(&ApiPage {
+    let only = only.service.filter(|service| !service.is_empty());
+    let rows = match web::navigation::api_rows(store, only.as_deref()).await {
+        Ok(rows) => rows,
+        Err(error) => return web::private(web::failure(store, &error)),
+    };
+    let found = ApiPage {
         may_import,
-        database: DatabaseView::of(state.store.database_status(), true),
-        menu: web::menu(state.store.as_ref(), &headers)
-            .await
-            .at("api", Vec::new()),
-    })
+        rows,
+        only,
+        database: DatabaseView::of(store.database_status(), true),
+        menu: web::menu(store, &headers).await.at("api", Vec::new()),
+    };
+    if may_import {
+        scripted(&found)
+    } else {
+        web::private(web::page(StatusCode::OK, &found))
+    }
 }
 
 /// The reference of one API: a page for signed-in readers, drawn by the script from the document
@@ -353,15 +379,7 @@ mod tests {
     fn pages() -> Vec<String> {
         let config = AREAS.map(|(area, ..)| config_page(area, true));
         let mut pages = vec![
-            crate::web::TeamPage {
-                database: connected(),
-                menu: Menu::default(),
-                team: "red".into(),
-                services: Vec::new(),
-                others: Some(vec![("billing".into(), None)]),
-            }
-            .render()
-            .unwrap(),
+            crate::web::navigation::scripted_sample(connected()),
             LoginPage {
                 database: connected(),
                 menu: Menu::default(),
@@ -376,6 +394,8 @@ mod tests {
             .unwrap(),
             ApiPage {
                 may_import: true,
+                rows: Vec::new(),
+                only: None,
                 database: connected(),
                 menu: Menu::default(),
             }
@@ -567,15 +587,14 @@ mod tests {
         }
     }
 
-    // covers: REQ-051, REQ-062, REQ-077
+    // covers: REQ-051, REQ-062
     #[test]
-    fn hidden_database_fields_stay_disabled_and_a_refused_filter_empties_the_list() {
+    fn hidden_database_fields_stay_disabled() {
         // Enabled hidden fields are still checked by the browser, which then sends nothing.
         let script = script();
         assert!(!script.contains("field.disabled = fixed;\n    for"));
         assert!(!script.contains("of target.elements) field.disabled = fixed"));
         assert!(script.contains("of target.elements) field.disabled = true"));
-        assert!(script.contains("byId(\"api-rows\").replaceChildren();"));
         assert!(STYLE.contains("[hidden] { display: none !important; }"));
     }
 
@@ -585,7 +604,7 @@ mod tests {
         for text in [
             "\"type \" + team.name + \" to remove\"",
             "if (typed !== team.name)",
-            "byId(\"assign-service\")",
+            "form.move-service",
         ] {
             assert!(script().contains(text), "{text}");
         }
@@ -668,7 +687,6 @@ mod tests {
             "\"/password\"",
             "\"/admin/teams\"",
             "\"/admin/teams/\"",
-            "\"/teams\"",
             "\"/endpoints\"",
             "\"/token\"",
             "\"/admin/settings\"",
@@ -733,7 +751,11 @@ mod tests {
         for (target, label, address) in [
             ("service", "Service page", "service: \"/services/\""),
             ("map", "On the map", "map: \"/map?service=\""),
-            ("endpoints", "Endpoint list", "endpoints: \"/api?service=\""),
+            (
+                "endpoints",
+                "Endpoint list",
+                "endpoints: \"/teams?service=\"",
+            ),
             (
                 "document",
                 "Full document (JSON)",
@@ -863,7 +885,7 @@ mod tests {
             "function describeFilters(filters)",
             "function groupByTeam(services)",
             "\"No team\"",
-            "\"/api?service=\"",
+            "\"/teams?service=\"",
             "Filters on: ",
         ] {
             assert!(script().contains(text), "{text}");

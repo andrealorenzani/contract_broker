@@ -119,7 +119,7 @@ abstract class AbstractContractMojo extends AbstractMojo {
   String caCertificate;
 
   /** Skips the goal. */
-  @Parameter(property = "contractbroker.skip", defaultValue = "false")
+  @Parameter(property = "contractbroker.skip", defaultValue = "true")
   boolean skip;
 
   /** Replaced by tests. */

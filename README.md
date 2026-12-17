@@ -1,6 +1,6 @@
 # contract_broker
 
-![version](https://img.shields.io/badge/version-2.0.1-blue)
+![version](https://img.shields.io/badge/version-2.1.0-blue)
 ![coverage](https://img.shields.io/badge/coverage-96.3%25-brightgreen)
 ![java_coverage](https://img.shields.io/badge/java_coverage-94.1%25-green)
 ![rust](https://img.shields.io/badge/rust-1.100-orange)
@@ -17,6 +17,7 @@
 - [What the project is](#what-the-project-is)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Usage - Advanced topics](#usage---advanced-topics)
 - [Latest changes](#latest-changes)
 - [Documentation](#documentation)
 - [Licence](#licence)
@@ -44,7 +45,7 @@ Prebuilt executables for Linux, macOS and Windows, and the Java artefacts zip, a
 - **Maven plugin** (Java, Maven): the versions in the snippets below are the latest published on Maven Central. The Gradle plugin is on Maven Central too.
 - **Latest version on your local machine**: clone the repository and run `mvn install -f java`. This installs every Java module, among them `contract-annotations`, `contract-maven-plugin`, the Gradle plugin and the Flutter Gradle plugin, in the local Maven repository, where the projects that use them find them. Use the version of the badge above in your project.
 - **Flutter apps** (Dart, local): until the Dart packages are published, depend on the folders of the repository: `dart/contract_broker_annotations` (in `dependencies`) and `dart/contract_broker_flutter` (in `dev_dependencies`), with `path:` entries in `pubspec.yaml`. Then run `flutter pub get`.
-- **Flutter Gradle plugin** (Android, local): after `mvn install -f java`, add `mavenLocal()` to the plugin repositories of the Android project and apply `id 'name.andrealorenzani.contractbroker.flutter' version '2.0.1'`. It has not yet been tried on a real Flutter app build.
+- **Flutter Gradle plugin** (Android, local): after `mvn install -f java`, add `mavenLocal()` to the plugin repositories of the Android project and apply `id 'name.andrealorenzani.contractbroker.flutter' version '2.0.1'`. It has not yet been tried on a real Flutter app build. It is off until the build sets `contractbroker.skip` to `false`.
 
 ## Usage
 
@@ -84,7 +85,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
 
    The token is printed once.
 
-5. **Add the plugin to the POM** ([plugin](docs/usage-plugin.md)). To use the latest version rather than the published one, install the libraries first, as in [Installation](#installation). The `brokerUrl` must start with `https://`; a plain `http://` URL is accepted only for `127.0.0.1`, and only when the broker has plain HTTP switched on. The `caCertificate` is the authority file `ca.crt` of step 2, not the server certificate; it may hold a comma-separated list of files.
+5. **Add the plugin to the POM** ([plugin](docs/usage-plugin.md)). To use the latest version rather than the published one, install the libraries first, as in [Installation](#installation). The `brokerUrl` must start with `https://`; a plain `http://` URL is accepted only for `127.0.0.1`, and only when the broker has plain HTTP switched on. The `caCertificate` is the authority file `ca.crt` of step 2, not the server certificate; it may hold a comma-separated list of files. The plugin is off by default since 2.1.0: the `<skip>false</skip>` line of the example turns it on, and `-Dcontractbroker.skip=false` does the same on the command line.
 
    ```xml
    <dependency>
@@ -101,6 +102,7 @@ The steps below run a broker on your machine over HTTPS and publish one service 
        <brokerUrl>https://127.0.0.1:8080</brokerUrl>
        <caCertificate>/path/to/contract_broker/local-tls/ca.crt</caCertificate>
        <environment>test</environment>
+       <skip>false</skip>
      </configuration>
      <executions>
        <execution>
@@ -177,11 +179,18 @@ Put the broker address in `contract_broker.yaml`, next to `pubspec.yaml`, with `
 
 The details, the settings and the list of what is read are in the [Flutter package README](dart/contract_broker_flutter/README.md).
 
+## Usage - Advanced topics
+
+- [Local stack](docs/usage-local-stack.md): the broker, MySQL and a certificate for local use, started with Docker Compose.
+- [Contract tests in CI](docs/usage-ci-release.md): the contract plugins run only on the release branch.
+- [MCP endpoint](docs/usage-mcp.md): what the MCP endpoint provides and how a client connects.
+- [API](docs/usage-api.md): the REST API and the MCP endpoint the broker exposes.
+
 ## Latest changes
 
+- **2.1.0** — breaking: the contract plugins (Maven, Gradle, Flutter Gradle) are off by default and run only when `contractbroker.skip` is set to `false`; the certificate file carries the whole chain, so browsers and other tools accept it, and the certificate form takes optional data and accepts uploads; the team page is a tree of teams, microservices, APIs and endpoints with their callers, and the API page is a table of all the APIs.
 - **2.0.1** — Flutter apps: a Dart annotation package, the `contract_broker_flutter` command line (`verify`, `publish`, `scan`) for Android and iOS apps, and a Gradle plugin for the Android build (not yet tried on a real Flutter app build); see [Flutter apps](#flutter-apps).
 - **2.0.0** — the README Maven and Gradle snippets show the latest version published on Maven Central, and the README says how to install the latest version locally with `mvn install -f java`; the Maven Central publication retries more reliably.
-- **1.2.2** — production-ready interface and functions: side menus, six Configuration areas, History areas, service and API pages, fault severity and description, certificates and sign-in, analysis of Camel, Gradle and Kotlin projects, encrypted transport by default, retention, paging and external APIs in bulk.
 
 Older changes: [changelog](docs/changelog.md) and the release notes in [releases](releases/).
 

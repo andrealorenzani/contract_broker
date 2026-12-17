@@ -7,6 +7,8 @@ The plugin and the annotations library are added to a Spring Boot 3.x or later p
 
 Both goals need the broker. `publish` also needs the team token; `verify` needs none for a broker that allows reads.
 
+Since 2.1.0 the plugin is off by default: a build runs neither goal until it sets `contractbroker.skip` to `false` (`-Dcontractbroker.skip=false`, or `<contractbroker.skip>false</contractbroker.skip>` in the POM properties). A build that relied on the 2.0.x default checks nothing until it does; this is a breaking change.
+
 ## Dependencies and plugin
 
 Install the libraries of this repository once, as in the [README](../README.md#installation): `mvn -f java/pom.xml install -DskipTests`. Then add them to the POM of the project (use the version of the release you build):
@@ -40,7 +42,7 @@ Install the libraries of this repository once, as in the [README](../README.md#i
 - `brokerUrl` is the address of the broker (required). It must start with `https://`. The one exception is plain `http://127.0.0.1` (this machine), where the build log says once that the token travels without encryption on this machine; any other plain `http://` URL, including `http://localhost`, stops the build with a message that names the rule. The property `contractbroker.allowInsecureHttp` is removed: when it is set, the build warns that it has no effect.
 - `environment` is required by `verify`: the name of the environment the contracts describe, such as `test`.
 - The service name is the artifact id, unless `serviceName` says otherwise. The first `verify` or `publish` registers the service to the team of the token.
-- The other settings are the checks (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker`: `fail`, `warn` or `ignore`, `fail` by default), `publishBranch` (`main` by default), `externalSwaggers`, `externalSwaggerDirectory` (a folder inside the project with one definition file per provider, named after it; a file declared in `externalSwaggers` wins), `timeoutSeconds` and `skip`. The `undeclaredProvider` setting is retired: a build that sets it gets a warning and the setting is ignored. All settings are in [plugin settings](code-plugin.md#using-the-plugin).
+- The other settings are the checks (`brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker`: `fail`, `warn` or `ignore`, `fail` by default), `publishBranch` (`main` by default), `externalSwaggers`, `externalSwaggerDirectory` (a folder inside the project with one definition file per provider, named after it; a file declared in `externalSwaggers` wins), `timeoutSeconds` and `skip` (`true` by default since 2.1.0: `false` runs the goals). The `undeclaredProvider` setting is retired: a build that sets it gets a warning and the setting is ignored. All settings are in [plugin settings](code-plugin.md#using-the-plugin).
 
 ## Token
 
@@ -66,7 +68,7 @@ Each switch below stops a goal or a finding. Keep the goals running by not setti
 
 | Switch | Effect | How to avoid it |
 |---|---|---|
-| `-Dcontractbroker.skip=true` (or `<skip>true</skip>`) | both goals do nothing | do not set it in a build that should check the contracts; the examples use it only for a build without a broker |
+| `contractbroker.skip` is `true`, the default since 2.1.0 (`-Dcontractbroker.skip=true` or `<skip>true</skip>`) | both goals do nothing | set it to `false` in a build that should check the contracts; the examples do it in their own properties |
 | packaging `pom` | both goals do nothing (a project without code) | use a packaging that has code |
 | `-Dcontractbroker.publish=false` | `publish` does nothing: "Publication is switched off." | remove the switch |
 | a branch other than `contractbroker.publishBranch` (default `main`) | `publish` does nothing; with no readable branch (detached HEAD) it warns | build on the `main` branch, or force it with `-Dcontractbroker.branch=main` |
@@ -74,6 +76,10 @@ Each switch below stops a goal or a finding. Keep the goals running by not setti
 | the lifecycle | `mvn test` runs `verify` only; `mvn package` and `mvn install` run both; `-DskipTests` and `-Dmaven.test.skip` do not skip either goal; a lifecycle that stops before `test` runs neither | run `mvn install` and look for both goals in the build log |
 
 There is no offline mode: a goal that needs the broker and cannot reach it fails, unless `unreachableBroker` is `warn` or `ignore`.
+
+## Expected data and standard annotations
+
+A consumer may leave out optional data, but must send every mandatory item of the provider; the provider may drop the data that no consumer reads or expects. Data is EXPECTED when it carries `@ContractExpected` (library `contract-annotations`) or a standard not-null annotation: `jakarta` or `javax` `validation.constraints` `NotNull`, `NotBlank` or `NotEmpty`, `org.jetbrains.annotations.NotNull`, `org.springframework.lang.NonNull` or `javax.annotation.Nonnull`. The standard annotations count on both sides, and on the input they also make the item mandatory. The full rules are in [decoration](usage-decoration.md#standard-annotations).
 
 ## Running the build
 
@@ -144,7 +150,7 @@ Both are in the group `verification`. They are registered only when the Java plu
 ./gradlew contractBrokerPublish
 ```
 
-The tasks read the classes of the main source set, its compile classpath and the project version. The Gradle plugin has no `skip` setting: a task runs only when it is called.
+The tasks read the classes of the main source set, its compile classpath and the project version. The Gradle plugin has the `skip` setting of the Maven plugin: `contractBroker { skip = false }` or `-Pcontractbroker.skip=false`. It is `true` by default since 2.1.0, so the tasks do nothing until the build sets it to `false`; the Flutter Gradle plugin has the same switch.
 
 ### Settings
 
@@ -158,6 +164,7 @@ The `contractBroker` block sets the extension. Each setting can also come from a
 | `brokenContract`, `unannotatedCall`, `unresolvedCall`, `unreachableBroker` | `contractbroker.` and the same name | `fail` (`fail`, `warn` or `ignore`) |
 | `publishBranch` | `contractbroker.publishBranch` | `main` |
 | `publish` | `contractbroker.publish` | `true`; `false` switches publication off |
+| `skip` | `contractbroker.skip` | `true` since 2.1.0; `false` runs the tasks |
 | `branch` | `contractbroker.branch` | the branch read from `.git/HEAD` |
 | `externalProviders` | none (block only) | empty |
 | `externalSwaggers` | none (block only): provider name to file path | empty |

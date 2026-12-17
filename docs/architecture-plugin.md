@@ -101,6 +101,16 @@ From 0.4.0 the verify and publish phases first call the registration route, so a
 - Plugin dependencies (ASM, Jackson, swagger-models, the Swagger converter) may clash with Maven's own libraries; no shading in 0.0.1.
 - A Swagger 2.0 conversion may change types or names of a file: the logged warnings say so, and only fixture tests check the conversion.
 
+## 2.1.0: off unless enabled, in every plugin (REQ-218, ADR-265)
+
+- Every contract plugin is off by default and has the same switch, `contractbroker.skip`, default `true` (ADR-265, owner's answer at the 2.1.0 REFINE):
+  - Maven: `-Dcontractbroker.skip=false` or `<contractbroker.skip>false</contractbroker.skip>` in the POM properties. `AbstractContractMojo` returns at once while it is set. An explicit `<skip>false</skip>` of 2.0.x keeps working.
+  - Gradle plugin: `-Pcontractbroker.skip=false` or `contractBroker { skip = false }`. `contractBrokerPublish` and `contractBrokerVerify` are reported as SKIPPED while it is set.
+  - Flutter Gradle plugin: `-Pcontractbroker.skip=false` or `contractBrokerFlutter { skip = false }`. Its hooks on `test` and on the release build run only when not skipped and `contractbroker.automatic` (default `true`) is true.
+  - The Dart command line `contract_broker_flutter` is a command run by hand or by CI, not a plugin: no switch.
+- The example POMs (`example/consumer`, `example/producer`, `example/camel-*`) set the property in their own `<properties>`, so their commands run the checks as written. The example Flutter app has no Android build in the repository.
+- A build that relied on the default publishes and checks nothing after 2.1.0 (one release-note item per plugin).
+
 ## 1.0.1: shared runner, trust files, Gradle
 
 - The publish and verify flows move to `java/contract-runner` (ADR-198), used by this Maven plugin and by the Gradle plugin ([build tools](architecture-build-tools.md)). The Maven plugin keeps only the Maven wiring; its tests are the regression.

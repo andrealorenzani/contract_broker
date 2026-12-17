@@ -25,7 +25,7 @@ The page does not edit contract definitions: those come from the Maven plugin an
 
 - REQ-039 (implemented): Every runtime configuration of the broker is set on the configuration page, in the sections of REQ-078: teams and write tokens (REQ-030), users and roles, running settings, database and start-up settings. The page is plain HTML served by the broker, usable from a current browser with no installation.
 - REQ-040 (implemented): The page shows only what the signed-in role allows, and the broker refuses every action the role does not allow, whatever the page shows. Hiding a button is never the only protection.
-- REQ-073 (implemented): The menu has a Teams entry, placed before Map, with a dropdown listing the team names. Clicking a team opens the team's page with its name and the services registered to it (REQ-072). The Teams entry is shown to readers, writers and administrators.
+- REQ-073 (implemented): The menu has a Teams entry, placed before Map, with a dropdown listing the team names. Clicking a team opens the team tree (REQ-215) at that team, expanded in place; the address `/teams/{team}` redirects to the tree at that team. The Teams entry is shown to readers, writers and administrators.
 - REQ-078 (implemented): The Configuration entry of the top menu has a side menu with seven areas: Teams, Users, Running settings, Database, Start-up settings, Certificates and Retention. Each area opens its own view of tables and forms (REQ-171); the page shows no heading `Configuration` above them. Each area is shown only when the role allows it (REQ-040). Accepted when a test of each area's view finds only that area's content and no `Configuration` heading.
 - REQ-079 (implemented): The user name shown on the right of the menu opens the account page with the user name, the role and the change-password form (REQ-034). Every signed-in account can open it.
 
@@ -71,3 +71,7 @@ The page does not edit contract definitions: those come from the Maven plugin an
 - The owner chose the badge scope (REQ-182: each consumer's latest run, any environment) and the results section (REQ-184: the last five runs whatever their outcome, so passed runs are not grouped; each row expands to its details, owner's correction).
 - "Report as faulty" collapses by default; when the service is already faulty it shows the current severity and reason (MINOR).
 - The `See all` page pages only the verification runs, at 100 per page (REQ-185). The user and team lists are paged at 100 (REQ-192); the REST API lists are paged only on request (REQ-191), so existing API clients see no change (MINOR).
+
+## Changed at PLAN 2.1.0
+
+- The team page of REQ-073 is replaced by the expandable tree of teams, microservices, APIs and endpoints (REQ-215). The service page of REQ-168 is reached from the tree. See [navigation](business-navigation.md).

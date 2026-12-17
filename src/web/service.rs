@@ -114,6 +114,7 @@ fn subject(kind: Kind, status: Status) -> &'static str {
         Kind::UnresolvedCall => "unresolved call",
         Kind::UndeclaredProvider => "undeclared provider",
         Kind::UnreachableBroker => "unreachable broker",
+        Kind::ProviderNotDefined => "provider not defined",
     }
 }
 

@@ -205,7 +205,7 @@ test.describe("a published service", () => {
     const errors = watch(page);
     await page.goto("/api/reference?service=shop-orders");
     await page.getByRole("button", { name: "Endpoint list" }).click();
-    await expect(page).toHaveURL(/\/api\?service=shop-orders/);
+    await expect(page).toHaveURL(/\/teams\?service=shop-orders#service-shop-orders/);
     expect(errors).toEqual([]);
   });
 

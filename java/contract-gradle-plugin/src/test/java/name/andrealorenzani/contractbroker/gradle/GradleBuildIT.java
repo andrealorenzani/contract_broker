@@ -110,6 +110,7 @@ class GradleBuildIT {
           brokerUrl = '%s'
           environment = 'test'
           branch = 'main'
+          skip = false
         }
         """
             .formatted(PLUGIN, libraries(), url));
@@ -172,9 +173,9 @@ class GradleBuildIT {
       String sent = String.join("\n", broker.requests);
       assertTrue(sent.contains("/invoices/{id}") && sent.contains("/orders/{id}"), sent);
 
-      // The provider nobody declared is external: listed, and the build passes.
+      // The provider nobody defines is a warning, and the build passes.
       String passed = here("contractBrokerVerify", token).build().getOutput();
-      assertTrue(passed.contains("external provider orders are not validated"), passed);
+      assertTrue(passed.contains("provider orders is not defined"), passed);
       // A folder gives the file of each provider, and the calls are checked against it.
       write("apis/orders.json", "{\"openapi\":\"3.0.3\",\"paths\":{}}");
       String failed =
@@ -189,6 +190,24 @@ class GradleBuildIT {
               .build()
               .getOutput();
       assertTrue(off.contains("Publication is switched off."), off);
+    }
+  }
+
+  // covers: REQ-218
+  @Test
+  void withoutTheSwitchBothTasksAreSkippedAndTheParameterTurnsThemOn() throws Exception {
+    try (StubBroker broker = new StubBroker()) {
+      groovy(broker.url());
+      Path script = directory.resolve("build.gradle");
+      Files.writeString(script, Files.readString(script).replace("skip = false", ""));
+      String off = here("contractBrokerPublish", "contractBrokerVerify").build().getOutput();
+      assertTrue(off.contains(":contractBrokerPublish SKIPPED"), off);
+      assertTrue(off.contains(":contractBrokerVerify SKIPPED"), off);
+      assertEquals(List.of(), broker.lines());
+      String on =
+          here("contractBrokerVerify", "-Pcontractbroker.skip=false").build().getOutput();
+      assertFalse(on.contains("SKIPPED"), on);
+      assertFalse(broker.lines().isEmpty());
     }
   }
 
@@ -212,6 +231,7 @@ class GradleBuildIT {
             brokerUrl.set("%s")
             serviceName.set("invoicing")
             environment.set("test")
+            skip.set(false)
             undeclaredProvider.set("warn")
           }
           """
@@ -221,7 +241,7 @@ class GradleBuildIT {
               .build()
               .getOutput();
       assertTrue(verified.contains("undeclaredProvider has no effect"), verified);
-      assertTrue(verified.contains("0 warning(s), 0 failure(s)"), verified);
+      assertTrue(verified.contains("1 warning(s), 0 failure(s)"), verified);
       assertTrue(
           broker.lines().contains("GET /services/invoicing/consumers"), "" + broker.lines());
       // Without a token nothing is written.
@@ -237,7 +257,7 @@ class GradleBuildIT {
       write("build.gradle", Files.readString(directory.resolve("build.gradle"))
           .replace("branch = 'main'", "undeclaredProvider = 'warn'"));
       String verified = here("contractBrokerVerify").build().getOutput();
-      assertTrue(verified.contains("0 warning(s), 0 failure(s)"), verified);
+      assertTrue(verified.contains("1 warning(s), 0 failure(s)"), verified);
       String branch = here("contractBrokerPublish").build().getOutput();
       assertTrue(branch.contains("the branch cannot be told"), branch);
       String token =

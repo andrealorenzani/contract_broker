@@ -42,6 +42,7 @@ use tokio_rustls::TlsAcceptor;
 use crate::error::ApiError;
 
 mod certificate;
+pub mod chain;
 mod hosts;
 pub mod issue;
 mod key_check;
@@ -280,8 +281,19 @@ fn is_local(address: IpAddr) -> bool {
 /// The router of the plain listener on `address`: the `Host` must name it, so a web page cannot
 /// reach it through a name that resolves to loopback (DNS rebinding).
 pub fn plain_router(router: Router, address: SocketAddr, hosts: HostNames) -> Router {
-    check_host(router, address, hosts, Checked::Everything)
+    check_host(router, address, hosts, Checked::Everything).layer(middleware::from_fn(
+        |request: Request, next: Next| async move {
+            // A private key never crosses plain HTTP, even on loopback (REQ-214).
+            if request.uri().path() == UPLOAD_PATH {
+                return crate::error::ApiError::Forbidden.into_response();
+            }
+            next.run(request).await
+        },
+    ))
 }
+
+/// The route that takes a private key: served on the HTTPS listener only.
+const UPLOAD_PATH: &str = "/api/v1/admin/certificates/upload";
 
 /// Whether the plain listener serves a connection from `peer`: the broker's own machine only.
 fn admits_plain(peer: IpAddr) -> bool {

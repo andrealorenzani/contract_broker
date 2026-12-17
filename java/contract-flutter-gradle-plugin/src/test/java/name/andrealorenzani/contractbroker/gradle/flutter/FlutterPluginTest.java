@@ -75,7 +75,16 @@ class FlutterPluginTest {
             .formatted(settings));
   }
 
+  /** A build with the plugin switched on, as a build run with the parameter. */
   private GradleRunner runner(String... arguments) {
+    String[] all = new String[arguments.length + 1];
+    all[0] = "-Pcontractbroker.skip=false";
+    System.arraycopy(arguments, 0, all, 1, arguments.length);
+    return bare(all);
+  }
+
+  /** A build as it is run with no parameter: the plugin is off. */
+  private GradleRunner bare(String... arguments) {
     return GradleRunner.create()
         .withProjectDir(app.resolve("android").toFile())
         .withTestKitDir(new File(System.getProperty("testkit.directory")))
@@ -142,6 +151,20 @@ class FlutterPluginTest {
         result.getOutput().contains("contract_broker_flutter verify failed (exit code 1)"),
         result.getOutput());
     assertFalse(result.getOutput().contains("tests run"), result.getOutput());
+  }
+
+  // covers: REQ-218
+  @Test
+  void withoutTheSwitchNothingRunsAndTheSwitchTurnsItOn() throws Exception {
+    BuildResult off = bare(":app:test", ":app:assembleRelease").build();
+    assertEquals(List.of(), called());
+    assertFalse(off.getOutput().contains(":app:contractBrokerVerify"), off.getOutput());
+    BuildResult byHand = bare(":app:contractBrokerVerify").build();
+    assertTrue(byHand.getOutput().contains("SKIPPED"), byHand.getOutput());
+    assertEquals(List.of(), called());
+    script("contractBrokerFlutter { skip = false }");
+    bare(":app:test").build();
+    assertEquals(List.of(app + " run contract_broker_flutter verify"), called());
   }
 
   @Test

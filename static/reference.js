@@ -606,7 +606,7 @@ function referenceHeader(service, version, document_) {
   const targets = {
     service: "/services/" + segment(service),
     map: "/map?service=" + segment(service),
-    endpoints: "/api?service=" + segment(service),
+    endpoints: "/teams?service=" + segment(service) + "#service-" + segment(service),
     document: API + "/services/" + segment(service) + "/versions/" + segment(version) + "/endpoints",
   };
   const actions = byId("ref-actions").content.cloneNode(true);

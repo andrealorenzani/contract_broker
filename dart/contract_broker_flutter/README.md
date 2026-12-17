@@ -10,9 +10,9 @@ The app is never run, and no phone talks to the broker.
 ```yaml
 # pubspec.yaml
 dependencies:
-  contract_broker_annotations: ^2.0.1
+  contract_broker_annotations: ^2.1.0
 dev_dependencies:
-  contract_broker_flutter: ^2.0.1
+  contract_broker_flutter: ^2.1.0
 ```
 
 ```yaml

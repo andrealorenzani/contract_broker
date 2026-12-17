@@ -14,6 +14,7 @@ mod import;
 mod instances;
 mod map;
 mod mobile;
+mod navigation;
 mod outage;
 mod paging;
 mod security;

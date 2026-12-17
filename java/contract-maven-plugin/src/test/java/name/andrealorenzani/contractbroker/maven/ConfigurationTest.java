@@ -62,7 +62,10 @@ class ConfigurationTest {
     Probe probe = maven.goal(new Probe(), "http://127.0.0.1:8080/");
     Settings settings = run(probe);
     for (Check check : Check.values()) {
-      assertEquals(CheckMode.FAIL, settings.mode(check));
+      // A provider that nobody defines is only a warning.
+      assertEquals(
+          check == Check.PROVIDER_NOT_DEFINED ? CheckMode.WARN : CheckMode.FAIL,
+          settings.mode(check));
     }
     assertEquals("http://127.0.0.1:8080", settings.brokerUrl().toString());
     assertEquals("cbt_env", settings.token());
@@ -292,5 +295,25 @@ class ConfigurationTest {
     maven.project.setPackaging("pom");
     probe.execute();
     assertEquals(0, probe.settings.size());
+  }
+
+  // covers: REQ-218
+  @Test
+  void theGoalsAreOffByDefaultAndTheExamplesSwitchThemOn() throws Exception {
+    // The annotation is not kept at run time: the source is read.
+    String source =
+        java.nio.file.Files.readString(
+            java.nio.file.Path.of(
+                "src/main/java/name/andrealorenzani/contractbroker/maven/AbstractContractMojo.java"));
+    assertTrue(
+        source.contains(
+            "@Parameter(property = \"contractbroker.skip\", defaultValue = \"true\")"));
+    for (String example : List.of("consumer", "producer", "camel-consumer", "camel-producer")) {
+      java.nio.file.Path pom = java.nio.file.Path.of("..", "..", "example", example, "pom.xml");
+      assertTrue(
+          java.nio.file.Files.readString(pom)
+              .contains("<contractbroker.skip>false</contractbroker.skip>"),
+          example);
+    }
   }
 }

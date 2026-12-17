@@ -12,7 +12,9 @@ public enum Check {
   UNANNOTATED_CALL,
   UNRESOLVED_CALL,
   UNDECLARED_PROVIDER,
-  UNREACHABLE_BROKER;
+  UNREACHABLE_BROKER,
+  /** A provider with no definition in the broker and no file in the build: a warning only. */
+  PROVIDER_NOT_DEFINED;
 
   /** The name used by the broker. */
   @JsonValue

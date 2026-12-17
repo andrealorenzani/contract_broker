@@ -4,7 +4,7 @@ Two things help a team adopt the project: a working example of the producer and 
 
 ## Example
 
-- REQ-080 (implemented): The example POMs in `example/` run the plugin checks without a skip setting, so that the commands of the README and of `example/README.md` run the checks as written. Every command in both READMEs that needs the flag `-Dcontractbroker.skip=false` shows it.
+- REQ-080 (implemented): The example POMs in `example/` enable the plugin checks in their own files (`contractbroker.skip` set to `false`, REQ-218), so that the commands of the README and of `example/README.md` run the checks as written.
 - REQ-061 (implemented): The folder `example/` holds a Spring Boot producer that declares `@ContractServiceName`, and a Spring Boot consumer whose client is tagged `@ContractProvider` with that alias, together with its configuration. The README links to it and explains how to run it against a broker. Once both services are published, the map shows the connection (REQ-055).
 
 ## Maven Central

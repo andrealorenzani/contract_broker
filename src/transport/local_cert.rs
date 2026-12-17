@@ -41,6 +41,21 @@ pub enum LocalCertError {
     },
 }
 
+/// The optional parts of the subject of a server certificate (REQ-213).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Subject {
+    /// Organisation (O).
+    pub organization: Option<String>,
+    /// Organisational unit (OU).
+    pub unit: Option<String>,
+    /// Country, two letters (C).
+    pub country: Option<String>,
+    /// State or province (ST).
+    pub state: Option<String>,
+    /// City (L).
+    pub city: Option<String>,
+}
+
 /// What a generated certificate says.
 #[derive(Debug, Clone)]
 pub struct Spec {
@@ -52,6 +67,8 @@ pub struct Spec {
     pub not_before: OffsetDateTime,
     /// The end of its validity.
     pub not_after: OffsetDateTime,
+    /// The optional parts of its subject.
+    pub subject: Subject,
 }
 
 /// Common name of the authority of the `certificate` command.
@@ -73,6 +90,18 @@ fn server_params(spec: &Spec) -> CertificateParams {
     params
         .distinguished_name
         .push(DnType::CommonName, spec.common_name.as_str());
+    let subject = &spec.subject;
+    for (kind, value) in [
+        (DnType::OrganizationName, &subject.organization),
+        (DnType::OrganizationalUnitName, &subject.unit),
+        (DnType::CountryName, &subject.country),
+        (DnType::StateOrProvinceName, &subject.state),
+        (DnType::LocalityName, &subject.city),
+    ] {
+        if let Some(value) = value {
+            params.distinguished_name.push(kind, value.as_str());
+        }
+    }
     params.subject_alt_names.clone_from(&spec.names);
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
@@ -165,6 +194,7 @@ pub fn ensure(folder: &Path, now: OffsetDateTime) -> Result<(PathBuf, PathBuf), 
         // A day in the past, for a clock that runs a little behind.
         not_before: now - Duration::days(1),
         not_after: now - Duration::days(1) + VALIDITY,
+        subject: Subject::default(),
     };
     let (certificate_pem, key_pem) = generate(&spec)?;
     let write = |path: &Path, content: String| {

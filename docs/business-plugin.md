@@ -19,10 +19,12 @@ The plugin is a Maven plugin in `java/`. It is added to a Spring Boot 3.x projec
 - REQ-017 (implemented): For any project that uses neither Spring Boot 3.x or later nor Apache Camel 4, the plugin stops the build with a clear message; a project with Apache Camel 3 and no Camel 4 is refused too (REQ-130).
 - REQ-032 (implemented): The plugin publishes the Maven project version as it is, including a `-SNAPSHOT` suffix. Rebuilding the same version replaces the definitions already published for it (REQ-008).
 - REQ-068 (implemented): The plugin publishes the severity of each provider call (`@ContractProvider` severity, REQ-067) with its client definition (REQ-013). A client definition published before 0.3.0 counts as `HIGH`, the default (assumption).
+- REQ-218 (implemented): Every contract plugin is disabled by default: the Maven plugin, the Gradle plugin, and the Flutter and Android Gradle plugins of the mobile apps (REQ-197). A build publishes nothing and checks nothing unless it enables that plugin with its own parameter (for Maven, the existing `contractbroker.skip` switch set to `false`; the architect names the others). The example POMs and build files enable their plugins in their own files, so that the commands of the examples run the checks as written; this supersedes the skip part of REQ-080. Accepted when a build with no parameter runs no contract goal of any of the four plugins, a build with its parameter runs them, and the example projects run the checks without a command-line parameter.
 
 ## Decisions
 
 - Publication from the main branch only is the default, so that feature branches do not overwrite what other teams see. It can be changed in the POM.
+- Disabled by default for every contract plugin, Maven, Gradle, Flutter and Android Gradle (REQ-218, 2.1.0; owner's decision): a team that does not enable a plugin locally runs no contract testing on every build; the CI guide enables it for the release branch only (REQ-221).
 - Calls whose target or parameters cannot be read statically are reported as unresolved (verification sub-document), not guessed.
 
 ## Out of scope for the plugin in 0.0.1

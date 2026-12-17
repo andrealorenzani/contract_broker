@@ -251,7 +251,7 @@ function renderMap() {
     + " " + services.length + " of " + mapData.services.length + " services shown.";
   const shown = { services, calls, notifications: mapData.notifications, focus };
   byId("map").replaceChildren(services.length
-    ? drawMap(shown, (service) => location.assign("/api?service=" + segment(service.name)))
+    ? drawMap(shown, (service) => location.assign("/teams?service=" + segment(service.name) + "#service-" + segment(service.name)))
     : element("p", "No service to show."));
   showFocused(byId("map"));
 }

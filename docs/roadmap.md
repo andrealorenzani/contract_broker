@@ -18,6 +18,7 @@ Reason: a leaked token, an unprotected sign-in or a weak certificate lets the wr
 - **Cassandra private certificate authority** — Cassandra trusts only the operating system's root certificates, so a private certificate authority cannot secure its connections. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.3.0, known limitation; 0.4.1).
 - **Database password protection** — the database password is kept in the local settings file, protected only by file permissions; the operating system's secret store would be safer. Owner decision: yes (which store). *Waits: owner decision.* (source: 0.2.0, business future work).
 - **Two-factor sign-in** — the sign-in uses a password only; a second factor would protect the configuration page. Owner decision: yes. *Waits: owner decision.* (source: 0.1.0, business future work).
+- **Existing certificate without its chain** — a `tls/broker.crt` made before 2.1.0 holds the server certificate only, so browsers and assistants still see the chain as incomplete until the certificate is renewed (`--force`) or uploaded with its chain (REQ-212, REQ-214). *Waits: the owner renews or uploads the certificate.* (source: 2.1.0, known limitation).
 - **Password policy beyond length** — only a length rule (at least 12 characters); complexity or breach checks would strengthen passwords. Owner decision: yes. *Waits: owner decision.* (source: 0.1.0, business future work).
 - **E-mail confirmation of registration** — accounts are created without proof of an e-mail address; a confirmation step would limit fake accounts. Owner decision: yes. *Waits: owner decision.* (source: 0.1.0, business future work).
 - **Per-client rate limit** — the broker does not limit the request rate of each client yet. *Waits: owner decision.* (source: 0.0.1, architecture).
@@ -38,6 +39,8 @@ Reason: the stored history and the database must stay correct and bounded as use
 - **Redis cluster** — 0.3.0 supports a single Redis server only; cluster support would need its own key layout and client set-up. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.3.0, known limitation).
 - **Map size** — the interaction map is not aimed at thousands of services; filtering or paging the map would be needed for very large catalogues. *Waits: owner decision.* (source: 0.2.0, known limitation).
 - **Competing writes on Cassandra** — several broker instances on one Cassandra cluster can still time out on competing lightweight transactions; each broker now serialises its own writes, not those of the other instances. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, known limitation).
+
+- **Stored changed time of each API** — the API table computes the time of the last change when the page is read, by comparing the newest versions; a stored table (`api_state`, ADR-269) would make the page read one row per API. *Waits: a measured need on large catalogues.* (source: 2.1.0, ADR-269 not yet built).
 
 ## 3. Verification and analysis
 
@@ -69,6 +72,7 @@ Reason: the checks are the product's main value for teams; each gap is a missed 
 - **Fault notifications beyond direct callers** — notifications reach direct callers and direct dependencies only, not the whole chain. *Waits: owner decision.* (source: 0.2.0, out of scope).
 - **Effects of faults on verification** — faults do not fail builds, change verification results or block deployments; a later version could decide otherwise. *Waits: owner decision.* (source: 0.2.0, out of scope).
 - **Alias limit** — an alias is limited to 100 characters, and an alias equal to the service's own name is accepted; a stricter rule would be clearer. *Waits: owner decision.* (source: 0.2.0, known limitation).
+- **Custom mandatory and expected annotations** — only the standard not-null annotations and the EXPECTED flag mark data as mandatory or expected; a team's own annotations would need a list or a setting. *Waits: owner decision.* (source: 2.1.0, postponed from REQ-210).
 
 ## 4. Features and usability
 
@@ -91,13 +95,19 @@ Reason: they make the broker easier to run and to read for large teams; none is 
 - **Translations of the project page** — the project page is in English only; a translation needs a copy of each page per language. *Waits: owner decision.* (source: 0.6.0, postponed from the 0.6.0 request).
 - **Modal dialogs** — every top-menu entry has its own page; modal dialogs for short forms would be a later option, once the separate pages are in use. *Waits: owner decision.* (source: 1.1.0, architecture decision).
 - **Editing in the web page** — the web page is read-only for contract definitions. *Waits: owner decision.* (source: 0.0.1, out of scope).
+- **Search over the API table and the team tree** — the API table and the expandable team tree of 2.1.0 have no search box, which large catalogues will need. *Waits: owner decision.* (source: 2.1.0, out of scope of REQ-215 and REQ-216).
+- **Changed time as a text difference** — the API table shows the publish time of the latest version whose API differs, not what changed in the API; a difference view would name the change. *Waits: owner decision.* (source: 2.1.0, known limitation of REQ-216).
+- **Editing from the team tree** — definitions and faults cannot be changed from the tree, which stays read-only like the rest of the web page. *Waits: owner decision.* (source: 2.1.0, out of scope of REQ-215).
+
+- **Confirm the removal of the `service` filter of the API table** — `/api?service=` no longer filters the API table since 2.1.0, and no link uses it any more (the endpoint list button opens `/teams?service=`); the owner confirms, then the filter parameter is removed from the page and its code. (source: 2.1.0, known gap).
 
 ## 5. Packaging and delivery
 
 Reason: the downloads and the container image must work on the machines users have; each item below is a step before the first wide use.
 
 - **Gradle Plugin Portal** — the Gradle plugin is published to Maven Central only (owner decision for 1.0.1); the Plugin Portal would let the plugins block resolve without a repository line. Later. *Waits: owner decision.* (source: 1.0.1, ADR-197).
-- **Gradle example project** — there is no Gradle example project, as the Maven examples have; the Gradle tasks are not hooked into `check` or `build`, so a Gradle build does not run the contract checks by itself. *Waits: owner decision.* (source: 1.0.1, known limitation).
+- **Release note for the plugins off by default** — the 2.1.0 release note must say that the Maven, Gradle and Flutter Gradle plugins are off by default, how to turn them on (`-Dcontractbroker.skip=false`, `-Pcontractbroker.skip=false`, `contractBroker { skip = false }`, `contractBrokerFlutter { skip = false }`) and that a build which relied on the old default checks nothing. The decision is made; the note is part of the release. (source: 2.1.0, breaking default).
+- **Gradle example project** — there is no Gradle example project, as the Maven examples have; the Gradle tasks are not hooked into `check` or `build`, so a Gradle build does not run the contract checks by itself. An end-to-end test with it comes after the example exists. *Waits: owner decision.* (source: 1.0.1, known limitation).
 - **Gradle 9 run** — Gradle 9 is checked through the TestKit tests only, not through the Gradle API jar; run a real Gradle 9 build before it is recommended. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, risk of REQ-164).
 - **Docker Desktop key rule review** — in the container the key-file check accepts a key whose owner differs from the broker process, the host keeps the owner-only rule; this is a judgment, so check it on Docker Desktop and review it with the first reports. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 1.0.1, ADR-185).
 - **First registry push** — the publication to the GitHub Container Registry and the package visibility are unproven until the first `v*` tag; if the push is refused, REQ-042 reopens. *Waits: an external account, service, CA, or another operating system or hardware.* (source: 0.1.0, code).
@@ -114,11 +124,15 @@ Reason: the downloads and the container image must work on the machines users ha
 - **Project page generation from the page data script** — the page regeneration should run `scripts/page-data.py` and add one sentence per version, so that the generated tables and the timeline are not edited by hand. (source: 1.1.0, release work).
 - **Page data after a library update** — a library update made during a release must be followed by `scripts/page-data.py` before the release snapshot, or the libraries table of the project page is stale; the release steps could run it automatically. *Waits: owner decision.* (source: 1.2.2, found while delivering the serde update).
 
+- **Gradle example project** — the examples have a Maven set of projects but no Gradle project that runs the contract checks end to end with the Gradle plugin. (source: 2.1.0, future work).
+
 ## 6. Quality and tests
 
 Reason: the checks that prove the product works on a clean machine and in real browsers, and the tests that must be deterministic.
 
 - **Doc-replace list lines** — `scripts/doc-replace.sh adr` fails on "- ADR-NNN" list lines. (source: 1.2.0, tooling).
+- **Chain check by hand at release** — at release, check by hand that Chrome, Firefox, Safari and an assistant accept the chain the HTTPS listener sends (REQ-212); the chain has not been tried in them yet. *Waits: the release check.* (source: 2.1.0, REQ-212 check).
+- **Architecture pages of the old interface** — `docs/architecture-ui.md` and `docs/architecture-map.md` describe the 1.x web pages until the team tree and the API table are built; update them with that work. *Waits: the web page build.* (source: 2.1.0, documentation).
 - **Export check of the development files** — the export check fails: the template of the build workflow must be reviewed, and the page data script must be listed among the files it copies. (source: 1.1.0, export check).
 - **Old snapshots removed by hand** — deleting an old folder from `releases/` by hand breaks the page timeline tests of `tests/project_page.rs`; the tests could read the release tags instead of the folders. *Waits: owner decision.* (source: 1.2.2, found while delivering the release window fix).
 - **Browser specs not run** — `tests/browser/splash.spec.js` and `tests/browser/pages.spec.js` were updated for the 1.1.0 pages and run only when a headless browser is on the machine; run them before the next release. (source: 0.6.0, not run; 1.1.0, updated).
@@ -141,16 +155,23 @@ Reason: the checks that prove the product works on a clean machine and in real b
 - **Compact the architecture design notes at release** — the design notes, about 530 lines, are compacted at each release. *Waits: a real project, measurement or release.* (source: 0.6.0, architecture).
 - **Compact the superseded 0.4.0 page sections at release** — the page sections superseded by the 1.1.0 interface are removed at the next release, when the snapshot is taken. (source: 1.1.0, documentation clean-up).
 
+- **Playwright browser spec not run** — `tests/browser/pages.spec.js` was changed for the team tree and the API table but has not been run; run it and fix what it finds. (source: 2.1.0, future work).
+- **Code documents for the new modules** — `docs/code-security.md` and `docs/code-architecture.md` need the new modules of 2.1.0 at the next release consolidation. (source: 2.1.0, documentation).
+
+- **Run the local stack end to end in CI** — `deploy/local-stack/compose.yaml` (broker, latest MySQL over TLS with the certificate of the same authority) has not been started yet; a CI job would start it, check the broker's HTTPS health and the database connection, and stop it. (source: 2.1.0, the stack is written but not run).
+
 ## 7. Flutter apps
 
 - **Flutter sample app and Android build in CI** — an example Flutter app in `example/` that calls the Spring Boot example service, so both checks have an end-to-end example, and an Android build in the CI workflow (source: 2.0.1, postponed from REQ-206).
 - **Try the Flutter Gradle plugin on a real app** — the plugin has not yet been run in a real Flutter app build; run it, fix what it finds and document the result (source: 2.0.1, known limitation).
+- **Switch for the Dart command line** — the `contract_broker_flutter` command has no `contractbroker.skip` switch, as it is a command and not a plugin; a CI that must skip it has to leave the command out. *Waits: owner decision.* (source: 2.1.0, architecture decision).
 - **First publication of the Dart packages to pub.dev** — the first publication of `contract_broker_annotations` and `contract_broker_flutter` must be done by hand by the owner before the automated publishing works (source: 2.0.1, assumption, not verified).
 - **Older Flutter and Dart versions** — the packages require Dart SDK `^3.14.3`, which is strict; support older versions and check possible analyzer version conflicts with other packages (source: 2.0.1, known limitation).
 - **Dart reader limits** — the reader does not read `dio` `BaseOptions.baseUrl`, follows responses only inside the calling function, does not resolve `Uri(path:)` and `Uri.replace`, and the Dart annotation has no severity (source: 2.0.1, known limitation).
 - **iOS build plugin** — an iOS build step (Xcode) for the checks; today iOS apps are checked only through the Flutter command line (source: 2.0.1, known limitation).
 - **Flutter web and desktop** — checks for Flutter web and desktop apps (source: 2.0.1, not yet analysed).
 - **Other HTTP packages** — read calls of HTTP packages other than `http` and `dio` (source: 2.0.1, not yet analysed).
+- **EXPECTED flag in the Dart annotation library** — the Dart package `contract_broker_annotations` has no EXPECTED flag and no mandatory marker yet, so a Flutter consumer cannot flag the data it needs as the Java library allows (REQ-210). (source: 2.1.0, postponed from REQ-210).
 
 ## Accepted limitations
 

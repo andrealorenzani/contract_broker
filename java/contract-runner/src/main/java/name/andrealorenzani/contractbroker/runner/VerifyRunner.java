@@ -13,6 +13,7 @@ import name.andrealorenzani.contractbroker.client.UnreachableBrokerException;
 import name.andrealorenzani.contractbroker.core.Json;
 import name.andrealorenzani.contractbroker.core.check.Check;
 import name.andrealorenzani.contractbroker.core.check.ContractValidator;
+import name.andrealorenzani.contractbroker.core.check.ExpectedFields;
 import name.andrealorenzani.contractbroker.core.check.Finding;
 import name.andrealorenzani.contractbroker.core.check.Report;
 import name.andrealorenzani.contractbroker.core.check.Status;
@@ -21,9 +22,11 @@ import name.andrealorenzani.contractbroker.core.model.Call;
 import name.andrealorenzani.contractbroker.core.model.ClientDefinition;
 import name.andrealorenzani.contractbroker.core.model.Unresolved;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Checks a build in both directions, against the definitions of the broker: its calls against the
@@ -67,6 +70,7 @@ public final class VerifyRunner {
           broker.register(settings.service(), analysis.alias());
         }
         checkConsumers(broker, analysis.endpoints(), analysis.alias());
+        checkPromises(broker, analysis.endpoints());
         checkProviders(broker, analysis.clients().calls());
       } catch (UnreachableBrokerException e) {
         reached = false;
@@ -143,6 +147,7 @@ public final class VerifyRunner {
       throws BrokerException, UnreachableBrokerException {
     Map<String, Optional<Resolved>> providers = new HashMap<>();
     Map<String, Optional<JsonNode>> files = new HashMap<>();
+    Set<String> undefined = new HashSet<>();
     for (Call call : calls) {
       String provider = call.provider();
       // Providers with a file of the build are already checked.
@@ -168,15 +173,34 @@ public final class VerifyRunner {
       if (file == null) {
         file = broker.external(settings.service(), build.version(), provider);
         files.put(provider, file);
-        if (file.isEmpty()) {
-          log.info(
-              "Calls to the external provider " + provider + " are not validated: the build "
-                  + "gives no API file for it and the broker has none for " + settings.service()
-                  + " " + build.version() + ".");
-        }
       }
-      file.ifPresent(
-          document -> compare(call, document, settings.service(), provider, "external file"));
+      if (file.isPresent()) {
+        compare(call, file.get(), settings.service(), provider, "external file");
+      } else if (undefined.add(provider)) {
+        // One warning per provider: the build does not fail for a provider nobody has defined.
+        report.problem(
+            Check.PROVIDER_NOT_DEFINED, settings.service(), provider, null, null,
+            "the provider " + provider + " is not defined: the broker has no definition of it and "
+                + "the build gives no API file, so its calls are not validated.");
+      }
+    }
+  }
+
+  /**
+   * The data this service flagged EXPECTED in the version of the environment (or the latest) must
+   * still be in this build.
+   */
+  private void checkPromises(BrokerClient broker, JsonNode endpoints)
+      throws BrokerException, UnreachableBrokerException {
+    Optional<Resolved> previous =
+        broker.resolveEndpoints(settings.service(), settings.environment());
+    if (previous.isEmpty()) {
+      return;
+    }
+    for (String problem : ExpectedFields.removed(previous.get().definition(), endpoints)) {
+      report.problem(
+          Check.BROKEN_CONTRACT, settings.service(), settings.service(), null,
+          previous.get().describeVersion(), problem);
     }
   }
 

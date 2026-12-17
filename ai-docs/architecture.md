@@ -1,12 +1,13 @@
 # Architecture notes (AI, owner: architect)
 
-Version 1.2.2 released with this release (RELEASE step 2.4 done: module architecture verified, notes and human docs compacted). Current development 2.0.1 (plan open: Flutter apps, REQ-196 to REQ-206, REQ-203, REQ-204; plan in `ai-docs/architecture-plan-2.0.1.md`, split into Part A and Part B there). This file is the index, the status, the verification, the open questions, the decisions summary, NFR, crates, risks, future work and the component map. Decisions: `ai-docs/architecture-adr.md` (ADR-001 to ADR-260; superseded ADRs as one line with the replacement). Next free ADR: ADR-261.
+Version 1.2.2 released with this release (RELEASE step 2.4 done: module architecture verified, notes and human docs compacted). Current development 2.0.1 (plan open: Flutter apps, REQ-196 to REQ-206, REQ-203, REQ-204; plan in `ai-docs/architecture-plan-2.0.1.md`, split into Part A and Part B there). This file is the index, the status, the verification, the open questions, the decisions summary, NFR, crates, risks, future work and the component map. Decisions: `ai-docs/architecture-adr.md` (ADR-001 to ADR-260; superseded ADRs as one line with the replacement). Next free ADR: ADR-274. Development 2.1.0 (PLAN done: REQ-207 to REQ-223; plan `ai-docs/architecture-plan-2.1.0.md`; ADR-261 to ADR-273).
 
 ## Index
 
 ### Sub-documents (ai-docs)
 
-- ai-docs/architecture-adr.md — ADR-001 to ADR-260 (context, choice, alternatives, reason); grep `^- ADR-NNN`.
+- ai-docs/architecture-adr.md — ADR-001 to ADR-273 (context, choice, alternatives, reason); grep `^- ADR-NNN`.
+- ai-docs/architecture-plan-2.1.0.md — the plan of 2.1.0 (fit and split of five areas, components, data flow, decisions in short, NFR, security, tests per REQ, ordered steps for the PE, risks, future work); archived in the release snapshot after its release.
 - ai-docs/architecture-plan-2.0.1.md — the plan of 2.0.1 (fit and split, components, data flow, analysis, comparison, build and CI, NFR, tests per REQ, security, steps); archived in the latest `releases/<version> - <name>/docs/ai-docs/` after its release; no per-plan line after that.
 - ai-docs/architecture-plan-1.0.1.md, architecture-plan-1.1.0.md, architecture-plan-1.2.0.md, architecture-plan-1.2.1.md — the plans of the 1.x line (steps, tests per REQ, NFR, risks; their decisions are in the ADRs). Archived by the command in the latest `releases/<version> - <name>/docs/ai-docs/` after the release snapshot (step 4); no per-plan line here.
 
@@ -14,8 +15,8 @@ Version 1.2.2 released with this release (RELEASE step 2.4 done: module architec
 
 - docs/architecture.md § Architecture — L1-11 (11 lines)
 - docs/architecture.md § Component map — L12-34 (23 lines)
-- docs/architecture.md § Sub-documents — L35-70 (36 lines)
-- docs/architecture.md § Main technical decisions — L71-103 (33 lines)
+- docs/architecture.md § Sub-documents — L35-72 (38 lines)
+- docs/architecture.md § Main technical decisions — L73-107 (35 lines)
 - docs/architecture-accounts.md § Architecture: accounts and sign-in (0.1.0) — L1-4 (4 lines)
 - docs/architecture-accounts.md § Components — L5-14 (10 lines)
 - docs/architecture-accounts.md § Users and roles — L15-21 (7 lines)
@@ -52,16 +53,17 @@ Version 1.2.2 released with this release (RELEASE step 2.4 done: module architec
 - docs/architecture-camel.md § 1.0.1: YAML, Camel 3 and camel-ahc — L56-64 (9 lines)
 - docs/architecture-camel.md § Response types of the HTTP libraries (1.1.0) — L65-67 (3 lines)
 - docs/architecture-certificate.md § Architecture: local certificate command (0.6.1) — L1-4 (4 lines)
-- docs/architecture-certificate.md § What the command makes — L5-17 (13 lines)
-- docs/architecture-certificate.md § The command — L18-35 (18 lines)
-- docs/architecture-certificate.md § Renewal (`--force`) — L36-41 (6 lines)
-- docs/architecture-certificate.md § 1.0.1: the configuration page — L42-49 (8 lines)
-- docs/architecture-certificate.md § The certificates — L50-58 (9 lines)
-- docs/architecture-certificate.md § Use by `serve` — L59-65 (7 lines)
-- docs/architecture-certificate.md § Components — L66-73 (8 lines)
-- docs/architecture-certificate.md § Decisions — L74-81 (8 lines)
-- docs/architecture-certificate.md § Tests — L82-90 (9 lines)
-- docs/architecture-certificate.md § Limits — L91-95 (5 lines)
+- docs/architecture-certificate.md § What the command makes — L5-19 (15 lines)
+- docs/architecture-certificate.md § The command — L20-37 (18 lines)
+- docs/architecture-certificate.md § Renewal (`--force`) — L38-43 (6 lines)
+- docs/architecture-certificate.md § 1.0.1: the configuration page — L44-51 (8 lines)
+- docs/architecture-certificate.md § The certificates — L52-60 (9 lines)
+- docs/architecture-certificate.md § Use by `serve` — L61-67 (7 lines)
+- docs/architecture-certificate.md § 2.1.0: form fields, upload, chain status — L68-74 (7 lines)
+- docs/architecture-certificate.md § Components — L75-82 (8 lines)
+- docs/architecture-certificate.md § Decisions — L83-90 (8 lines)
+- docs/architecture-certificate.md § Tests — L91-99 (9 lines)
+- docs/architecture-certificate.md § Limits — L100-104 (5 lines)
 - docs/architecture-config-page.md § Architecture: configuration page and admin API (0.1.0) — L1-4 (4 lines)
 - docs/architecture-config-page.md § Pages — L5-15 (11 lines)
 - docs/architecture-config-page.md § JSON API (base `/api/v1`, session cookie, no bearer token) — L16-41 (26 lines)
@@ -128,9 +130,10 @@ Version 1.2.2 released with this release (RELEASE step 2.4 done: module architec
 - docs/architecture-localhost.md § Maven plugin side (REQ-015, REQ-105, ADR-133, ADR-175) — L20-26 (7 lines)
 - docs/architecture-localhost.md § Decorations — L27-30 (4 lines)
 - docs/architecture-localhost.md § Launcher (unchanged) — L31-34 (4 lines)
-- docs/architecture-localhost.md § Decisions (0.6.1) — L35-41 (7 lines)
-- docs/architecture-localhost.md § Known limits — L42-49 (8 lines)
-- docs/architecture-localhost.md § Security — L50-54 (5 lines)
+- docs/architecture-localhost.md § Local stack (2.1.0, REQ-220, ADR-271) — L35-40 (6 lines)
+- docs/architecture-localhost.md § Decisions (0.6.1) — L41-47 (7 lines)
+- docs/architecture-localhost.md § Known limits — L48-55 (8 lines)
+- docs/architecture-localhost.md § Security — L56-60 (5 lines)
 - docs/architecture-map.md § Architecture: aliases, interaction map and faulty services (0.2.0) — L1-4 (4 lines)
 - docs/architecture-map.md § Service aliases (REQ-053, REQ-054) — L5-12 (8 lines)
 - docs/architecture-map.md § Interaction map (REQ-055) — L13-27 (15 lines)
@@ -183,7 +186,8 @@ Version 1.2.2 released with this release (RELEASE step 2.4 done: module architec
 - docs/architecture-plugin.md § Service alias (0.2.0; REQ-053, REQ-054) — L83-88 (6 lines)
 - docs/architecture-plugin.md § Severity (0.3.0; REQ-068) — L89-96 (8 lines)
 - docs/architecture-plugin.md § Risks and limits (for the roadmap) — L97-103 (7 lines)
-- docs/architecture-plugin.md § 1.0.1: shared runner, trust files, Gradle — L104-108 (5 lines)
+- docs/architecture-plugin.md § 2.1.0: off unless enabled, in every plugin (REQ-218, ADR-265) — L104-113 (10 lines)
+- docs/architecture-plugin.md § 1.0.1: shared runner, trust files, Gradle — L114-118 (5 lines)
 - docs/architecture-quality.md § Architecture: quality and dependencies — L1-2 (2 lines)
 - docs/architecture-quality.md § Non-functional targets (0.0.1) — L3-21 (19 lines)
 - docs/architecture-quality.md § Testing approach — L22-28 (7 lines)
@@ -306,6 +310,21 @@ Version 1.2.2 released with this release (RELEASE step 2.4 done: module architec
 - docs/architecture-versions.md § Tests — L19-26 (8 lines)
 - docs/architecture-versions.md § Limits — L27-30 (4 lines)
 
+- docs/architecture-verification.md § Architecture: contract rules and EXPECTED data (2.1.0) — L1-4 (4 lines)
+- docs/architecture-verification.md § Warning for a provider with no definition (REQ-207) — L5-10 (6 lines)
+- docs/architecture-verification.md § Mandatory and optional data (REQ-208, REQ-209) — L11-17 (7 lines)
+- docs/architecture-verification.md § EXPECTED data (REQ-210, ADR-264) — L18-25 (8 lines)
+- docs/architecture-verification.md § Standard annotations (REQ-210, REQ-211, ADR-263) — L26-38 (13 lines)
+- docs/architecture-verification.md § Components — L39-48 (10 lines)
+- docs/architecture-verification.md § Limits — L49-52 (4 lines)
+- docs/architecture-navigation.md § Architecture: navigation of teams, APIs and endpoints (2.1.0) — L1-4 (4 lines)
+- docs/architecture-navigation.md § Pages and routes — L5-19 (15 lines)
+- docs/architecture-navigation.md § Data — L20-25 (6 lines)
+- docs/architecture-navigation.md § api_state (ADR-269) — L26-32 (7 lines)
+- docs/architecture-navigation.md § Navigation module — L33-36 (4 lines)
+- docs/architecture-navigation.md § Non-functional targets (assumptions, to measure) — L37-42 (6 lines)
+- docs/architecture-navigation.md § Limits — L43-47 (5 lines)
+
 Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a managed doc.
 
 ## Status
@@ -320,6 +339,7 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 - 0.6.1 released: HTTPS for every connection, plain HTTP on `127.0.0.1` only (opt-in), the `certificate` command, one broker-URL rule (ADR-169 to ADR-180); ADR-181 (rustls provider stays `ring`) decided at its consolidation. Superseded at 0.6.1: ADR-026 (plugin part), ADR-051, ADR-060, ADR-100, ADR-101, ADR-112 (warning part), ADR-118, ADR-119 (container part), ADR-173; ADR-059 amended (no start without a pair).
 - 1.0.1 to 1.2.2: developed after 0.6.1 (the version moved to 1.0.0 at that release); no separate snapshot of the intermediate versions is in `releases/`. Decisions: 1.0.1 to 1.0.3 ADR-182 to ADR-201 (plan `architecture-plan-1.0.1.md`); 1.1.0 ADR-202 to ADR-220; 1.2.0 ADR-221 to ADR-237; 1.2.1 ADR-238 to ADR-241; 1.2.2 ADR-242 (store module split, no behaviour change). Superseded inside the line: the reuse-or-replace authority rule of ADR-180 (ADR-183) and the `--force` authority rule of the certificate doc (1.0.1).
 - 2.0.0: opened after 1.2.2, not released (its entry is in the changelog; no architecture change beyond the 2.0.1 plan).
+- 2.1.0 (PLAN): REQ-207 to REQ-223 planned; ADR-261 to ADR-273; no new crate, no new Java dependency; the plugin switch stays `contractbroker.skip` (default `true`); `tls/broker.crt` carries the chain (leaf, then authority).
 - 2.0.1 (in development, plan `ai-docs/architecture-plan-2.0.1.md`): Flutter apps (Dart annotation package, command line, Gradle plugin for Android in Part B) and the README splash picture (REQ-204); ADR-243 to ADR-260 (ADR-259 licence and ADR-260 Dart SDK decided at the REFINE). Verdict: the whole list does not fit one development comfortably; Part A is for 2.0.1, Part B moves to 2.0.2 if not green (ADR-257).
 
 ## Verification at the 1.2.2 release (architect, step 2.4)
@@ -331,6 +351,13 @@ Refresh with `scripts/doc-index.sh docs/architecture*.md` after any change of a 
 - Human docs fixed by the architect: the "planned" wording of the 1.0.1 loopback change (`docs/architecture-transport.md` § 1.0.1, the page doc was already past tense); the retired `undeclaredProvider` option removed from the modes and the external-file rules (`docs/architecture-plugin.md`, 1.2.0 stale wording closed); the overview links to the module architecture; the storage doc gained the 1.2.2 layout.
 
 ## Open questions
+
+- Answered by the owner at the 2.1.0 REFINE (was `[SEVERE PRODUCT-CHANGING]`): option (b), every contract plugin is off by default and has its own switch, named `contractbroker.skip` in all of them (Maven property, Gradle `contractBroker { skip }` and `contractBrokerFlutter { skip }`); the release notes name the switch for each plugin (ADR-265, plan section 2 and 8).
+- `[TECHNICAL]` 2.1.0: `@ContractExpected` name; standard annotation list fixed (ADR-263); MySQL tag `mysql:26.10` (latest GA, ADR-271; `mysql:9.7` LTS is the fallback); the CI guide's release-branch pattern is a placeholder `release*` (ADR-272); the Dart library gets no EXPECTED flag in 2.1.0 (future work).
+- `[TECHNICAL]` 2.1.0: the switch default flips to `true` in the Maven, Gradle and Flutter Gradle plugins (ADR-265): a build that relied on the default publishes and checks nothing after 2.1.0; one release-note item per plugin. The Dart command line has no switch.
+- `[TECHNICAL]` 2.1.0: the EXPECTED marker in the client definition is additive; to be confirmed by a test that the broker ignores unknown fields (ADR-264).
+
+## Open questions (earlier)
 
 - Closed at the 2.0.1 REFINE (owner's answers): the licence of `contract_broker_annotations` is BSD-3-Clause, the rest stays GPL-3.0-only (ADR-259); the Dart SDK 3.14.3 may be downloaded into the owner's home folder, the Flutter SDK was not asked for (ADR-260).
 - 2.0.1 `[TECHNICAL]`: the Flutter SDK is not installed here and is not installed in 2.0.1 (ADR-253); the owner approved only the Dart SDK in this REFINE (ADR-260).

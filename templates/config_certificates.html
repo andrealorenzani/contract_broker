@@ -11,20 +11,39 @@
       <tbody id="certificate-rows"></tbody>
     </table>
   </div>
+  <p id="chain-status" class="muted"></p>
   <p><a id="download-authority" class="button-link" href="/api/v1/admin/certificates/authority" download="ca.crt" hidden><svg class="icon" aria-hidden="true"><use href="#i-cert"/></svg>Download ca.crt</a></p>
 </section>
 <div class="cards">
   <section class="card">
     <h2>Make or renew</h2>
     <form id="certificate-form" class="form-stack" method="post">
-      <label>Names <span class="hint">Host names or addresses, separated by commas; empty: localhost and 127.0.0.1, or the current ones on renewal.</span><input name="names"></label>
+      <label>Host names and IP addresses <span class="hint">Required to make a set: at least one, separated by commas. On renewal, empty keeps the current ones.</span><input name="names" required></label>
       <label>Days of validity of the server certificate <span class="hint">Empty: 365.</span><input name="days" type="number" min="1" max="825"></label>
+      <details>
+        <summary>Optional subject fields</summary>
+        <label>Organisation<input name="organization" maxlength="64"></label>
+        <label>Organisational unit<input name="unit" maxlength="64"></label>
+        <label>Country <span class="hint">Two letters, such as IT.</span><input name="country" maxlength="2" pattern="[A-Za-z]{2}"></label>
+        <label>State or province<input name="state" maxlength="64"></label>
+        <label>City<input name="city" maxlength="64"></label>
+      </details>
       <div class="actions">
         <button type="submit" id="make-certificates">Make certificates</button>
         <button type="button" id="renew-certificates">Renew</button>
       </div>
     </form>
     <p class="muted">Renewing makes a new server certificate. An authority that has expired or is about to expire is issued again with the same key and name: every client that holds ca.crt must then take the new file.</p>
+  </section>
+  <section class="card">
+    <h2>Upload a certificate</h2>
+    <form id="certificate-upload" class="form-stack" method="post">
+      <label>Server certificate <span class="hint">PEM file; it may already hold its chain.</span><input name="certificate" type="file" accept=".pem,.crt,.cer" required></label>
+      <label>Private key <span class="hint">PEM file, not encrypted. It is sent over HTTPS only and never shown again.</span><input name="key" type="file" accept=".pem,.key" required></label>
+      <label>Chain file <span class="hint">Optional: the intermediate authorities, in PEM.</span><input name="chain" type="file" accept=".pem,.crt,.cer"></label>
+      <div class="actions"><button type="submit" id="upload-certificate">Upload and reload</button></div>
+    </form>
+    <p class="muted">The key must match the certificate and the certificate must not have expired; otherwise the files stay as they were and the reason is shown. Upload works on the HTTPS address only.</p>
   </section>
   <section class="card">
     <h2>Reload</h2>

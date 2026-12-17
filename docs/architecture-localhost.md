@@ -32,6 +32,12 @@ The decorations use the same broker-address check, so they accept the same URLs 
 
 - The double-click launcher serves HTTPS on `127.0.0.1:8080` with its own local certificate (`launcher.crt`, ECDSA P-256, names `localhost`, `127.0.0.1`, `::1`, valid 365 days, ADR-082, ADR-083). The launcher's certificate is not a certificate authority; a plugin that trusts it as `caCertificate` needs the JDK to accept the non-CA form (test of 0.5.0, ADR-146).
 
+## Local stack (2.1.0, REQ-220, ADR-271)
+
+- `deploy/local-stack/compose.yaml` with `.env.example`: a MySQL service (`mysql:latest`, health check, named volume, its TLS certificate for the name `mysql` made by `certificate-mysql` from the same authority and copied by `mysql-tls`), a one-shot `certificate` service that runs the broker image's `contract_broker certificate` (names `localhost`, `127.0.0.1` and `broker`) into a named volume on first start, and the broker service (HTTPS on `0.0.0.0:8443` in the container, the volume's pair with its chain, the database URL from the environment, started after MySQL is healthy). The broker mounts the volume read-only; the authority key sits in the same volume, which `serve` never reads (ADR-172).
+- No private key and no password is in the repository: `.env` (the MySQL root password) is git-ignored; the authority `ca.crt` is copied out of the volume by the guide (`docs/usage-local-stack.md`) for clients.
+- The compose file is tested by reading it (broker and MySQL services, the tag, no key file in the repository); the guide's steps are run by hand on a clean machine (as REQ-148).
+
 ## Decisions (0.6.1)
 
 - **The command makes the certificates, not `openssl`** (ADR-173, ADR-180, REQ-146): the steps need no extra tool; the authority is the file the plugin trusts, and the server certificate it signs is the one `serve` loads.

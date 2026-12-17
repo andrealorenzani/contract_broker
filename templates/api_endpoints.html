@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ api }} of {{ service.name }} - Contract broker{% endblock %}
+{% block shell %} wide-page{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ api }}</h1>
+  <p>An API of <a href="{{ service.href }}">{{ service.name }}</a>{% if let Some(team) = &team %}, a microservice of the team <a href="/teams?team={{ team }}#team-{{ team }}">{{ team }}</a>{% endif %}. <a href="/api/reference?service={{ service.name }}">Open the API reference</a> · <a href="/api">All APIs</a></p>
+</div>
+{% if endpoints.is_empty() %}
+<section class="card"><p>This API has no endpoint.</p></section>
+{% else %}
+<div class="scroll">
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Summary</th><th>Called by</th></tr></thead>
+    <tbody>
+    {% for endpoint in &endpoints %}
+      <tr>
+        <td><span class="method {{ endpoint.method|lower }}">{{ endpoint.method }}</span></td>
+        <td><code>{{ endpoint.path }}</code></td>
+        <td>{{ endpoint.summary }}</td>
+        <td>{% if endpoint.callers.is_empty() %}<span class="muted">nobody</span>{% else %}<ul class="chips">{% for who in &endpoint.callers %}<li><a href="{{ who.href }}">{{ who.name }}</a></li>{% endfor %}</ul>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

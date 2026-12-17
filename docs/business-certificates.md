@@ -16,6 +16,9 @@ The first workstream of 1.0.1, before the analysis work. Administrators manage t
 - REQ-154 (implemented): The Maven plugin's `caCertificate` setting accepts a list of authority files and trusts each of them; without the setting it trusts the JDK trust store, as today (extends REQ-105).
 - REQ-155 (implemented): The sign-in lock of REQ-084 never locks an administrator's account. Sign-in attempts from one client address stay limited for every account, administrators included: five failed sign-ins from one address within 10 minutes refuse further sign-ins from that address for 15 minutes (the values of REQ-084, applied per address).
 - REQ-156 (implemented): An administrator keeps a list of proxy addresses that the broker trusts. For the registration limit of REQ-094 the client address is the one forwarded by a trusted proxy; a forwarded address from any other sender is ignored. The list is empty by default.
+- REQ-212 (implemented): The HTTPS listener sends the full chain: the server certificate, then every intermediate authority it was issued through, up to the root authority the broker holds. A browser or assistant client that trusts only the root authority file builds the path and connects without an error. A chain the broker does not hold (for example an old certificate with only the server certificate) is shown on the configuration page as incomplete. Accepted when a test with a root, an intermediate and a server certificate finds the server presenting the server certificate and the intermediate (and the root), a client trusting only the root connects, and an incomplete chain is shown as such.
+- REQ-213 (implemented): The certificate form (REQ-152) takes more data. Mandatory: at least one host name or IP address the certificate is for, and the validity in days (365 by default, REQ-146). Optional: organisation, organisational unit, country, state, city, and further host names and IP addresses. Accepted when a form with only the host names creates a certificate, an empty host list is refused, and the optional fields appear in the issued certificate.
+- REQ-214 (implemented): An administrator may upload a certificate instead of making one: the server certificate and its key in PEM, and optionally the chain file of intermediate authorities. The broker refuses an upload whose key does not match the certificate, whose certificate has expired, or whose key other accounts can read (REQ-149, REQ-150), and names the reason. The chain rule of REQ-212 applies; the reload rule of REQ-091 applies to an upload. The authority file `ca.crt` is offered only for an authority the broker made. Accepted when a matching upload is accepted, and a mismatched key, an expired certificate and an unreadable key are each refused with the reason shown.
 
 The set-up token in an owner-only file (REQ-089) and the certificate reload on the configuration page (REQ-091) are in [hardening](business-hardening.md); they are part of 1.0.1 too.
 
@@ -33,6 +36,12 @@ The set-up token in an owner-only file (REQ-089) and the certificate reload on t
 
 ## Known limitations (expected)
 
-- Browsers warn until the authority is trusted on the machine; a renewal gives a new authority file, so clients replace their copy (REQ-153).
+- Browsers warn until the authority is trusted on the machine; a renewal gives a new authority file, so clients replace their copy (REQ-153). The chain (REQ-212) fixes the path a client builds, not the trust: each machine or assistant tool still has to trust the authority file.
 - The sign-in lock does not stop an attacker who changes the address (REQ-084).
 - Sign-in attempts from a shared address (for example a company network) are limited for all its users, administrators included (REQ-155).
+
+## Decisions (PLAN 2.1.0)
+
+- The chain fix (REQ-212) sends the intermediate authorities the broker holds; it does not change the trust a client places in the authority (MINOR, the cause reported by the owner).
+- Upload (REQ-214) is an alternative to the form, not a replacement; the set-up keeps the key rules of REQ-149 and REQ-150 (MINOR).
+- Optional certificate fields (REQ-213) are only the ones named above; a free-text subject is not offered (MINOR).

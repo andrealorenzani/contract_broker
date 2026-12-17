@@ -63,6 +63,8 @@ flowchart LR
 - [Paging](architecture-paging.md) (1.2.0): the `page` and `size` parameters of the REST lists, the total header, the configuration lists.
 - [External APIs in bulk](architecture-external.md) (1.2.0): undeclared providers listed in the build, the folder of definitions, the browser import.
 - [Flutter apps](architecture-mobile.md) (2.0.1): the Dart annotation package (BSD-3-Clause), the command line that reads the Dart code, the Gradle plugin for Android, apps as services with clients only.
+- [Contract rules and EXPECTED data](architecture-verification.md) (2.1.0): the WARNING for a provider with no definition, mandatory and optional data, the `@ContractExpected` marker and the standard not-null annotations.
+- [Navigation](architecture-navigation.md) (2.1.0): the team tree, the API table with its changed time, the endpoint list with the callers, the stored digest of each API.
 
 - [Security](architecture-security.md): threat model, controls, secrets, input validation, supply chain.
 - [Quality and dependencies](architecture-quality.md): non-functional targets, testing, CI, crates and licences.
@@ -99,5 +101,7 @@ flowchart LR
 - 1.1.0 (ADR-202 to ADR-220): the interface redesign (side menus per entry, one page per configuration area, Swagger-style OpenAPI reference rendered by the broker, service page with fault details and icon-marked verification results, light and dark themes); fault severity and description stored with the fault; security gate with yanked crates and one TLS provider; examples over HTTPS; engine feature flags; aggregate Java coverage.
 
 - 1.2.0 (ADR-221 to ADR-237): the service page with a test badge from the latest run per consumer and provider, native expandable sections and a runs page; retention of verification runs and of the audit history, off by default and set on its own configuration area; paged REST lists and configuration lists (total in a header); undeclared providers listed in the build, a folder of definitions; a browser import (any writer or administrator) that makes an uploaded Swagger 2.0 or OpenAPI file the service's definition of the chosen version, Swagger 2.0 converted by the broker with the plugin's rules (ADR-236); one new runtime crate, a YAML parser for the import (ADR-237).
+
+- 2.1.0 (ADR-261 to ADR-273; planned): a consumer whose provider has no definition gets a WARNING; optional data may be omitted, mandatory data must be sent; EXPECTED data is flagged on both sides; the certificate file carries the whole chain, the form takes more fields and a certificate may be uploaded; the team tree, the API table and the endpoint list replace the team page and the API filters; every contract plugin (Maven, Gradle, Flutter Gradle) is off unless enabled by one parameter, the same name in each; the local stack and the guides are added. No new crate and no new Java dependency.
 
 Each sub-document gives its decisions with the alternatives considered and the reason for the choice.

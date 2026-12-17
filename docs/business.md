@@ -2,7 +2,7 @@
 
 The contract broker keeps the API contracts of Spring Boot services in one place and tells teams, at build time, when a change in one service would break another service that calls it or that it calls.
 
-Status: version 2.0.1. Every requirement is implemented except REQ-179 (postponed) and REQ-206 (the example Flutter app, planned). The owner's open items are in the [roadmap](roadmap.md), with the order of the next versions in [roadmap tasks](roadmap_tasks.md).
+Status: version 2.1.0. Every requirement up to REQ-206 is implemented except REQ-179 (postponed) and REQ-206 (the example Flutter app, planned); for 2.1.0, REQ-207 to REQ-223 are implemented. The owner's open items are in the [roadmap](roadmap.md), with the order of the next versions in [roadmap tasks](roadmap_tasks.md).
 
 Sub-documents:
 - [Broker](business-broker.md): the shared store, its REST API, its web page, its security.
@@ -26,6 +26,7 @@ Sub-documents:
 - [API versions and re-submission](business-versions.md): API version read from the path, repeated publication of a version (1.0.1).
 - [Gradle and Kotlin](business-build-tools.md): Spring Boot projects built with Gradle and written in Kotlin (1.0.1).
 - [Mobile apps built with Flutter](business-mobile.md): a Dart library and build-tool plugins that check the calls of Android and iOS apps against the services (2.0.1).
+- [Navigation of teams, APIs and endpoints](business-navigation.md): the team tree, the API table and the endpoint list with their callers (2.1.0).
 
 ## Purpose and problems solved
 
@@ -152,3 +153,13 @@ Version 1.2.0 (MINOR) cleans up the service page and the API reference, as the o
 - Retention, off by default: REQ-189 (verification runs older than 6 months or beyond 200 newer runs per consumer and service) and REQ-190 (all audit history older than 6 months, failed runs included) — see [verification](business-verification.md) and [audit history](business-history.md). An administrator switches it on and sets the limits on the configuration page.
 - Pagination: REQ-191 (REST API lists, paged on request, unpaged by default) — see [broker](business-broker.md); REQ-192 (user and team lists) — see [interface](business-ui.md).
 - Not in 1.2.0: Spring Boot 2.x support (not chosen by the owner).
+
+## Scope of 2.1.0
+
+Version 2.1.0 (MINOR) follows the owner's request of the same version. Status: implemented (REQ-207 to REQ-223); see each sub-document.
+
+- Contract rules: a consumer of a provider with no definition gets a WARNING, not a failure (REQ-207); a consumer may omit optional data and must send mandatory data; a provider may drop data nobody sends or expects (REQ-208, REQ-209); the annotations library flags EXPECTED data on both sides, and standard annotations such as `@NotNull` count (REQ-210, REQ-211) — see [verification](business-verification.md).
+- Certificates: the chain sent with the server certificate (REQ-212); more fields on the certificate form (REQ-213); an uploaded certificate, key and chain (REQ-214) — see [certificates](business-certificates.md).
+- Navigation: the team tree, the API table and the endpoint list with the callers (REQ-215 to REQ-217) — see [navigation](business-navigation.md). The map does not change.
+- Plugin: disabled by default, enabled by one parameter (REQ-218) — see [Maven plugin](business-plugin.md).
+- README: the chapter `Usage - Advanced topics` with the local stack, the release-branch CI, the MCP and the broker API (REQ-219 to REQ-223) — see [usage](business-usage.md).

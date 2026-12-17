@@ -15,6 +15,8 @@ Two pairs of files, all in the settings folder:
 
 The server certificate is signed by the CA. A TLS client that trusts `ca.crt` accepts `broker.crt` for its names. The server does not need `ca.crt`; `serve` loads only the server pair.
 
+**2.1.0 (REQ-212, ADR-266)**: `tls/broker.crt` holds the server certificate followed by the authority, so the handshake sends the whole chain (leaf first; the file is the `fullchain.pem` convention). `serve` reads the file as before. A file written before 2.1.0 holds the leaf only and is shown as incomplete until a renewal.
+
 ## The command
 
 `contract_broker certificate [--name <NAME>]... [--days <N>] [--ca <FILE>] [--ca-key <FILE>] [--certificate <FILE>] [--key <FILE>] [--force]`
@@ -62,6 +64,13 @@ The server certificate is signed by the CA. A TLS client that trusts `ca.crt` ac
 - Without a usable pair the broker stops before the database is contacted. The message names the missing files and the command `contract_broker certificate`.
 - A server certificate past its end stops the start-up with a message that names the command and `--force`. A server certificate with 30 days or less left is logged. `serve` does not read the authority.
 - The key-file mode check of [transport](architecture-transport.md) applies to the server key.
+
+## 2.1.0: form fields, upload, chain status
+
+- Form (REQ-213, ADR-266 and ADR-267): `POST /api/v1/admin/certificates` takes the optional fields organisation, organisational unit, country (two letters), state, city and further names. Mandatory: at least one name (an empty list is refused) and the days (365 by default). The first name is the common name; the optional values go into the subject.
+- Upload (REQ-214, ADR-267): `POST /api/v1/admin/certificates/upload` with JSON `certificate` (server certificate, PEM), `key` (PKCS#8 or SEC1 PEM) and optional `chain` (intermediate authorities, PEM); at most 256 KiB per request and 64 KiB per field. Refused with `403` on the loopback plain listener. Validated in memory first (key matches the certificate, not expired, key readable only by the owner, PEM parses), then written atomically to the configured or default `tls/broker.crt` and `tls/broker.key` (temporary file, then rename) and reloaded (REQ-091). When the reload fails, the previous files are restored. The authority download `ca.crt` is offered only for an authority the broker made.
+- Chain status (REQ-212): the configuration page shows `complete` when the last certificate of the file is self-issued (the root the broker holds) and `incomplete` otherwise, with its subject. A renewal of a broker-made pair writes the chain again.
+- Module: `transport::chain` (pure; splits the PEM chain, tells complete or incomplete, checks key against certificate with the `rustls` check of `load_pair`).
 
 ## Components
 

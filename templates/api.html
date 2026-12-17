@@ -1,16 +1,15 @@
 {% extends "base.html" %}
 {% block title %}API - Contract broker{% endblock %}
-{% block head %}<script src="/static/app.js" defer></script>
-  <script src="/static/api.js" defer></script>{% endblock %}
+{% block head %}{% if may_import %}<script src="/static/app.js" defer></script>
+  <script src="/static/api.js" defer></script>{% endif %}{% endblock %}
 {% block shell %} wide-page{% endblock %}
 {% block content %}
-<noscript><p>This page needs JavaScript.</p></noscript>
-<p id="message" role="status" hidden></p>
+{% if may_import %}<noscript><p>Adding an external API needs JavaScript.</p></noscript>
+<p id="message" role="status" hidden></p>{% endif %}
 <div class="page-head">
-  <h1>Endpoints</h1>
-  <p>Open a version or a path for the <a href="/api/reference">API reference</a>: operations by tag with parameters, bodies and schemas.</p>
+  <h1>APIs</h1>
+  <p>Every API of every microservice, with its team, who calls it and when it last changed. Open an API for its endpoints, or the <a href="/api/reference">API reference</a> for parameters, bodies and schemas.{% if let Some(service) = &only %} Showing the APIs of <strong>{{ service }}</strong>: <a href="/api">all APIs</a>.{% endif %}</p>
 </div>
-<p><a id="api-reference" class="button-link" href="/api/reference" hidden><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg>Open the API reference of this service</a></p>
 {% if may_import %}
 <section class="card" aria-label="Import">
   <button id="import-open" type="button" class="primary" aria-expanded="false" aria-controls="import-form">Add external API</button>
@@ -24,28 +23,23 @@
   <ul id="import-outcome" role="status"></ul>
 </section>
 {% endif %}
-<section class="card">
-  <form id="api-filters" method="post">
-    <label>Service <select name="service" id="api-service"><option value="">All services</option></select></label>
-    <label>Team <select name="team" id="api-team"><option value="">All teams</option></select></label>
-    <label>Method
-      <select name="method">
-        <option value="">All methods</option>
-        <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
-        <option>DELETE</option><option>HEAD</option><option>OPTIONS</option><option>TRACE</option>
-      </select>
-    </label>
-    <label>Path contains <input name="path" type="search"></label>
-    <label>Version (empty: latest) <input name="version"></label>
-    <label>API version <input name="apiVersion" placeholder="v2 or unversioned"></label>
-    <button type="submit">Filter</button>
-  </form>
-  <p id="api-state" role="status" class="muted"></p>
-</section>
+{% if rows.is_empty() %}
+<section class="card"><p>No API is published yet.</p></section>
+{% else %}
 <div class="scroll">
   <table>
-    <thead><tr><th>Service</th><th>Team</th><th>Version</th><th>Method</th><th>Path</th><th>API version</th><th>Summary</th><th>Document</th></tr></thead>
-    <tbody id="api-rows"></tbody>
+    <thead><tr><th>Team</th><th>Microservice</th><th>Called by</th><th>Last changed</th></tr></thead>
+    <tbody>
+    {% for row in &rows %}
+      <tr>
+        <td>{% if let Some(team) = &row.team %}<a href="/teams?team={{ team }}#team-{{ team }}">{{ team }}</a>{% else %}<span class="muted">No team</span>{% endif %}</td>
+        <td><a href="{{ row.service.href }}">{{ row.service.name }}</a> <span class="muted">/</span> <a href="{{ row.api.href }}">{{ row.api.name }}</a></td>
+        <td>{% if row.callers.is_empty() %}<span class="muted">nobody</span>{% else %}<ul class="chips">{% for who in &row.callers %}<li><a href="{{ who.href }}">{{ who.name }}</a></li>{% endfor %}</ul>{% endif %}</td>
+        <td>{{ row.changed.as_deref().unwrap_or("-") }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
   </table>
 </div>
+{% endif %}
 {% endblock %}

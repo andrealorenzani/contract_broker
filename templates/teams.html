@@ -1,26 +1,53 @@
 {% extends "base.html" %}
 {% block title %}Teams - Contract broker{% endblock %}
+{% block head %}{% if scripted %}<script src="/static/app.js" defer></script>
+  <script src="/static/config.js" defer></script>{% endif %}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>All teams</h1></div>
-{% if teams.is_empty() %}
+<div class="page-head">
+  <h1>Teams</h1>
+  <p>A team owns microservices, and a microservice exposes APIs. Open a team to see its microservices, and a microservice to see its APIs. Services without a team, such as external APIs, are under <strong>No team</strong>.</p>
+</div>
+{% if scripted %}<p id="message" role="status" hidden></p>{% endif %}
+{% if tree.is_empty() %}
 <section class="card">
   <p>No team yet.</p>
   {% if menu.manage %}<p><a href="/config/teams">Create a team</a></p>{% endif %}
 </section>
 {% else %}
-<div class="scroll">
-  <table>
-    <thead><tr><th>Team</th><th class="number">Number of services</th><th>Services</th></tr></thead>
-    <tbody>
-    {% for team in &teams %}
-      <tr>
-        <td><a href="/teams/{{ team.name }}">{{ team.name }}</a></td>
-        <td class="number">{{ team.services.len() }}</td>
-        <td><ul class="chips">{% for service in &team.services %}<li><a href="/services/{{ service }}">{{ service }}</a></li>{% endfor %}</ul></td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
+<ul class="tree">
+{% for group in &tree %}
+  <li>
+    <details class="node" id="{{ group.id }}"{% if group.open %} open{% endif %}>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg><strong>{{ group.label }}</strong> <span class="muted">{{ group.services.len() }} microservice(s)</span></summary>
+      {% if group.services.is_empty() %}<p class="muted">No microservice yet.</p>{% endif %}
+      <ul>
+      {% for service in &group.services %}
+        <li>
+          <details class="node" id="{{ service.id }}"{% if service.open %} open{% endif %}>
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><strong>{{ service.name }}</strong> <span class="muted">version {{ service.latest.as_deref().unwrap_or("-") }}, {{ service.apis.len() }} API(s)</span></summary>
+            <p><a href="{{ service.href }}">Service page</a> · <a href="/api/reference?service={{ service.name }}">API reference</a></p>
+            {% if service.apis.is_empty() %}<p class="muted">No API document published yet.</p>{% endif %}
+            <ul>
+            {% for api in &service.apis %}
+              <li><a href="{{ api.href }}">{{ api.name }}</a> <span class="muted">{{ api.endpoints }} endpoint(s){% if !api.callers.is_empty() %}, called by{% endif %}</span>
+                {% for who in &api.callers %}<a class="chip" href="{{ who.href }}">{{ who.name }}</a> {% endfor %}</li>
+            {% endfor %}
+            </ul>
+            {% if let Some(teams) = &service.teams %}{% if !teams.is_empty() %}
+            <form class="move-service" data-service="{{ service.name }}" method="post">
+              <label>Give to team <select name="team" required>
+                {% for team in teams %}<option>{{ team }}</option>{% endfor %}
+              </select></label>
+              <button type="submit">Give</button>
+            </form>
+            {% endif %}{% endif %}
+          </details>
+        </li>
+      {% endfor %}
+      </ul>
+    </details>
+  </li>
+{% endfor %}
+</ul>
 {% endif %}
 {% endblock %}

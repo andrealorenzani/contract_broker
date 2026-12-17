@@ -2,7 +2,7 @@ name: contract_broker_flutter
 description: >-
   Contract testing for Flutter apps: reads the HTTP calls of the Dart code, publishes them to a
   contract_broker and checks them against the services they call.
-version: 2.0.1
+version: 2.1.0
 repository: https://github.com/andrealorenzani/contract_broker
 issue_tracker: https://github.com/andrealorenzani/contract_broker/issues
 

@@ -18,7 +18,8 @@ use crate::{
     },
     transport::{
         Certificates, HostNames,
-        issue::{self, IssueError, SetFiles, SetStatus, Written},
+        issue::{self, IssueError, SetFiles, SetStatus, Uploaded, Written},
+        local_cert::Subject,
     },
 };
 use std::sync::Arc;
@@ -221,6 +222,7 @@ impl Control {
     pub async fn write_certificates(
         &self,
         names: &[String],
+        subject: &Subject,
         days: u32,
         renew: bool,
         actor: &Actor,
@@ -229,9 +231,9 @@ impl Control {
         let files = self.certificate_files()?;
         let now = OffsetDateTime::now_utc();
         let outcome = if renew {
-            issue::renew(&files, names, days, now)
+            issue::renew_with(&files, names, subject, days, now)
         } else {
-            issue::write_set(&files, names, days, now, false)
+            issue::write_set_with(&files, names, subject, days, now, false)
         };
         let what = if renew { "renewal" } else { "creation" };
         let said = match &outcome {
@@ -249,6 +251,43 @@ impl Control {
                 ApiError::Conflict(error.to_string())
             }
             IssueError::Generate(_) => ApiError::Internal(Box::new(error)),
+            other => ApiError::Invalid(other.to_string()),
+        })
+    }
+
+    /// Replaces the server certificate and key with uploaded ones and reads them again; on a
+    /// failure the previous files stay. The key is never logged or audited (REQ-214).
+    pub async fn upload_certificate(
+        &self,
+        certificate: &str,
+        key: &str,
+        chain: Option<&str>,
+        actor: &Actor,
+    ) -> Result<Uploaded, ApiError> {
+        let _one = self.changes.lock().await;
+        let files = self.certificate_files()?;
+        let reload = || match self.certificates() {
+            Some(certificates) => certificates.reload().map_err(|reason| reason.to_string()),
+            // Without a listener to reload the files are simply stored.
+            None => Ok(()),
+        };
+        let outcome = issue::upload(
+            &files,
+            certificate,
+            key,
+            chain,
+            OffsetDateTime::now_utc(),
+            reload,
+        );
+        let said = match &outcome {
+            Ok(done) => format!("upload: server certificate until {}", issue::day(done.ends)),
+            Err(error) => format!("upload failed: {error}"),
+        };
+        let event = AuditEvent::setting(actor, "certificate", None, Some(said));
+        audit(&self.backend, event).await;
+        outcome.map_err(|error| match error {
+            IssueError::Upload(_) | IssueError::Reload(_) => ApiError::Invalid(error.to_string()),
+            IssueError::Write { .. } => ApiError::Internal(Box::new(error)),
             other => ApiError::Invalid(other.to_string()),
         })
     }

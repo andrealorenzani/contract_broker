@@ -36,7 +36,7 @@ Each section is a full-width panel; it is shown only when the role allows it:
 - Data: `GET /api/v1/map` (existing) with the `team` of each service (ADR-107).
 - Layout: one group circle per team, its services placed inside; unowned services in a group `No team`; lines between services of different groups are kept.
 - Filters, all on the client: status (`Faulty`, `Impacted` = red or yellow notification, `Healthy` = neither) match when any selected status applies; the team dropdown and the name search narrow the result further. The page writes which filters are on.
-- A click on a service opens `/api?service=<name>`.
+- A click on a service opens `/teams?service=<name>#service-<name>`.
 - Marking a service faulty or clearing it is done in the map's side panel (REQ-056; departure, ADR-119).
 
 ## API page (REQ-076, REQ-077)

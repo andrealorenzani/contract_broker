@@ -359,17 +359,20 @@ fn the_example_holds_a_producer_and_a_consumer_by_alias_and_is_built_by_ci() {
     }
 }
 
-// covers: REQ-080
+// covers: REQ-080, REQ-218
 #[test]
-fn the_examples_run_their_checks_without_any_setting_to_switch_them_on() {
-    for example in ["producer", "consumer"] {
+fn the_examples_switch_the_plugin_on_in_their_pom_and_can_build_without_a_broker() {
+    for example in ["producer", "consumer", "camel-producer", "camel-consumer"] {
         let pom = read(&format!("example/{example}/pom.xml"));
-        assert!(!pom.contains("contractbroker.skip"), "{example}");
+        // The plugin is off by default (REQ-218): each example turns it on in its properties.
+        assert!(
+            pom.contains("<contractbroker.skip>false</contractbroker.skip>"),
+            "{example}"
+        );
         assert!(pom.contains("<goal>verify</goal>"), "{example}");
         assert!(pom.contains("<goal>publish</goal>"), "{example}");
     }
     let readme = read("example/README.md");
-    assert!(!readme.contains("contractbroker.skip=false"));
     assert!(readme.contains("-Dcontractbroker.skip=true"));
 }
 
@@ -822,4 +825,136 @@ fn the_gate_runs_each_suite_once_without_leaving_a_test_or_lowering_a_threshold(
     let gradle = read("java/contract-gradle-plugin/pom.xml");
     assert!(gradle.contains("<excludedGroups>gradle-next</excludedGroups>"));
     assert!(gradle.contains("<groups>gradle-next</groups>"));
+}
+
+/// Every text file of the repository that a developer commits, without the build output.
+fn repository_files(folder: &Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap().flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if [".git", "target", "node_modules", "local-tls", "releases"].contains(&name.as_str()) {
+            continue;
+        }
+        if path.is_dir() {
+            repository_files(&path, found);
+        } else {
+            found.push(path);
+        }
+    }
+}
+
+// covers: REQ-220
+#[test]
+fn the_local_stack_runs_the_broker_with_mysql_and_makes_its_certificate_at_start() {
+    let compose: serde_yaml_ng::Value =
+        serde_yaml_ng::from_str(&read("deploy/local-stack/compose.yaml")).unwrap();
+    let services = &compose["services"];
+    // MySQL with the tag written in the file, a health check, and a volume.
+    assert_eq!(services["mysql"]["image"], "mysql:latest");
+    // The database presents a certificate of the same authority, for the name the broker checks,
+    // and the broker trusts that authority through the URL (the identity check stays on).
+    let mysql_command: Vec<&str> = services["mysql"]["command"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|part| part.as_str().unwrap())
+        .collect();
+    for flag in [
+        "--ssl-ca=/etc/mysql-tls/ca.crt",
+        "--ssl-cert=/etc/mysql-tls/mysql.crt",
+        "--ssl-key=/etc/mysql-tls/mysql.key",
+    ] {
+        assert!(mysql_command.contains(&flag), "{flag}");
+    }
+    let second: Vec<&str> = services["certificate-mysql"]["command"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|part| part.as_str().unwrap())
+        .collect();
+    for flag in [
+        "--ca=/tls/ca.crt",
+        "--name=mysql",
+        "--certificate=/tls/mysql.crt",
+    ] {
+        assert!(second.contains(&flag), "{flag}");
+    }
+    for service in ["mysql", "certificate-mysql", "mysql-tls"] {
+        assert!(services[service].is_mapping(), "{service}");
+    }
+    assert!(services["mysql"]["healthcheck"]["test"].is_sequence());
+    assert!(
+        compose["volumes"]
+            .as_mapping()
+            .unwrap()
+            .contains_key("mysql-data")
+    );
+    // The certificate is made by the broker image into a named volume, as the service's account.
+    let image = |name: &str| services[name]["image"].as_str().unwrap().to_owned();
+    assert!(image("broker").contains("contract_broker"));
+    assert_eq!(image("broker"), image("certificate"));
+    let command: Vec<&str> = services["certificate"]["command"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|part| part.as_str().unwrap())
+        .collect();
+    assert_eq!(command[0], "certificate");
+    for flag in [
+        "--ca=/tls/ca.crt",
+        "--certificate=/tls/tls.crt",
+        "--key=/tls/tls.key",
+        "--name=broker",
+    ] {
+        assert!(command.contains(&flag), "{flag}");
+    }
+    assert_eq!(services["certificate"]["user"], "65532:65532");
+    // The broker starts after both, reads the pair read-only, and has no secret written in it.
+    let depends = &services["broker"]["depends_on"];
+    assert_eq!(depends["mysql"]["condition"], "service_healthy");
+    assert_eq!(
+        depends["certificate"]["condition"],
+        "service_completed_successfully"
+    );
+    let url = services["broker"]["environment"]["CONTRACTBROKER_DATABASE_URL"]
+        .as_str()
+        .unwrap();
+    assert!(
+        url.starts_with("mysql://")
+            && url.contains("${MYSQL_PASSWORD}")
+            && url.contains("@mysql:3306/")
+            && url.contains("ssl-ca=/run/contract-broker/tls/ca.crt")
+            && !url.to_lowercase().contains("ssl-mode"),
+        "{url}"
+    );
+    assert_eq!(
+        services["broker"]["volumes"][0],
+        "tls:/run/contract-broker/tls:ro"
+    );
+    // The passwords come from `.env`, which is not in the repository; its example holds no real one.
+    assert!(
+        read(".gitignore")
+            .lines()
+            .any(|line| line == "deploy/local-stack/.env")
+    );
+    let example = read("deploy/local-stack/.env.example");
+    assert!(
+        example.contains("MYSQL_ROOT_PASSWORD=change-me"),
+        "{example}"
+    );
+    // No private key file is committed anywhere.
+    let mut files = Vec::new();
+    repository_files(Path::new(env!("CARGO_MANIFEST_DIR")), &mut files);
+    for file in files {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        assert!(
+            !text
+                .lines()
+                .any(|line| line.starts_with("-----BEGIN") && line.contains("PRIVATE KEY")),
+            "a private key is in {}",
+            file.display()
+        );
+    }
 }

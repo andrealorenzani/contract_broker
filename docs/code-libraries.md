@@ -63,11 +63,13 @@ A class loads a file when its `@ImportResource` (`value` or `locations`) names i
 
 ## Skip switches of the goals (confirmed from the plugin sources)
 
+The goals are off by default (REQ-218): `contractbroker.skip` defaults to `true`, and a build turns them on with `-Dcontractbroker.skip=false` or `<contractbroker.skip>false</contractbroker.skip>` in its properties. The Gradle plugin has `contractBroker { skip = false }` or `-Pcontractbroker.skip=false` (both tasks are reported `SKIPPED` otherwise, `ContractBrokerPlugin`); the Flutter Gradle plugin has `contractBrokerFlutter { skip = false }` or `-Pcontractbroker.skip=false` (its tasks and the hooks on `test` and `assembleRelease` do nothing otherwise). The Dart command line has no switch.
+
 `verify` runs in phase `test`, `publish` in phase `package` (`VerifyMojo`, `PublishMojo`).
 
 | Switch | Effect |
 |---|---|
-| `-Dcontractbroker.skip=true` (or `<skip>true</skip>` in the plugin configuration) | both goals do nothing (`AbstractContractMojo.execute`) |
+| `contractbroker.skip` (default `true`; `-Dcontractbroker.skip=false` turns them on) | both goals do nothing (`AbstractContractMojo.execute`) |
 | packaging `pom` | both goals do nothing (a project without code) |
 | `-Dcontractbroker.publish=false` | `publish` only: "Publication is switched off." |
 | branch other than `contractbroker.publishBranch` (default `main`) | `publish` only; with no readable branch (detached HEAD) it warns; `-Dcontractbroker.branch=main` forces the branch |

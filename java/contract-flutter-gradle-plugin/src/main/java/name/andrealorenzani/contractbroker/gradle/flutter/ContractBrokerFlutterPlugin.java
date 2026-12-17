@@ -40,6 +40,11 @@ public class ContractBrokerFlutterPlugin implements Plugin<Project> {
         .convention(
             providers.gradleProperty(PREFIX + "automatic").map(Boolean::parseBoolean).orElse(true));
 
+    extension
+        .getSkip()
+        .convention(
+            providers.gradleProperty(PREFIX + "skip").map(Boolean::parseBoolean).orElse(true));
+
     TaskProvider<FlutterContractTask> verify =
         register(project, extension, "contractBrokerVerify", "verify",
             "Checks the calls of the app against the services it calls.");
@@ -53,8 +58,9 @@ public class ContractBrokerFlutterPlugin implements Plugin<Project> {
 
     // Asked when the task graph is made, after the build script has set the extension.
     Provider<Boolean> automatic = extension.getAutomatic();
-    Callable<Object> before = () -> automatic.get() ? verify : List.of();
-    Callable<Object> after = () -> automatic.get() ? release : List.of();
+    Provider<Boolean> skip = extension.getSkip();
+    Callable<Object> before = () -> automatic.get() && !skip.get() ? verify : List.of();
+    Callable<Object> after = () -> automatic.get() && !skip.get() ? release : List.of();
     project
         .getTasks()
         .configureEach(
@@ -84,6 +90,7 @@ public class ContractBrokerFlutterPlugin implements Plugin<Project> {
             task -> {
               task.setGroup("verification");
               task.setDescription(description);
+              task.onlyIf("contractbroker.skip is false", t -> !extension.getSkip().get());
               task.getCommand().set(command);
               task.getStartDirectory().set(projectDirectory.getAbsolutePath());
               task.getLocalProperties().set(localProperties.getAbsolutePath());

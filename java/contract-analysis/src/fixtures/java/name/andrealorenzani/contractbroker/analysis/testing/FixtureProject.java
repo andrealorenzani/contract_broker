@@ -40,6 +40,7 @@ public final class FixtureProject {
       import java.time.*;
       import java.util.*;
       import java.util.function.*;
+      import name.andrealorenzani.contractbroker.ContractExpected;
       import name.andrealorenzani.contractbroker.ContractProvider;
       import name.andrealorenzani.contractbroker.ContractServiceName;
       import okhttp3.HttpUrl;

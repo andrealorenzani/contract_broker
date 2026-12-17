@@ -27,7 +27,7 @@ What a caller sees of the database is a `DatabaseView` (`src/store/mod.rs`), use
 - `src/map.rs` builds the map and the notifications without I/O: red for a direct caller of a faulty service, yellow for a service it calls.
 - Routes: `GET /map`, `GET /faults`, `PUT /services/{s}/alias` (team token), `PUT|DELETE /services/{s}/fault` (team token), `PUT|DELETE /admin/services/{s}/fault` (writer or administrator).
 - A mark has a `description` and a `severity`. `PUT` takes an optional JSON object with both (at most 8 KiB, unknown fields refused); MCP `set_fault` and `admin fault set --description --severity` take the same. One rule for all, `model.rs:FaultDetails::new`: at most 500 characters, no control character but new line and tab, `WARNING`, `HIGH` (default) or `CRITICAL`, else 422. An outage declaration marks with `HIGH` and no description; clearing removes both. The SQL engines add the two columns by a migration; the key-value records default them.
-- Pages `/map` (SVG by `static/map.js`: one circle per team, filters by status, team and name, a click opens `/api?service=`), `/api` (endpoint list with filters, `static/api.js`), `/teams`.
+- Pages `/map` (SVG by `static/map.js`: one circle per team, filters by status, team and name, a click opens `/teams?service=<name>#service-<name>`), `/api` (table of APIs), `/teams` (team tree), `/apis/{service}/{api}` (endpoints with callers).
 
 ## MCP
 

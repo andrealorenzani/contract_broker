@@ -21,7 +21,10 @@ use x509_parser::extensions::GeneralName;
 
 use super::{
     DEFAULT_CA, DEFAULT_CA_KEY, DEFAULT_CERTIFICATE, DEFAULT_KEY, EXPIRY_WARNING_DAYS,
-    local_cert::{AUTHORITY_NAME, Spec, generate_authority, generate_signed, reissue_authority},
+    chain::{self, ChainStatus, UploadError},
+    local_cert::{
+        AUTHORITY_NAME, Spec, Subject, generate_authority, generate_signed, reissue_authority,
+    },
     windows_acl,
 };
 use crate::config::CertificateArgs;
@@ -77,6 +80,15 @@ pub enum IssueError {
          `contract_broker certificate --force` makes a new authority, which every client must take"
     )]
     NoAuthorityKey(PathBuf),
+    /// A field of the subject is not acceptable.
+    #[error("{0}")]
+    BadField(String),
+    /// An uploaded certificate or key is refused.
+    #[error("{0}")]
+    Upload(#[from] UploadError),
+    /// The new files could not be loaded, so the old ones were put back.
+    #[error("the uploaded files cannot be loaded ({0}); the previous certificate is back in place")]
+    Reload(String),
     /// The report could not be written.
     #[error("cannot write the report: {0}")]
     Report(#[from] std::io::Error),
@@ -212,6 +224,8 @@ pub struct Written {
 struct Signer {
     name: String,
     key: String,
+    /// The certificate blocks of the authority file.
+    pem: String,
     ends: i64,
 }
 
@@ -237,7 +251,13 @@ fn signer(certificate: &Path, key: &Path) -> Option<Signer> {
         .unwrap_or(AUTHORITY_NAME)
         .to_owned();
     let ends = parsed.validity().not_after.timestamp();
-    Some(Signer { name, key, ends })
+    let pem = chain::certificate_blocks(std::str::from_utf8(&text).ok()?).concat();
+    Some(Signer {
+        name,
+        key,
+        pem,
+        ends,
+    })
 }
 
 /// What is said of one certificate file.
@@ -307,11 +327,25 @@ pub struct SetStatus {
     pub authority_key: bool,
     /// Whether the key of the server certificate exists.
     pub server_key: bool,
+    /// What the server certificate file holds: how many certificates and whether the chain ends
+    /// in a root (REQ-212); `None` when there is no readable file.
+    pub chain: Option<ChainStatus>,
+    /// Whether the server certificate was issued by the authority of the set, which is then the
+    /// file clients take; an uploaded certificate has its own authority.
+    pub authority_signs_server: bool,
 }
 
 /// What is in the files now.
 pub fn inspect(files: &SetFiles, now: OffsetDateTime) -> SetStatus {
+    let signs = match (first_der(&files.certificate), first_der(&files.ca)) {
+        (Some(server), Some(authority)) => chain::issued_by(&server, &authority),
+        _ => false,
+    };
     SetStatus {
+        chain: std::fs::read(&files.certificate)
+            .ok()
+            .and_then(|text| chain::assess(&text)),
+        authority_signs_server: signs,
         authority: status(&files.ca, now),
         server: status(&files.certificate, now),
         authority_file: files.ca.symlink_metadata().is_ok(),
@@ -377,7 +411,87 @@ fn checked(names: &[String], days: u32) -> Result<Vec<SanType>, IssueError> {
     names.iter().map(|name| san(name)).collect()
 }
 
-/// Makes the server pair and, as needed, the authority. Without `force` nothing may exist. With
+/// Longest value of an optional subject field.
+const MAX_FIELD: usize = 64;
+
+/// Checks the optional subject fields: blanks mean "not given", the country is two letters.
+pub fn checked_subject(given: &Subject) -> Result<Subject, IssueError> {
+    let clean = |label: &str, value: &Option<String>| -> Result<Option<String>, IssueError> {
+        let Some(text) = value.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
+            return Ok(None);
+        };
+        if text.chars().count() > MAX_FIELD || text.chars().any(char::is_control) {
+            return Err(IssueError::BadField(format!(
+                "the {label} has at most {MAX_FIELD} characters and no control characters"
+            )));
+        }
+        Ok(Some(text.to_owned()))
+    };
+    let country = clean("country", &given.country)?
+        .map(|code| {
+            if code.len() == 2 && code.bytes().all(|b| b.is_ascii_alphabetic()) {
+                Ok(code.to_ascii_uppercase())
+            } else {
+                Err(IssueError::BadField(
+                    "the country is a two-letter code such as IT".to_owned(),
+                ))
+            }
+        })
+        .transpose()?;
+    Ok(Subject {
+        organization: clean("organisation", &given.organization)?,
+        unit: clean("organisational unit", &given.unit)?,
+        country,
+        state: clean("state", &given.state)?,
+        city: clean("city", &given.city)?,
+    })
+}
+
+/// The first certificate of a PEM file, as DER.
+fn first_der(path: &Path) -> Option<Vec<u8>> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let block = chain::certificate_blocks(&text).into_iter().next()?;
+    x509_parser::pem::parse_x509_pem(block.as_bytes())
+        .ok()
+        .map(|(_, pem)| pem.contents)
+}
+
+/// The optional subject fields of the certificate in a file.
+fn current_subject(path: &Path) -> Subject {
+    let der = first_der(path);
+    let Some(der) = der else {
+        return Subject::default();
+    };
+    let Ok((_, parsed)) = x509_parser::parse_x509_certificate(&der) else {
+        return Subject::default();
+    };
+    let subject = parsed.subject();
+    let first = |found: Option<&str>| found.map(str::to_owned);
+    Subject {
+        organization: first(
+            subject
+                .iter_organization()
+                .next()
+                .and_then(|v| v.as_str().ok()),
+        ),
+        unit: first(
+            subject
+                .iter_organizational_unit()
+                .next()
+                .and_then(|v| v.as_str().ok()),
+        ),
+        country: first(subject.iter_country().next().and_then(|v| v.as_str().ok())),
+        state: first(
+            subject
+                .iter_state_or_province()
+                .next()
+                .and_then(|v| v.as_str().ok()),
+        ),
+        city: first(subject.iter_locality().next().and_then(|v| v.as_str().ok())),
+    }
+}
+
+/// Makes the server pair and, as needed, the authority, with no optional subject field. Without `force` nothing may exist. With
 /// it, an authority that has its key is kept while it stays good for longer than the new server
 /// certificate and for more than 30 days, and is otherwise issued again with the same key and
 /// name; without a usable key a new authority is made.
@@ -388,6 +502,19 @@ pub fn write_set(
     now: OffsetDateTime,
     force: bool,
 ) -> Result<Written, IssueError> {
+    write_set_with(files, names, &Subject::default(), days, now, force)
+}
+
+/// As [`write_set`], with the optional subject fields of the server certificate (REQ-213).
+pub fn write_set_with(
+    files: &SetFiles,
+    names: &[String],
+    subject: &Subject,
+    days: u32,
+    now: OffsetDateTime,
+    force: bool,
+) -> Result<Written, IssueError> {
+    let subject = checked_subject(subject)?;
     let names: Vec<String> = if names.is_empty() {
         DEFAULT_NAMES.map(str::to_owned).to_vec()
     } else {
@@ -406,6 +533,7 @@ pub fn write_set(
     let ends = now + Duration::days(i64::from(days));
     let authority_ends = now + Duration::days(AUTHORITY_DAYS);
     let old = force.then(|| signer(&files.ca, &files.ca_key)).flatten();
+    let kept_pem = old.as_ref().map(|old| old.pem.clone());
     let good_until = ends.max(now + Duration::days(EXPIRY_WARNING_DAYS));
     let (authority, name, authority_key, certificate_of_authority, key_of_authority) = match old {
         Some(old) if old.ends > good_until.unix_timestamp() => {
@@ -426,8 +554,16 @@ pub fn write_set(
         names: sans,
         not_before,
         not_after: ends,
+        subject,
     };
-    let (certificate_pem, key_pem) = generate_signed(&spec, &name, &authority_key)?;
+    let (leaf_pem, key_pem) = generate_signed(&spec, &name, &authority_key)?;
+    // The server file holds the server certificate and then its authority, so that a client that
+    // trusts only the authority builds the path from what the server sends (REQ-212).
+    let authority_pem = certificate_of_authority
+        .clone()
+        .or(kept_pem)
+        .unwrap_or_default();
+    let certificate_pem = format!("{leaf_pem}{authority_pem}");
     // Files in the order they appear: a key goes before its certificate.
     let mut outputs: Vec<Output<'_>> = Vec::new();
     if let Some(key) = &key_of_authority {
@@ -456,6 +592,18 @@ pub fn renew(
     days: u32,
     now: OffsetDateTime,
 ) -> Result<Written, IssueError> {
+    renew_with(files, names, &Subject::default(), days, now)
+}
+
+/// As [`renew`]; the optional subject fields of the current certificate are kept unless some are
+/// given.
+pub fn renew_with(
+    files: &SetFiles,
+    names: &[String],
+    subject: &Subject,
+    days: u32,
+    now: OffsetDateTime,
+) -> Result<Written, IssueError> {
     if !files.ca.is_file() {
         return Err(IssueError::NoAuthority(files.ca.clone()));
     }
@@ -466,7 +614,57 @@ pub fn renew(
         Some(status) if names.is_empty() => status.names,
         _ => names.to_vec(),
     };
-    write_set(files, &current, days, now, true)
+    let subject = if *subject == Subject::default() {
+        current_subject(&files.certificate)
+    } else {
+        subject.clone()
+    };
+    write_set_with(files, &current, &subject, days, now, true)
+}
+
+/// What an upload did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uploaded {
+    /// The end of the server certificate.
+    pub ends: OffsetDateTime,
+    /// What the new file holds (REQ-212).
+    pub chain: Option<ChainStatus>,
+}
+
+/// Replaces the server certificate and its key with uploaded ones (REQ-214). They are checked in
+/// memory first (the key matches, nothing has ended), written beside their places and renamed,
+/// then `reload` runs; when it fails the previous files are put back and the reason is returned.
+pub fn upload(
+    files: &SetFiles,
+    certificate: &str,
+    key: &str,
+    chain_file: Option<&str>,
+    now: OffsetDateTime,
+    reload: impl FnOnce() -> Result<(), String>,
+) -> Result<Uploaded, IssueError> {
+    let checked = chain::check_upload(certificate, key, chain_file, now)?;
+    let before = |path: &Path| std::fs::read_to_string(path).ok();
+    let (old_certificate, old_key) = (before(&files.certificate), before(&files.key));
+    store(
+        &[
+            (&files.key, &checked.key, true),
+            (&files.certificate, &checked.certificate, false),
+        ],
+        true,
+    )?;
+    if let Err(reason) = reload() {
+        let restore = |path: &Path, old: Option<String>, secret: bool| match old {
+            Some(content) => store(&[(path, &content, secret)], true).is_ok(),
+            None => std::fs::remove_file(path).is_ok(),
+        };
+        restore(&files.key, old_key, true);
+        restore(&files.certificate, old_certificate, false);
+        return Err(IssueError::Reload(reason));
+    }
+    Ok(Uploaded {
+        ends: checked.ends,
+        chain: chain::assess(checked.certificate.as_bytes()),
+    })
 }
 
 /// Makes the authority and the server pair as the arguments say. The default files are `ca.crt`,

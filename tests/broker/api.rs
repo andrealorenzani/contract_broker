@@ -439,7 +439,9 @@ async fn verification_runs_are_stored_with_their_findings() {
          "provider": null, "call": null, "counterpartVersion": null, "message": "no name"},
         {"check": "unresolved_call", "status": "warn", "message": "computed URL"},
         {"check": "undeclared_provider", "status": "warn", "message": "who"},
-        {"check": "unreachable_broker", "status": "warn", "message": "late"}
+        {"check": "unreachable_broker", "status": "warn", "message": "late"},
+        {"check": "provider_not_defined", "status": "warn", "consumer": "billing",
+         "provider": "ledger", "message": "no definition"}
     ]);
     let run = json!({"environment": "test", "outcome": "fail", "findings": findings});
     let first = app.post(path, &token, &run).await;
@@ -460,11 +462,14 @@ async fn verification_runs_are_stored_with_their_findings() {
     assert_eq!(runs[1]["version"], "3");
     assert_eq!(runs[1]["environment"], "test");
     let stored = runs[1]["findings"].as_array().unwrap();
-    assert_eq!(stored.len(), 6);
+    assert_eq!(stored.len(), 7);
     assert_eq!(stored[0], run["findings"][0]);
     assert_eq!(stored[3]["check"], "unresolved_call");
     assert_eq!(stored[4]["check"], "undeclared_provider");
     assert_eq!(stored[5]["check"], "unreachable_broker");
+    // covers: REQ-207
+    assert_eq!(stored[6]["check"], "provider_not_defined");
+    assert_eq!(stored[6]["status"], "warn");
     assert_eq!(stored[3]["consumer"], Value::Null);
 }
 

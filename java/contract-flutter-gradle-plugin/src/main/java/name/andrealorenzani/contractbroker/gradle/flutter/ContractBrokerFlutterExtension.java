@@ -29,4 +29,10 @@ public abstract class ContractBrokerFlutterExtension {
 
   /** Whether {@code test} verifies and {@code assembleRelease} publishes; true by default. */
   public abstract Property<Boolean> getAutomatic();
+
+  /**
+   * Switches every task and hook of the plugin off when true, which is the default; the build sets
+   * it to false (property {@code contractbroker.skip}) to verify and publish.
+   */
+  public abstract Property<Boolean> getSkip();
 }

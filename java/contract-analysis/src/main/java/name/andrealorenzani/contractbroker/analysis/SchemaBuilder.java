@@ -29,6 +29,11 @@ import org.objectweb.asm.tree.RecordComponentNode;
  * at an object without properties.
  */
 public final class SchemaBuilder {
+  /** The marker of EXPECTED data in a definition (additive, the schema version stays 1). */
+  public static final String EXPECTED = name.andrealorenzani.contractbroker.core.check.ExpectedFields.MARKER;
+
+  private static final String EXPECTED_ANNOTATION = "name/andrealorenzani/contractbroker/ContractExpected";
+
   // The package of the annotations in the analysed project, for Jackson 2 and 3 alike. Joined at
   // run time: the plugin's shaded jar relocates Jackson, and would rewrite a constant too.
   private static final String JACKSON =
@@ -307,6 +312,9 @@ public final class SchemaBuilder {
       if (json.map(a -> Annotations.strings(a, "access").contains("READ_ONLY")).orElse(false)) {
         value.setReadOnly(true);
       }
+      if (property.annotations.stream().anyMatch(SchemaBuilder::isExpected)) {
+        value.addExtension(EXPECTED, true);
+      }
       schema.addProperty(wire, value);
       if (json.map(a -> Annotations.flag(a, "required", false)).orElse(false)
           || property.annotations.stream().anyMatch(SchemaBuilder::isRequiredConstraint)) {
@@ -327,8 +335,19 @@ public final class SchemaBuilder {
                     && Annotations.flag(a, "value", true));
   }
 
-  private static boolean isRequiredConstraint(AnnotationNode annotation) {
-    return annotation.desc.matches("L(jakarta|javax)/validation/constraints/Not(Null|Blank|Empty);");
+  /** The standard annotations that make an input item mandatory (the fixed list of ADR-263). */
+  static boolean isRequiredConstraint(AnnotationNode annotation) {
+    return annotation.desc.matches(
+        "L(jakarta|javax)/validation/constraints/Not(Null|Blank|Empty);"
+            + "|Lorg/jetbrains/annotations/NotNull;"
+            + "|Lorg/springframework/lang/NonNull;"
+            + "|Ljavax/annotation/Nonnull;");
+  }
+
+  /** EXPECTED data: the contract annotation or a standard not-null annotation (REQ-210). */
+  private static boolean isExpected(AnnotationNode annotation) {
+    return annotation.desc.equals("L" + EXPECTED_ANNOTATION + ";")
+        || isRequiredConstraint(annotation);
   }
 
   private Map<String, Property> collect(ClassNode node, Map<String, TypeRef> bindings) {

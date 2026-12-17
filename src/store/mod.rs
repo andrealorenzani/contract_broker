@@ -359,6 +359,9 @@ pub enum Check {
     UndeclaredProvider,
     /// The broker could not be reached.
     UnreachableBroker,
+    /// A provider that the broker has no definition of and no build file gives: a warning, never
+    /// a failure.
+    ProviderNotDefined,
 }
 
 impl Check {
@@ -370,6 +373,7 @@ impl Check {
             Self::UnresolvedCall => "unresolved_call",
             Self::UndeclaredProvider => "undeclared_provider",
             Self::UnreachableBroker => "unreachable_broker",
+            Self::ProviderNotDefined => "provider_not_defined",
         }
     }
 }
@@ -435,6 +439,7 @@ impl Check {
             "unresolved_call" => Self::UnresolvedCall,
             "undeclared_provider" => Self::UndeclaredProvider,
             "unreachable_broker" => Self::UnreachableBroker,
+            "provider_not_defined" => Self::ProviderNotDefined,
             _ => Self::BrokenContract,
         }
     }

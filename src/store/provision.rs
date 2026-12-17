@@ -737,6 +737,14 @@ mod tests {
             options.get_ssl_mode(),
             MySqlSslMode::VerifyIdentity
         ));
+        // A trusted authority file in the URL is kept and the identity check stays on.
+        let url = "mysql://u:p@mysql/b?ssl-ca=/run/tls/ca.crt";
+        let options = mysql_options(&address(url)).unwrap();
+        assert!(matches!(
+            options.get_ssl_mode(),
+            MySqlSslMode::VerifyIdentity
+        ));
+        assert!(options.to_url_lossy().as_str().contains("ssl-ca="));
         // The opt-out and the machine itself keep the URL as written.
         for config in [
             allowed("postgres://u:p@db.example/b?sslmode=disable"),

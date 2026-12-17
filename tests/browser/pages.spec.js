@@ -123,20 +123,14 @@ test.describe("the pages of a signed-in administrator", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the API page lists endpoints with its filters", async ({ page }) => {
+  test("the API page is a table of APIs and the teams page is a tree", async ({ page }) => {
     const errors = watch(page);
     await page.goto("/api");
-    await present(page, [
-      "#api-service",
-      "#api-team",
-      "#api-filters [name=method]",
-      "#api-filters [name=path]",
-      "#api-filters [name=version]",
-    ]);
-    await expect(page.locator("#api-state")).toContainText("endpoints shown");
-    await page.locator("#api-filters [name=method]").selectOption("GET");
-    await page.locator("#api-filters button[type=submit]").click();
-    await expect(page.locator("#api-state")).toContainText("method GET");
+    await expect(page.locator("h1")).toHaveText("APIs");
+    await expect(page.locator("#api-filters")).toHaveCount(0);
+    await page.goto("/teams");
+    await expect(page.locator("h1")).toHaveText("Teams");
+    await expect(page.locator("details.node").first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 

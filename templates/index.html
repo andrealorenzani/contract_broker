@@ -12,7 +12,7 @@
       <tr>
         <td><a href="/services/{{ service.name }}">{{ service.name }}</a></td>
         <td>{% if let Some(team) = &service.team %}<a href="/teams/{{ team }}">{{ team }}</a>{% else %}<span class="muted">none</span>{% endif %}</td>
-        <td><a href="/api/reference?service={{ service.name }}">reference</a> · <a href="/api?service={{ service.name }}">endpoints</a></td>
+        <td><a href="/api/reference?service={{ service.name }}">reference</a> · <a href="/teams?service={{ service.name }}#service-{{ service.name }}">endpoints</a></td>
       </tr>
     {% endfor %}
     </tbody>

@@ -10,22 +10,22 @@
 - docs/code-architecture.md § Maven and Gradle plugins: module dependencies — L195-210 (16 lines)
 - docs/code-architecture.md § The publish and verify flow — L211-226 (16 lines)
 - docs/code-broker.md § Code: broker — L1-4 (4 lines)
-- docs/code-broker.md § Modules — L5-31 (27 lines)
-- docs/code-broker.md § Running — L32-56 (25 lines)
-- docs/code-broker.md § Transport — L57-65 (9 lines)
-- docs/code-broker.md § The certificate command — L66-73 (8 lines)
-- docs/code-broker.md § Health — L74-77 (4 lines)
-- docs/code-broker.md § Container — L78-87 (10 lines)
-- docs/code-broker.md § Accounts — L88-91 (4 lines)
-- docs/code-broker.md § Administration — L92-111 (20 lines)
-- docs/code-broker.md § REST API — L112-141 (30 lines)
-- docs/code-broker.md § Main patterns — L142-153 (12 lines)
+- docs/code-broker.md § Modules — L5-32 (28 lines)
+- docs/code-broker.md § Running — L33-57 (25 lines)
+- docs/code-broker.md § Transport — L58-66 (9 lines)
+- docs/code-broker.md § The certificate command — L67-76 (10 lines)
+- docs/code-broker.md § Health — L77-80 (4 lines)
+- docs/code-broker.md § Container — L81-90 (10 lines)
+- docs/code-broker.md § Accounts — L91-94 (4 lines)
+- docs/code-broker.md § Administration — L95-114 (20 lines)
+- docs/code-broker.md § REST API — L115-144 (30 lines)
+- docs/code-broker.md § Main patterns — L145-156 (12 lines)
 - docs/code-index.md § Code index — L1-7 (7 lines)
-- docs/code-index.md § Broker (Rust) — L8-42 (35 lines)
-- docs/code-index.md § Storage (Rust) — L43-52 (10 lines)
-- docs/code-index.md § Maven and Gradle plugins (Java) — L53-68 (16 lines)
-- docs/code-index.md § Flutter apps (Dart and Java) — L69-82 (14 lines)
-- docs/code-index.md § Delivery and project files — L83-90 (8 lines)
+- docs/code-index.md § Broker (Rust) — L8-44 (37 lines)
+- docs/code-index.md § Storage (Rust) — L45-54 (10 lines)
+- docs/code-index.md § Maven and Gradle plugins (Java) — L55-71 (17 lines)
+- docs/code-index.md § Flutter apps (Dart and Java) — L72-85 (14 lines)
+- docs/code-index.md § Delivery and project files — L86-95 (10 lines)
 - docs/code-libraries.md § Code: Camel, HttpClient 5, Retrofit and local HTTPS — L1-4 (4 lines)
 - docs/code-libraries.md § Where each model is registered — L5-16 (12 lines)
 - docs/code-libraries.md § Camel — L17-28 (12 lines)
@@ -34,17 +34,9 @@
 - docs/code-libraries.md § Camel XML and YAML routes — L47-55 (9 lines)
 - docs/code-libraries.md § Provider of an XML file — L56-59 (4 lines)
 - docs/code-libraries.md § Test libraries — L60-63 (4 lines)
-- docs/code-libraries.md § Skip switches of the goals (confirmed from the plugin sources) — L64-78 (15 lines)
-- docs/code-libraries.md § HTTP and HTTPS on localhost — L79-87 (9 lines)
-- docs/code-libraries.md § Tests — L88-106 (19 lines)
-- docs/code.md § Code — L1-4 (4 lines)
-- docs/code.md § Sub-documents — L5-17 (13 lines)
-- docs/code.md § Layout — L18-37 (20 lines)
-- docs/code.md § Requirements to build and test — L38-45 (8 lines)
-- docs/code.md § Commands — L46-70 (25 lines)
-- docs/code.md § Maven downloads in CI — L71-80 (10 lines)
-- docs/code.md § Conventions — L81-88 (8 lines)
-- docs/code.md § Testing approach — L89-100 (12 lines)
+- docs/code-libraries.md § Skip switches of the goals (confirmed from the plugin sources) — L64-80 (17 lines)
+- docs/code-libraries.md § HTTP and HTTPS on localhost — L81-89 (9 lines)
+- docs/code-libraries.md § Tests — L90-108 (19 lines)
 - docs/code-mobile.md § Code: Flutter apps — L1-4 (4 lines)
 - docs/code-mobile.md § Layout — L5-14 (10 lines)
 - docs/code-mobile.md § Modules of the command line — L15-31 (17 lines)
@@ -99,13 +91,30 @@
 - docs/code-storage.md § Retention and the latest results — L99-103 (5 lines)
 - docs/code-storage.md § Imported definitions — L104-107 (4 lines)
 - docs/code-storage.md § Tests — L108-110 (3 lines)
-
-Refresh with `scripts/doc-index.sh docs/code*.md`.
+- docs/code.md § Code — L1-4 (4 lines)
+- docs/code.md § Sub-documents — L5-17 (13 lines)
+- docs/code.md § Layout — L18-37 (20 lines)
+- docs/code.md § Requirements to build and test — L38-45 (8 lines)
+- docs/code.md § Commands — L46-70 (25 lines)
+- docs/code.md § Maven downloads in CI — L71-80 (10 lines)
+- docs/code.md § Conventions — L81-88 (8 lines)
+- docs/code.md § Testing approach — L89-100 (12 lines)
 
 ## Sub-documents (ai-docs)
 
 - ai-docs/code-reqs.md — requirement -> test files (generated from `// covers:`; identical to a fresh generation at the 1.2.2 release).
 - ai-docs/code-history.md — decisions, deviations, measurements and proofs per version (0.1.1 .. 1.2.2 release).
+
+## State 2.1.0 (REQ-207 to REQ-218 implemented in code; final gate not yet run)
+- Step C plugins off by default (REQ-218): `skip` default true in Maven, Gradle, Flutter Gradle; example POMs set `<contractbroker.skip>false</contractbroker.skip>`; `-Dcontractbroker.skip=true` in CI example builds is still valid.
+- Step B (REQ-207 to REQ-210): `Check.PROVIDER_NOT_DEFINED` (WARN), `ExpectedFields` (previous definition vs current, `x-contract-expected` or `required` response fields), `@ContractExpected` (Java only), `VerifyRunner.checkPromises` (one extra GET of the own previous definition).
+- Step A (REQ-212 to REQ-214): `transport/chain.rs`, server `broker.crt` = leaf + authority, `issue::upload` with rollback, upload refused on the plain listener (403), subject fields.
+- Step D (REQ-215 to REQ-217): `navigation.rs` (pure), `web/navigation.rs`; changed time computed at read time from the last 10 versions (ADR-269 `api_state` table NOT built; debt).
+- Step E (REQ-220 test only): `deploy/local-stack/` (follow-up: image `mysql:latest` (verified on the registry; `mysql:26.10` did not exist); MySQL server cert for name `mysql` from the same authority via service `certificate-mysql`, copied by `mysql-tls` to account 999; broker URL `?ssl-ca=/run/contract-broker/tls/ca.crt`, VerifyIdentity kept, no code change, unit check in `provision.rs:an_address_of_another_machine_requires_verified_tls`; containers NOT run); `tests/broker/delivery.rs:the_local_stack_...`.
+- Waiting for the documenter: REQ-211 (needs `docs/usage-decoration.md`), REQ-219, REQ-221 to REQ-223 tests.
+- Requirement to test: REQ-207 `VerifyMojoTest`, `tests/broker/api.rs`; REQ-208 `ContractValidatorTest`; REQ-209 `ExpectedFieldsTest`; REQ-210 `ExpectedDataTest`, `VerifyMojoTest`; REQ-212 to REQ-214 `tests/broker/{certificate,security}.rs`, `chain.rs`; REQ-215 to REQ-217 `tests/broker/navigation.rs`, `navigation.rs`; REQ-218 `ConfigurationTest`, `GradleBuildIT`, `FlutterPluginTest`, `delivery.rs`; REQ-220 `delivery.rs`.
+- REQ-210 follow-up: `SchemaBuilder.isExpected` = `@ContractExpected` or any standard not-null (same list as `isRequiredConstraint`), both sides.
+- Debt: compose end-to-end run untested; `api_state` table; EXPECTED in the Dart library; `scripts/example-run.sh` relies on example POMs enabling the plugin.
 
 ## State 2.0.1 (implemented, final gate not yet run)
 

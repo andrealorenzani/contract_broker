@@ -10,7 +10,7 @@ use askama::Template;
 use axum::{
     Router,
     extract::Query,
-    extract::{Path, State},
+    extract::State,
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware,
     response::{Html, IntoResponse, Redirect, Response},
@@ -21,17 +21,18 @@ use chrono::{DateTime, Utc};
 use crate::{
     api::AppState,
     error::ApiError,
-    model::{ServiceName, Severity, TeamName},
+    model::{ServiceName, Severity},
     rights::Right,
     session::{self, Session},
     splash,
     store::{
         AuditEvent, AuditKind, Broker, DatabaseStatus, DatabaseView, EventKind, FailedRun,
-        FaultEvent, HISTORY_DEFAULT, ServiceInfo, Store, StoreError, TeamOverview,
+        FaultEvent, HISTORY_DEFAULT, ServiceInfo, Store, StoreError,
     },
     ui,
 };
 
+pub(crate) mod navigation;
 pub(crate) mod service;
 
 /// Policy of the pages that only read: their one script is the splash screen, their one picture
@@ -113,14 +114,6 @@ pub(crate) async fn menu<S: Broker>(store: &S, headers: &HeaderMap) -> Menu {
     }
 }
 
-#[derive(Template)]
-#[template(path = "teams.html")]
-struct TeamsPage {
-    database: DatabaseView,
-    menu: Menu,
-    teams: Vec<TeamOverview>,
-}
-
 /// The side menu of the teams: all of them, then each one.
 fn team_areas(menu: &Menu, current: Option<&str>) -> Vec<Area> {
     let all = Area {
@@ -143,122 +136,6 @@ async fn teams_menu<S: Broker>(store: &S, headers: &HeaderMap, current: Option<&
     let menu = menu(store, headers).await;
     let side = team_areas(&menu, current);
     menu.at("teams", side)
-}
-
-/// A service on the page of its team.
-pub(crate) struct TeamService {
-    pub(crate) name: String,
-    pub(crate) latest: Option<String>,
-}
-
-#[derive(Template)]
-#[template(path = "team.html")]
-pub(crate) struct TeamPage {
-    pub(crate) database: DatabaseView,
-    pub(crate) menu: Menu,
-    pub(crate) team: String,
-    pub(crate) services: Vec<TeamService>,
-    /// For who may assign services: those of other teams or of none, with their owner.
-    pub(crate) others: Option<Vec<(String, Option<String>)>>,
-}
-
-async fn teams_page<S: Broker>(State(state): State<AppState<S>>, headers: HeaderMap) -> Response {
-    if let Some(refused) = refusal(&state, &headers).await {
-        return private(refused);
-    }
-    let store = state.store.as_ref();
-    private(match store.teams().await {
-        Ok(mut teams) => {
-            teams.retain(|team| !team.removed);
-            let found = TeamsPage {
-                database: signed_in(store),
-                menu: teams_menu(store, &headers, None).await,
-                teams,
-            };
-            page(StatusCode::OK, &found)
-        }
-        Err(error) => failure(store, &error),
-    })
-}
-
-/// The services of a team with their latest version; nothing for an unknown or removed team.
-async fn team_services<S: Broker>(
-    store: &S,
-    name: &str,
-) -> Result<Option<Vec<TeamService>>, StoreError> {
-    let Some(team) = store
-        .teams()
-        .await?
-        .into_iter()
-        .find(|team| !team.removed && team.name == name)
-    else {
-        return Ok(None);
-    };
-    let mut services = Vec::new();
-    for name in team.services {
-        let latest = match ServiceName::new(name.as_str()) {
-            Ok(service) => store.versions(&service).await?.into_iter().next(),
-            Err(_) => None,
-        };
-        services.push(TeamService {
-            name,
-            latest: latest.map(|version| version.version),
-        });
-    }
-    Ok(Some(services))
-}
-
-async fn team_page<S: Broker>(
-    State(state): State<AppState<S>>,
-    Path(team): Path<String>,
-    headers: HeaderMap,
-) -> Response {
-    if let Some(refused) = refusal(&state, &headers).await {
-        return private(refused);
-    }
-    let store = state.store.as_ref();
-    let loaded = match TeamName::new(team.as_str()) {
-        Ok(_) => team_services(store, &team).await,
-        Err(_) => Ok(None),
-    };
-    let assigns = session::authenticate(store, &headers)
-        .await
-        .is_ok_and(|session| session.require(Right::AssignServices).is_ok());
-    let others = match &loaded {
-        Ok(Some(_)) if assigns => store.services().await.map(|all| {
-            Some(
-                all.into_iter()
-                    .filter(|service| service.team.as_deref() != Some(team.as_str()))
-                    .map(|service| (service.name, service.team))
-                    .collect(),
-            )
-        }),
-        _ => Ok(None),
-    };
-    private(match loaded.and_then(|services| Ok((services, others?))) {
-        Ok((Some(services), others)) => {
-            let found = TeamPage {
-                database: signed_in(store),
-                menu: teams_menu(store, &headers, Some(&team)).await,
-                team,
-                services,
-                others,
-            };
-            // Only this page of a team has a script.
-            if found.others.is_some() {
-                ui::scripted(&found)
-            } else {
-                page(StatusCode::OK, &found)
-            }
-        }
-        Ok((None, _)) => message(
-            signed_in(store),
-            menu(store, &headers).await,
-            StatusCode::NOT_FOUND,
-            "Unknown team",
-        ),
-        Err(error) => failure(store, &error),
-    })
 }
 
 #[derive(Template)]
@@ -549,8 +426,12 @@ pub fn routes<S: Broker>() -> Router<AppState<S>> {
         .route("/history/outages", get(outages_page::<S>))
         .route("/history/broken", get(broken_page::<S>))
         .route("/history/changes", get(changes_page::<S>))
-        .route("/teams", get(teams_page::<S>))
-        .route("/teams/{team}", get(team_page::<S>))
+        .route("/teams", get(navigation::teams_page::<S>))
+        .route("/teams/{team}", get(navigation::team_redirect))
+        .route(
+            "/apis/{service}/{api}",
+            get(navigation::endpoints_page::<S>),
+        )
         .merge(ui::routes())
         .layer(middleware::map_response(security_headers))
 }
@@ -582,7 +463,7 @@ pub(crate) fn page<T: Template>(status: StatusCode, template: &T) -> Response {
     }
 }
 
-fn failure<S: Store>(store: &S, error: &StoreError) -> Response {
+pub(crate) fn failure<S: Store>(store: &S, error: &StoreError) -> Response {
     tracing::error!(%error, "page failed");
     message(
         signed_in(store),

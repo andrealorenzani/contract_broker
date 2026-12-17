@@ -121,7 +121,7 @@ class VerifyMojoTest {
     return lines;
   }
 
-  // covers: REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-024, REQ-026, REQ-027, REQ-028
+  // covers: REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-024, REQ-026, REQ-027, REQ-028, REQ-207
   @Test
   void bothDirectionsAreCheckedReportedAndFailTheBuild() {
     MojoFailureException failure =
@@ -144,11 +144,11 @@ class VerifyMojoTest {
             "fail unresolved_call billing null null")) {
       assertTrue(lines.contains(expected), expected + " in " + lines);
     }
-    assertEquals(7, lines.size(), lines.toString());
-    // The provider nobody declared is external: listed once, without a finding.
+    assertEquals(8, lines.size(), lines.toString());
+    // The provider nobody defines is a warning (REQ-207), not a failure.
+    assertTrue(lines.stream().anyMatch(l -> l.startsWith("warn provider_not_defined billing ghost")));
     assertTrue(
-        maven.log.text().contains("external provider ghost are not validated"),
-        maven.log.text());
+        maven.log.text().contains("provider ghost is not defined"), maven.log.text());
     assertTrue(
         maven.log.text().contains("response.removed is read but the provider no longer has it"));
     assertEquals(
@@ -256,10 +256,13 @@ class VerifyMojoTest {
     goal.brokenContract = "warn";
     goal.execute();
     List<String> lines = findings(posted());
-    assertTrue(lines.stream().noneMatch(l -> l.contains("ghost")), lines.toString());
-    assertTrue(lines.stream().noneMatch(l -> l.contains("payments")), lines.toString());
+    for (String undefined : List.of("ghost", "payments")) {
+      assertTrue(
+          lines.stream().anyMatch(l -> l.startsWith("warn provider_not_defined billing " + undefined)),
+          lines.toString());
+    }
     assertTrue(lines.stream().anyMatch(l -> l.startsWith("warn broken_contract odd")));
-    assertTrue(maven.log.text().contains("payments are not validated"), maven.log.text());
+    assertTrue(maven.log.text().contains("provider payments is not defined"), maven.log.text());
     assertFalse(
         broker.lines().contains("GET /services/ghost/endpoints/resolve?environment=test"));
   }
@@ -417,9 +420,9 @@ class VerifyMojoTest {
     assertEquals(List.of(), broker.requests);
   }
 
-  // covers: REQ-188
+  // covers: REQ-188, REQ-207
   @Test
-  void aBuildThatCallsAProviderNobodyDeclaredPassesAndListsIt() throws Exception {
+  void aBuildThatCallsAProviderNobodyDeclaredPassesWithAWarning() throws Exception {
     VerifyMojo goal = goal();
     goal.brokenContract = "ignore";
     goal.unannotatedCall = "ignore";
@@ -429,9 +432,33 @@ class VerifyMojoTest {
     goal.execute();
     String log = maven.log.text();
     assertTrue(log.contains("undeclaredProvider has no effect"), log);
-    assertEquals(
-        1, log.split("external provider ghost are not validated", -1).length - 1, log);
-    assertTrue(findings(posted()).stream().noneMatch(l -> l.contains("ghost")), log);
+    assertEquals(1, log.split("provider ghost is not defined", -1).length - 1, log);
+    assertTrue(
+        findings(posted()).stream().anyMatch(l -> l.startsWith("warn provider_not_defined")), log);
+  }
+
+  // covers: REQ-210
+  @Test
+  void aFieldFlaggedExpectedByThePreviousVersionMustStay() throws Exception {
+    broker.answer(
+        "GET /services/billing/endpoints/resolve?environment=test", 200,
+        resolved(
+            "billing",
+            """
+            {"openapi":"3.0.3","paths":{"/invoices/{id}":{"get":{"responses":{"200":{"content":
+             {"application/json":{"schema":{"type":"object","properties":{
+               "id":{"type":"integer"},"currency":{"type":"string","x-contract-expected":true}}}}}}}}}}}
+            """));
+    VerifyMojo goal = goal();
+    goal.unannotatedCall = "ignore";
+    goal.unresolvedCall = "ignore";
+    MojoFailureException failure = assertThrows(MojoFailureException.class, goal::execute);
+    assertTrue(failure.getMessage().contains("problem(s)"), failure.getMessage());
+    assertTrue(
+        findings(posted()).stream().anyMatch(l -> l.startsWith("fail broken_contract billing billing")),
+        findings(posted()).toString());
+    assertTrue(
+        maven.log.text().contains("response.currency is flagged EXPECTED"), maven.log.text());
   }
 
   // covers: REQ-188, REQ-019
@@ -457,9 +484,9 @@ class VerifyMojoTest {
             "fail broken_contract billing mail POM file")) {
       assertTrue(lines.contains(expected), expected + " in " + lines);
     }
-    assertEquals(3, lines.size(), lines.toString());
+    assertEquals(4, lines.size(), lines.toString());
     assertTrue(maven.log.text().contains("not a name.json is not named"), maven.log.text());
-    assertTrue(maven.log.text().contains("external provider ghost are not validated"));
+    assertTrue(maven.log.text().contains("provider ghost is not defined"));
 
     // A file declared one by one wins over the folder.
     Files.writeString(directory.resolve("moved.yaml"), swagger("/payments"));

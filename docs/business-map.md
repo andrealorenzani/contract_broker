@@ -34,8 +34,8 @@ Example: service A declares `@ContractServiceName("BookingEngine")` in its main 
 
 ## API page (0.4.0)
 
-- REQ-076 (implemented): The menu API shows the endpoint definitions of every registered service: for each service its latest published version and team, and for each endpoint the HTTP method, the path and the operation summary, with a link to the service's full OpenAPI document. The page is shown to readers, writers and administrators (REQ-007).
-- REQ-077 (implemented): Clicking a service on the map opens the API page filtered to that service. The API page filters are: service, team, HTTP method, text in the path, and version (the latest by default). The filters combine together.
+- REQ-076 (implemented): The REST route `/api/v1/endpoints` gives the endpoint definitions of every registered service (since 2.1.0 the API page is a table of the APIs, REQ-216, and the endpoint list of an API is in the team tree, REQ-217): for each service its latest published version and team, and for each endpoint the HTTP method, the path and the operation summary, with a link to the service's full OpenAPI document. It is open to readers, writers and administrators (REQ-007).
+- REQ-077 (implemented): Since 2.1.0 the API page has no filters (REQ-216): the filters of 0.4.0 (service, team, HTTP method, text in the path, version) are removed. The endpoints of one service are reached from the team tree (REQ-215, REQ-217).
 
 ## Decisions
 
@@ -67,9 +67,13 @@ Example: service A declares `@ContractServiceName("BookingEngine")` in its main 
 
 ## Requirements (1.2.0)
 
-- REQ-187 (implemented): The service section of the API reference (REQ-167) shows four buttons, styled as the action buttons of the service page (REQ-168), in place of links: `Service page`, `On the map`, `Endpoint list` and `Full document (JSON)`. They open the same targets as the links: the service page, the map filtered to the service, the API page filtered to the service (REQ-077) and the full OpenAPI document (REQ-076). Accepted when a test of the reference page finds the four buttons and no link with these labels.
+- REQ-187 (implemented): The service section of the API reference (REQ-167) shows four buttons, styled as the action buttons of the service page (REQ-168), in place of links: `Service page`, `On the map`, `Endpoint list` and `Full document (JSON)`. They open the same targets as the links: the service page, the map filtered to the service, the endpoint list (`/teams?service=<name>#service-<name>`, the team tree on the service; REQ-077 names the API page `/api`, which since 2.1.0 lists every API without a filter) and the full OpenAPI document (REQ-076). Accepted when a test of the reference page finds the four buttons and no link with these labels.
 - REQ-193 (implemented): The API menu has an `Add external API` button that imports Swagger or OpenAPI definitions from the browser in one step: one file, many files, or a selected folder. Swagger 2.0 files are accepted and converted by the broker, with the same result as the build's conversion; OpenAPI 3.0 and 3.1 files are accepted, in JSON or YAML. Each file becomes the definition of the service named by the file name without its extension, in the version the user picks, replacing the stored definition of that service in that version; before storing, the page lists each service and version it will replace and asks for confirmation. Any writer or administrator can import into any service, whether or not the broker has it yet; accounts belong to no team, so no team check applies. A file that is not a Swagger or OpenAPI definition is refused and named in the message; it is never skipped silently. Accepted when a test of the API page finds the button with that label, importing three files stores three definitions, a folder import stores every definition in it, a Swagger 2.0 file is stored as the converted OpenAPI document, a YAML file is accepted, a non-definition file is refused with its name shown.
 
 ## Decisions (1.2.0)
 
 - Owner's decision (REQ-193): any writer or administrator may import into any service, so a writer can replace the definition of a service of another team. The page's list of services and versions to replace, with its confirmation, is the only guard (MINOR).
+
+## Changed at PLAN 2.1.0
+
+- The API page becomes a table of all APIs (REQ-216) and each API opens its endpoint list with the callers of each endpoint (REQ-217). Superseded in part: the table and filters of REQ-076 and REQ-077, and the endpoint link of REQ-187. The map (REQ-055 to REQ-075) is unchanged. See [navigation](business-navigation.md).

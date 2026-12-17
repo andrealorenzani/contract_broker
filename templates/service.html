@@ -33,7 +33,7 @@
 <nav class="tiles" aria-label="Related pages">
   <a class="tile" href="/map?service={{ service }}"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><strong>On the map</strong><span>With its neighbours</span></a>
   {% if let Some(version) = &documented %}<a class="tile" href="/api/reference?service={{ service }}"><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg><strong>API reference</strong><span>Version {{ version }}</span></a>
-  {% else %}<a class="tile" href="/api?service={{ service }}"><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg><strong>Endpoints</strong><span>No API document yet</span></a>{% endif %}
+  {% else %}<a class="tile" href="/teams?service={{ service }}#service-{{ service }}"><svg class="icon" aria-hidden="true"><use href="#i-api"/></svg><strong>Endpoints</strong><span>No API document yet</span></a>{% endif %}
   <a class="tile" href="/history/outages?service={{ service }}"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg><strong>Outage history</strong><span>Faults and outages</span></a>
   <a class="tile" href="/history/broken?service={{ service }}"><svg class="icon" aria-hidden="true"><use href="#i-cross"/></svg><strong>Broken contracts</strong><span>Failed verifications</span></a>
   {% if let Some(team) = &team %}<a class="tile" href="/teams/{{ team }}"><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg><strong>Team {{ team }}</strong><span>Its other services</span></a>

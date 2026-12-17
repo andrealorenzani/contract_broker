@@ -114,6 +114,8 @@ public record Settings(
                 + "declares is treated as external.");
       }
       modes.put(Check.UNREACHABLE_BROKER, CheckMode.parse(options.unreachableBroker));
+      // Not a setting: a provider that nothing defines is a warning, never a failure.
+      modes.put(Check.PROVIDER_NOT_DEFINED, CheckMode.WARN);
       URI broker = BrokerAddress.parse(options.brokerUrl);
       if (BrokerAddress.isPlainLoopback(broker) && firstNote.getAsBoolean()) {
         log.info(

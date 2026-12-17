@@ -2,7 +2,7 @@ name: contract_broker_annotations
 description: >-
   The @ContractProvider annotation of contract_broker: it names the service that an API client of
   a Flutter or Dart app calls. No code runs in the app.
-version: 2.0.1
+version: 2.1.0
 repository: https://github.com/andrealorenzani/contract_broker
 issue_tracker: https://github.com/andrealorenzani/contract_broker/issues
 

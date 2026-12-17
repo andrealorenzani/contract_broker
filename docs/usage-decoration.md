@@ -104,3 +104,51 @@ A provider that is not a service of the broker can be given a Swagger file with 
 
 Path parameters are compared by position, not by name: `/users/{id}` and `/users/{userId}` describe the same path.
 
+## Verification rules: what must match
+
+A consumer and its provider do not have to match on every input and output. The rules (REQ-207 to REQ-210):
+
+- **Provider with no definition** (REQ-207): when a consumer calls a provider that has no definition in the broker, the check gives a WARNING for that provider, not a failed contract test. The build passes under the default mode, the build output names the provider, and the service page shows the warning. A broken contract with another provider still fails.
+- **Input, consumer side** (REQ-208): a consumer may omit optional input (parameters, headers, body fields). It must send every mandatory input item of the provider. An item is mandatory when the provider's definition requires it or when it carries one of the standard annotations listed below. A missing mandatory item is a broken contract, and the finding names the item.
+- **Output, consumer side** (REQ-208): a consumer may ignore the response data it does not read.
+- **Input, provider side** (REQ-209): a provider may remove input that no consumer sends.
+- **Output, provider side** (REQ-209): a provider may remove response data that no consumer reads or expects. Removing a field a consumer reads, or a field flagged EXPECTED, is a broken contract (REQ-025).
+
+### Flagging EXPECTED data
+
+Put `@ContractExpected` (from the `contract-annotations` library, package `name.andrealorenzani.contractbroker`) on a response field, a getter or a record component. Both sides use it:
+
+- on the **provider**, it promises that the data is always returned: removing the field in a later version breaks the contract;
+- on the **consumer**, it says that the data is needed: the provider must keep it.
+
+The annotation is kept in the compiled classes only and has no effect at run time.
+
+```java
+public record Booking(
+    @ContractExpected String bookingId,
+    @ContractExpected Guest guest,
+    String note) {}
+```
+
+Here `note` is optional: a consumer may leave it out of its reads, and a provider may remove it.
+
+### Standard annotations
+
+The plugin also reads the standard not-null annotations, so that a team does not need to add `@ContractExpected` to a field that already carries one. The list is fixed; any other annotation is not read as mandatory or expected:
+
+| Annotation | Read as |
+|---|---|
+| `jakarta.validation.constraints.NotNull`, `NotBlank`, `NotEmpty` | EXPECTED on both sides, and a mandatory input item |
+| `javax.validation.constraints.NotNull`, `NotBlank`, `NotEmpty` | EXPECTED on both sides, and a mandatory input item |
+| `org.jetbrains.annotations.NotNull` | EXPECTED on both sides, and a mandatory input item |
+| `org.springframework.lang.NonNull` | EXPECTED on both sides, and a mandatory input item |
+| `javax.annotation.Nonnull` (JSR-305) | EXPECTED on both sides, and a mandatory input item |
+
+A standard annotation is EXPECTED data on both sides: the provider keeps that response field, and the consumer must send that input item. `@ContractExpected` is the same flag for any other field.
+
+```java
+public record BookingRequest(
+    @NotNull String bookingId,   // a consumer must send it
+    String comment) {}           // a consumer may omit it
+```
+

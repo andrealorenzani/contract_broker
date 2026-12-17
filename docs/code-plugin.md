@@ -62,7 +62,7 @@ Design: [architecture of the plugin](architecture-plugin.md). Group id: `name.an
 | `externalSwaggerDirectory` | `contractbroker.externalSwaggerDirectory` | none; a folder inside the project, each `.json`, `.yaml` or `.yml` file named after its provider; `externalSwaggers` wins over it |
 | `undeclaredProvider` | `contractbroker.undeclaredProvider` | retired: ignored with a warning |
 | `timeoutSeconds` | `contractbroker.timeoutSeconds` | 30 |
-| `skip` | `contractbroker.skip` | `false` |
+| `skip` | `contractbroker.skip` | `true`: every plugin is off until the build sets it to `false` (REQ-218); the example POMs do it in their properties |
 | `caCertificate` | `contractbroker.caCertificate` or `CONTRACTBROKER_CA_CERTIFICATE` | none; PEM or DER files, comma separated, trusted besides the JDK's authorities, relative to the project (two while an authority is replaced) |
 
 The team token comes from `-Dcontractbroker.token`, from a property of the Maven settings, or from the environment variable `CONTRACTBROKER_TOKEN`; a token written in a POM stops the build. Writes need it: `publish` fails without it, `verify` runs and warns that the results are not sent.

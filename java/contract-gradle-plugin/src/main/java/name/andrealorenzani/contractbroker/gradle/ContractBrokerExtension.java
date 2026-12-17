@@ -62,4 +62,10 @@ public abstract class ContractBrokerExtension {
 
   /** CA certificate files, separated by commas, trusted besides those of the JDK. */
   public abstract Property<String> getCaCertificate();
+
+  /**
+   * Switches both tasks off when true, which is the default; the build sets it to false (property
+   * {@code contractbroker.skip}) to publish and verify.
+   */
+  public abstract Property<Boolean> getSkip();
 }

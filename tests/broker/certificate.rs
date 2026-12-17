@@ -464,3 +464,196 @@ async fn a_client_that_trusts_the_authority_connects_by_the_given_names_only() {
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+/// A root, an intermediate signed by it and a server certificate signed by the intermediate, as
+/// PEM files in `folder`: `root.crt`, `intermediate.crt`, `leaf.crt`, `leaf.key`.
+fn three_levels(folder: &Path) {
+    use rcgen::{
+        BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair, KeyUsagePurpose,
+    };
+    let authority = |name: &str| {
+        let mut params = CertificateParams::default();
+        params.distinguished_name.push(DnType::CommonName, name);
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        params
+    };
+    let root_key = KeyPair::generate().unwrap();
+    let root_params = authority("chain root");
+    let root = root_params.clone().self_signed(&root_key).unwrap();
+    let root_issuer = rcgen::Issuer::new(root_params, root_key);
+    let middle_key = KeyPair::generate().unwrap();
+    let middle_params = authority("chain intermediate");
+    let middle = middle_params
+        .clone()
+        .signed_by(&middle_key, &root_issuer)
+        .unwrap();
+    let middle_issuer = Issuer::new(middle_params, middle_key);
+    let leaf_key = KeyPair::generate().unwrap();
+    let leaf = CertificateParams::new(vec!["localhost".to_owned()])
+        .unwrap()
+        .signed_by(&leaf_key, &middle_issuer)
+        .unwrap();
+    for (name, content) in [
+        ("root.crt", root.pem()),
+        ("intermediate.crt", middle.pem()),
+        ("leaf.crt", leaf.pem()),
+        ("leaf.key", leaf_key.serialize_pem()),
+    ] {
+        std::fs::write(folder.join(name), content).unwrap();
+    }
+    // The server refuses a key that other accounts can read.
+    std::fs::set_permissions(
+        folder.join("leaf.key"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )
+    .unwrap();
+}
+
+/// Serves a hello on a TLS 1.3 listener with the pair, and asks it as a client that trusts only
+/// `root`.
+async fn connects_trusting_only(root: &Path, certificate: &Path, key: &Path) -> bool {
+    let mode = transport::prepare(Some(certificate), Some(key)).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let router = Router::new().route("/", get(async || "hello"));
+    let server = tokio::spawn(transport::serve(
+        listener,
+        router,
+        mode,
+        Limits::default(),
+        async {
+            let _ = stopped.await;
+        },
+    ));
+    let tcp = TcpStream::connect(address).await.unwrap();
+    let name = ServerName::try_from("localhost".to_owned()).unwrap();
+    let connected = client_trusting(root).connect(name, tcp).await.is_ok();
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    connected
+}
+
+// covers: REQ-212
+#[tokio::test]
+async fn the_server_sends_its_whole_chain_so_a_client_that_trusts_only_the_root_connects() {
+    let folder = TempDir::new("cert-chain");
+    three_levels(folder.path());
+    let path = |name: &str| folder.path().join(name);
+    let text = |name: &str| std::fs::read_to_string(path(name)).unwrap();
+    // The server certificate alone is not enough: the client lacks the intermediate.
+    std::fs::write(path("alone.crt"), text("leaf.crt")).unwrap();
+    assert!(
+        !connects_trusting_only(&path("root.crt"), &path("alone.crt"), &path("leaf.key")).await
+    );
+    let alone = transport::chain::assess(text("alone.crt").as_bytes()).unwrap();
+    assert!(!alone.complete, "{alone:?}");
+    // With the intermediate, and with the root as well, the path is built from what is sent.
+    for (name, parts, certificates) in [
+        ("partial.crt", vec!["leaf.crt", "intermediate.crt"], 2),
+        (
+            "full.crt",
+            vec!["leaf.crt", "intermediate.crt", "root.crt"],
+            3,
+        ),
+    ] {
+        let content: String = parts.iter().map(|part| text(part)).collect();
+        std::fs::write(path(name), content).unwrap();
+        assert!(
+            connects_trusting_only(&path("root.crt"), &path(name), &path("leaf.key")).await,
+            "{name}"
+        );
+        let status = transport::chain::assess(text(name).as_bytes()).unwrap();
+        assert_eq!(status.certificates, certificates);
+        assert_eq!(status.complete, certificates == 3, "{status:?}");
+    }
+}
+
+// covers: REQ-212
+#[tokio::test]
+async fn the_command_writes_the_server_certificate_followed_by_its_authority() {
+    let folder = TempDir::new("cert-command-chain");
+    run(folder.path(), &[]).await.unwrap();
+    let tls = folder.path().join("tls");
+    let server = std::fs::read_to_string(tls.join("broker.crt")).unwrap();
+    let authority = std::fs::read_to_string(tls.join("ca.crt")).unwrap();
+    assert!(
+        server.ends_with(&authority),
+        "the authority follows the server certificate"
+    );
+    let status = transport::chain::assess(server.as_bytes()).unwrap();
+    assert!(
+        (status.certificates, status.complete) == (2, true),
+        "{status:?}"
+    );
+    // The pair loads as it is, and a client that trusts the authority file connects.
+    assert!(
+        connects_trusting_only(
+            &tls.join("ca.crt"),
+            &tls.join("broker.crt"),
+            &tls.join("broker.key")
+        )
+        .await
+    );
+    // A renewal that keeps the authority writes the chain again.
+    run(folder.path(), &["--force"]).await.unwrap();
+    let again = std::fs::read_to_string(tls.join("broker.crt")).unwrap();
+    assert!(again.ends_with(&authority) && again != server);
+}
+
+/// The upload function puts the previous files back when the reload fails (REQ-214).
+// covers: REQ-214
+#[test]
+fn a_failed_reload_puts_the_previous_files_back() {
+    let folder = TempDir::new("cert-rollback");
+    let files = transport::issue::SetFiles::in_folder(&folder.path().join("tls"));
+    let now = time::OffsetDateTime::now_utc();
+    transport::issue::write_set(&files, &[], 30, now, false).unwrap();
+    let (before_certificate, before_key) = (
+        std::fs::read(&files.certificate).unwrap(),
+        std::fs::read(&files.key).unwrap(),
+    );
+    let key = rcgen::KeyPair::generate().unwrap();
+    let certificate = rcgen::CertificateParams::new(vec!["new.example".to_owned()])
+        .unwrap()
+        .self_signed(&key)
+        .unwrap();
+    let error = transport::issue::upload(
+        &files,
+        &certificate.pem(),
+        &key.serialize_pem(),
+        None,
+        now,
+        || Err("the listener refused it".to_owned()),
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("previous certificate is back"),
+        "{error}"
+    );
+    assert!(
+        error.to_string().contains("the listener refused it"),
+        "{error}"
+    );
+    assert_eq!(
+        std::fs::read(&files.certificate).unwrap(),
+        before_certificate
+    );
+    assert_eq!(std::fs::read(&files.key).unwrap(), before_key);
+    // When the reload works the new files stay.
+    transport::issue::upload(
+        &files,
+        &certificate.pem(),
+        &key.serialize_pem(),
+        None,
+        now,
+        || Ok(()),
+    )
+    .unwrap();
+    assert!(
+        std::fs::read_to_string(&files.certificate)
+            .unwrap()
+            .starts_with(certificate.pem().trim())
+    );
+}

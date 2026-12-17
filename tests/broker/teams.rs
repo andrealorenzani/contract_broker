@@ -106,7 +106,7 @@ async fn a_registration_creates_claims_or_refuses() {
     assert_eq!(map["services"][2]["team"], "blue", "{map}");
 }
 
-// covers: REQ-006, REQ-073
+// covers: REQ-006, REQ-073, REQ-215
 #[tokio::test]
 async fn teams_are_listed_with_their_services_and_have_pages_and_a_menu() {
     let app = App::new().await;
@@ -146,20 +146,25 @@ async fn teams_are_listed_with_their_services_and_have_pages_and_a_menu() {
     assert_eq!(all.status, StatusCode::OK);
     assert!(all.text.contains("href=\"/teams/blue\""), "{}", all.text);
     assert!(!all.text.contains("gone"), "{}", all.text);
-    let team = page(&app, &reader, "/teams/red").await;
+    // The team page is the tree with that team open (REQ-215 supersedes REQ-073).
+    let moved = page(&app, &reader, "/teams/red").await;
+    assert_eq!(moved.status, StatusCode::SEE_OTHER);
+    assert_eq!(moved.headers[header::LOCATION], "/teams?team=red#team-red");
+    let tree = page(&app, &reader, "/teams?team=red").await;
     for text in [
-        "Team red",
+        "<details class=\"node\" id=\"team-red\" open>",
         "href=\"/services/billing\"",
-        "2.1",
+        "version 2.1",
         "href=\"/services/audit\"",
-        "href=\"/api?service=billing\"",
+        "href=\"/apis/billing/billing\"",
     ] {
-        assert!(team.text.contains(text), "{text}: {}", team.text);
+        assert!(tree.text.contains(text), "{text}: {}", tree.text);
     }
-    for path in ["/teams/gone", "/teams/nobody", "/teams/a%20b"] {
-        let reply = page(&app, &reader, path).await;
-        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
-    }
+    assert!(
+        !tree.text.contains("id=\"team-blue\" open"),
+        "{}",
+        tree.text
+    );
 
     // The menu: Teams before Map, the team names in it, the user name linking to the account.
     let home = page(&app, &reader, "/").await.text;
@@ -188,7 +193,7 @@ async fn teams_are_listed_with_their_services_and_have_pages_and_a_menu() {
     );
 }
 
-// covers: REQ-007, REQ-076, REQ-077
+// covers: REQ-007, REQ-076
 #[tokio::test]
 async fn endpoints_are_listed_with_filters_that_combine_and_a_limit() {
     let app = App::new().await;
@@ -276,11 +281,20 @@ async fn endpoints_are_listed_with_filters_that_combine_and_a_limit() {
     assert_eq!(full["endpoints"].as_array().unwrap().len(), 1000);
     assert_eq!(full["truncated"], true);
 
+    // The page is a table with no filter (REQ-216 supersedes REQ-077); the rows are in navigation.rs.
     let reader = app.signed_in("rita", Role::Reader).await;
     let shown = page(&app, &reader, "/api?service=billing").await;
     assert_eq!(shown.status, StatusCode::OK);
+    assert!(
+        shown.text.contains("<th>Last changed</th>"),
+        "{}",
+        shown.text
+    );
     for field in ["service", "team", "method", "path", "version"] {
-        assert!(shown.text.contains(&format!("name=\"{field}\"")), "{field}");
+        assert!(
+            !shown.text.contains(&format!("name=\"{field}\"")),
+            "{field}"
+        );
     }
 }
 
@@ -390,7 +404,7 @@ async fn teams_and_history_list_their_areas_in_a_side_menu() {
     let admin = app.signed_in("chief", Role::Admin).await;
     let current = |path: &str| format!("<a href=\"{path}\" aria-current=\"page\">");
 
-    for path in ["/teams", "/teams/red", "/teams/blue"] {
+    for path in ["/teams"] {
         let text = page(&app, &reader, path).await.text;
         assert!(text.contains("class=\"side\""), "{path}: {text}");
         assert!(text.contains(&current(path)), "{path}: {text}");
@@ -520,15 +534,14 @@ async fn an_administrator_moves_a_service_and_a_removal_takes_the_services() {
         app.browse(browser, Method::PUT, &path, Some(json!({"team": team})))
             .await
     };
-    // Only an administrator gets the form on the team page, and only its page has a script.
-    let seen = page(&app, &writer, "/teams/blue").await;
-    assert!(!seen.text.contains("assign-service"), "{}", seen.text);
+    // Only an administrator gets the form in the tree, and only then has the page a script.
+    let seen = page(&app, &writer, "/teams").await;
+    assert!(!seen.text.contains("move-service"), "{}", seen.text);
     assert!(!seen.text.contains("/static/app.js"), "{}", seen.text);
-    let seen = page(&app, &admin, "/teams/blue").await;
+    let seen = page(&app, &admin, "/teams").await;
     for text in [
-        "id=\"assign-service\"",
-        "data-team=\"blue\"",
-        "billing (red)",
+        "class=\"move-service\" data-service=\"billing\"",
+        "<option>blue</option>",
         "<script src=\"/static/app.js\" defer></script>",
     ] {
         assert!(seen.text.contains(text), "{text}: {}", seen.text);

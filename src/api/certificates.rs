@@ -27,13 +27,18 @@ use crate::{
     error::ApiError,
     rights::Right,
     store::Broker,
-    transport::issue::{DEFAULT_DAYS, day},
+    transport::{
+        chain,
+        issue::{DEFAULT_DAYS, day},
+        local_cert::Subject,
+    },
 };
 
 pub(super) fn routes<S: Broker>() -> Router<AppState<S>> {
     Router::new()
         .route("/admin/certificates", get(status::<S>).post(make::<S>))
         .route("/admin/certificates/renew", post(renew::<S>))
+        .route("/admin/certificates/upload", post(upload::<S>))
         .route("/admin/certificates/authority", get(authority::<S>))
         .route("/admin/certificates/reload", post(reload::<S>))
 }
@@ -58,9 +63,15 @@ async fn status<S: Broker>(
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetBody {
+    /// Host names and addresses; the first is the common name. At least one to make a set.
     #[serde(default)]
     names: Vec<String>,
     days: Option<u32>,
+    organization: Option<String>,
+    unit: Option<String>,
+    country: Option<String>,
+    state: Option<String>,
+    city: Option<String>,
 }
 
 async fn write<S: Broker>(
@@ -71,10 +82,32 @@ async fn write<S: Broker>(
     renew: bool,
 ) -> ApiResult<Json<Value>> {
     let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
-    let SetBody { names, days } = read_input(body, BODY_LIMIT).await?;
+    let SetBody {
+        names,
+        days,
+        organization,
+        unit,
+        country,
+        state: province,
+        city,
+    } = read_input(body, BODY_LIMIT).await?;
+    // A new set needs a name to be for; a renewal keeps the current ones when none is given.
+    if !renew && names.iter().all(|name| name.trim().is_empty()) {
+        return Err(ApiError::Invalid(
+            "give at least one host name or IP address the certificate is for".into(),
+        ));
+    }
+    let subject = Subject {
+        organization,
+        unit,
+        country,
+        state: province,
+        city,
+    };
     let written = control(&state)?
         .write_certificates(
             &names,
+            &subject,
             days.unwrap_or(DEFAULT_DAYS),
             renew,
             &actor(&session),
@@ -108,6 +141,42 @@ async fn renew<S: Broker>(
     write(state, headers, uri, body, true).await
 }
 
+/// An uploaded set: PEM text, no multipart.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UploadBody {
+    certificate: String,
+    key: String,
+    chain: Option<String>,
+}
+
+/// Room for the three fields and the JSON around them (REQ-214).
+const UPLOAD_LIMIT: usize = 256 * 1024;
+
+/// Replaces the server certificate and key by uploaded ones. The key crosses the wire only on the
+/// HTTPS listener: the plain loopback listener refuses this route before it gets here.
+async fn upload<S: Broker>(
+    State(state): State<AppState<S>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Body,
+) -> ApiResult<Json<Value>> {
+    let session = writer(&state, &headers, &uri, Right::ViewSettings).await?;
+    let UploadBody {
+        certificate,
+        key,
+        chain: chain_file,
+    } = read_input(body, UPLOAD_LIMIT).await?;
+    let done = control(&state)?
+        .upload_certificate(&certificate, &key, chain_file.as_deref(), &actor(&session))
+        .await?;
+    tracing::info!(actor = session.username(), "certificate uploaded");
+    Ok(Json(json!({
+        "validUntil": day(done.ends),
+        "chain": done.chain,
+    })))
+}
+
 /// The certificate of the authority, which clients trust. Its key has no route.
 async fn authority<S: Broker>(
     State(state): State<AppState<S>>,
@@ -118,7 +187,10 @@ async fn authority<S: Broker>(
     let missing = || ApiError::NotFound("there is no authority certificate yet".into());
     let pem = std::fs::read_to_string(&files.ca).map_err(|_| missing())?;
     // Only certificate blocks leave the broker, even if the file holds more.
-    let certificate = certificate_blocks(&pem).ok_or_else(missing)?;
+    let certificate = chain::certificate_blocks(&pem).concat();
+    if certificate.is_empty() {
+        return Err(missing());
+    }
     Ok((
         [
             (header::CONTENT_TYPE, "application/x-pem-file"),
@@ -130,18 +202,6 @@ async fn authority<S: Broker>(
         certificate,
     )
         .into_response())
-}
-
-fn certificate_blocks(pem: &str) -> Option<String> {
-    const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
-    const END: &str = "-----END CERTIFICATE-----";
-    let blocks: String = pem
-        .split(BEGIN)
-        .skip(1)
-        .filter_map(|part| part.split_once(END))
-        .map(|(content, _)| format!("{BEGIN}{content}{END}\n"))
-        .collect();
-    (!blocks.is_empty()).then_some(blocks)
 }
 
 /// Reads the certificate and key from their files again, without a restart. There is no
@@ -157,19 +217,4 @@ async fn reload<S: Broker>(
         .await?;
     tracing::info!(actor = session.username(), "certificate reloaded");
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // covers: REQ-152
-    #[test]
-    fn only_certificate_blocks_are_served() {
-        let mixed = "-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----\n\
-                     -----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----\n";
-        let served = certificate_blocks(mixed).unwrap();
-        assert!(served.contains("abc") && !served.contains("secret"));
-        assert!(certificate_blocks("nothing").is_none());
-    }
 }

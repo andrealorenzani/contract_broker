@@ -439,7 +439,7 @@ async fn an_administrator_makes_renews_and_downloads_the_certificates_on_the_pag
 
     // A second set is refused and changes nothing; a renewal keeps the names and the
     // authority that is still good.
-    let again = call(Method::POST, "", Some(json!({}))).await;
+    let again = call(Method::POST, "", Some(json!({"names": ["broker.example"]}))).await;
     assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.text);
     assert_eq!(
         (read("ca.crt"), read("broker.crt")),
@@ -478,6 +478,241 @@ async fn an_administrator_makes_renews_and_downloads_the_certificates_on_the_pag
         );
     }
     assert!(!events.concat().contains("PRIVATE"));
+}
+
+/// An app whose settings file is in a folder of its own, so that the certificate routes work.
+async fn certificate_app(name: &str) -> (App, crate::support::Browser, TempDir) {
+    let app = App::new().await;
+    let admin = app.signed_in("chief", Role::Admin).await;
+    let folder = TempDir::new(name);
+    let backend = Backend::connected(app.db.store.clone());
+    let context = Context {
+        path: Some(folder.path().join("settings.toml")),
+        ..Context::default()
+    };
+    let control = Control::new(context, backend.clone(), pool_settings(), None);
+    let state = AppState {
+        control: Some(Arc::new(control)),
+        ..AppState::new(backend, DEFAULT_BODY_LIMIT)
+    };
+    let app = App {
+        router: api::router(state, Duration::from_secs(30)),
+        ..app
+    };
+    (app, admin, folder)
+}
+
+/// A self-signed certificate and its key, from `days` ago to `days` ahead.
+fn made(days: i64) -> (String, String) {
+    let key = rcgen::KeyPair::generate().unwrap();
+    let mut params = rcgen::CertificateParams::new(vec!["upload.example".to_owned()]).unwrap();
+    params.not_before = time::OffsetDateTime::now_utc() - time::Duration::days(days.abs() + 1);
+    params.not_after = time::OffsetDateTime::now_utc() + time::Duration::days(days);
+    (params.self_signed(&key).unwrap().pem(), key.serialize_pem())
+}
+
+// covers: REQ-213
+#[tokio::test]
+async fn the_form_needs_a_host_name_and_the_optional_fields_reach_the_certificate() {
+    let (app, admin, folder) = certificate_app("cert-form").await;
+    let make = async |body: Value| {
+        app.browse(
+            &admin,
+            Method::POST,
+            "/api/v1/admin/certificates",
+            Some(body),
+        )
+        .await
+    };
+    for empty in [json!({}), json!({"names": []}), json!({"names": [" "]})] {
+        let refused = make(empty).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            refused.text
+        );
+        assert!(
+            refused.text.contains("at least one host name"),
+            "{}",
+            refused.text
+        );
+    }
+    assert!(!folder.path().join("tls/ca.crt").exists());
+    let bad_country = make(json!({"names": ["a.example"], "country": "Italy"})).await;
+    assert_eq!(bad_country.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        bad_country.text.contains("two-letter"),
+        "{}",
+        bad_country.text
+    );
+    // Only the host names and the days are mandatory.
+    let plain = make(json!({"names": ["only.example"]})).await;
+    assert_eq!(plain.status, StatusCode::CREATED, "{}", plain.text);
+    std::fs::remove_dir_all(folder.path().join("tls")).unwrap();
+    let full = make(json!({
+        "names": ["full.example", "10.0.0.7"], "days": 90, "organization": "Example Org",
+        "unit": "Platform", "country": "it", "state": "Lazio", "city": "Rome"
+    }))
+    .await;
+    assert_eq!(full.status, StatusCode::CREATED, "{}", full.text);
+    let pem = std::fs::read_to_string(folder.path().join("tls/broker.crt")).unwrap();
+    let (_, block) = x509_parser::pem::parse_x509_pem(pem.as_bytes()).unwrap();
+    let certificate = block.parse_x509().unwrap();
+    let subject = certificate.subject().to_string();
+    for part in [
+        "O=Example Org",
+        "OU=Platform",
+        "C=IT",
+        "ST=Lazio",
+        "L=Rome",
+        "CN=full.example",
+    ] {
+        assert!(subject.contains(part), "{part} in {subject}");
+    }
+    // A renewal keeps the optional fields it is not given again.
+    let renewed = app
+        .browse(
+            &admin,
+            Method::POST,
+            "/api/v1/admin/certificates/renew",
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(renewed.status, StatusCode::OK, "{}", renewed.text);
+    let pem = std::fs::read_to_string(folder.path().join("tls/broker.crt")).unwrap();
+    let (_, block) = x509_parser::pem::parse_x509_pem(pem.as_bytes()).unwrap();
+    assert!(
+        block
+            .parse_x509()
+            .unwrap()
+            .subject()
+            .to_string()
+            .contains("O=Example Org")
+    );
+}
+
+// covers: REQ-214, REQ-212
+#[tokio::test]
+async fn an_upload_is_accepted_when_it_matches_and_refused_with_its_reason_otherwise() {
+    let (app, admin, folder) = certificate_app("cert-upload").await;
+    let upload = async |body: Value| {
+        app.browse(
+            &admin,
+            Method::POST,
+            "/api/v1/admin/certificates/upload",
+            Some(body),
+        )
+        .await
+    };
+    let (certificate, key) = made(60);
+    let (other_certificate, other_key) = made(60);
+    let tls = folder.path().join("tls");
+    let refusals = [
+        (
+            json!({"certificate": certificate, "key": other_key}),
+            "does not belong",
+        ),
+        (
+            json!({"certificate": other_certificate, "key": key}),
+            "does not belong",
+        ),
+        (
+            json!({"certificate": certificate, "key": "nothing"}),
+            "cannot be read",
+        ),
+        (json!({"certificate": "nothing", "key": key}), "no readable"),
+        (
+            json!({"certificate": certificate, "key": key, "chain": "junk"}),
+            "chain file",
+        ),
+    ];
+    for (body, reason) in refusals {
+        let reply = upload(body).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            reply.text
+        );
+        assert!(reply.text.contains(reason), "{reason}: {}", reply.text);
+        assert!(!reply.text.contains("PRIVATE"), "{}", reply.text);
+        assert!(
+            !tls.join("broker.crt").exists(),
+            "nothing is written when refused"
+        );
+    }
+    let (old_certificate, old_key) = made(-1);
+    let expired = upload(json!({"certificate": old_certificate, "key": old_key})).await;
+    assert_eq!(expired.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(expired.text.contains("expired on"), "{}", expired.text);
+    let accepted = upload(json!({"certificate": certificate, "key": key})).await;
+    assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.text);
+    assert!(!accepted.text.contains("PRIVATE"), "{}", accepted.text);
+    // A self-signed certificate is its own root: complete. One more block would not be.
+    assert_eq!(
+        accepted.json()["chain"]["complete"],
+        true,
+        "{}",
+        accepted.text
+    );
+    let stored = std::fs::read_to_string(tls.join("broker.crt")).unwrap();
+    assert_eq!(stored.trim(), certificate.trim());
+    assert!(
+        std::fs::read_to_string(tls.join("broker.key"))
+            .unwrap()
+            .contains("PRIVATE")
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(tls.join("broker.key"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    let shown = app
+        .browse(&admin, Method::GET, "/api/v1/admin/certificates", None)
+        .await;
+    let set = &shown.json()["set"];
+    assert_eq!(set["chain"]["certificates"], 1, "{set}");
+    // The authority file is offered only for an authority the broker made.
+    assert_eq!(set["authoritySignsServer"], false, "{set}");
+    assert_eq!(set["authorityFile"], false, "{set}");
+    // The key is never in the audit history.
+    let events = app.db.store.audit_events(None, None, 20).await.unwrap();
+    let said: Vec<String> = events.into_iter().filter_map(|e| e.new).collect();
+    assert!(
+        said.iter().any(|text| text.starts_with("upload:")),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|text| text.starts_with("upload failed")),
+        "{said:?}"
+    );
+    assert!(!said.concat().contains("PRIVATE"));
+}
+
+// covers: REQ-214
+#[tokio::test]
+async fn the_plain_listener_never_takes_a_key() {
+    let hello = Router::new().route(
+        "/api/v1/admin/certificates/upload",
+        axum::routing::post(async || "stored"),
+    );
+    let address: SocketAddr = "127.0.0.1:8081".parse().unwrap();
+    let router = transport::plain_router(hello, address, HostNames::default());
+    let reply = router
+        .oneshot(
+            Request::post("/api/v1/admin/certificates/upload")
+                .header("host", "127.0.0.1:8081")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reply.status(), StatusCode::FORBIDDEN);
 }
 
 // covers: REQ-090, REQ-093

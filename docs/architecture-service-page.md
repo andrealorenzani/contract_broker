@@ -25,7 +25,7 @@ Order on the page: header (name, team, alias, latest version, faulty badge, test
 
 ## API reference buttons (REQ-187)
 
-- The service section of `/api/reference` shows four buttons, styled as the service page's action buttons (ADR-234): `Service page`, `On the map`, `Endpoint list`, `Full document (JSON)`. They open the same targets as the links they replace: `/services/{service}`, `/map` filtered to the service, `/api?service=` filtered to the service (REQ-077), and the full OpenAPI document (REQ-076).
+- The service section of `/api/reference` shows four buttons, styled as the service page's action buttons (ADR-234): `Service page`, `On the map`, `Endpoint list`, `Full document (JSON)`. They open the same targets as the links they replace: `/services/{service}`, `/map` filtered to the service, `/teams?service=<name>#service-<name>`, the team tree on the service (REQ-077), and the full OpenAPI document (REQ-076).
 - No new route and no script; the test finds the four buttons and no link with these labels.
 
 ## Limits and NFR (1.2.0, assumptions)

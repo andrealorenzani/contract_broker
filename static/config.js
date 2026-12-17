@@ -192,9 +192,19 @@ async function showCertificates() {
   showCertificate(serving);
   byId("certificate-rows").replaceChildren(
     certificateRow("Authority", set.authority), certificateRow("Server certificate", set.server));
-  byId("download-authority").hidden = !set.authority;
+  byId("download-authority").hidden = !(set.authority && set.authorityKey && set.authoritySignsServer);
+  showChain(set.chain);
   byId("make-certificates").disabled = set.authorityFile;
   byId("renew-certificates").disabled = !(set.authorityFile && set.authorityKey);
+}
+
+// What the server certificate file holds: complete when it ends in a root (REQ-212).
+function showChain(chain) {
+  byId("chain-status").textContent = !chain ? ""
+    : chain.complete
+      ? "Chain complete: " + chain.certificates + " certificate(s) are sent to clients."
+      : "Chain incomplete: " + chain.certificates + " certificate(s), the last one is "
+        + chain.lastSubject + ", which is not a root. Renew, or upload the missing authorities.";
 }
 
 // The form of the certificates as the API takes it.
@@ -206,6 +216,10 @@ function certificateRequest() {
   };
   const days = form.elements.namedItem("days").value;
   if (days !== "") request.days = Number(days);
+  for (const name of ["organization", "unit", "country", "state", "city"]) {
+    const value = form.elements.namedItem(name).value.trim();
+    if (value !== "") request[name] = value;
+  }
   return request;
 }
 
@@ -390,21 +404,35 @@ if (byId("certificate-form")) {
   onSubmit(byId("certificate-form"), () => writeCertificates("/admin/certificates"));
   byId("renew-certificates").addEventListener("click", () => attempt(() =>
     writeCertificates("/admin/certificates/renew")));
+  // The text of the files is read here and sent as JSON, over HTTPS only.
+  const upload = byId("certificate-upload");
+  const readFile = (name) => {
+    const file = upload.elements.namedItem(name).files[0];
+    return file ? file.text() : Promise.resolve(undefined);
+  };
+  onSubmit(upload, async () => {
+    const [certificate, key, chain] = await Promise.all(["certificate", "key", "chain"].map(readFile));
+    const body = { certificate, key };
+    if (chain) body.chain = chain;
+    const done = await call("POST", "/admin/certificates/upload", body);
+    upload.reset();
+    await showCertificates();
+    say("Uploaded and reloaded, valid until " + done.validUntil + ".");
+  });
   attempt(() => showArea(showCertificates));
 }
 
-// The assignment form of a team page, shown to administrators.
-if (byId("assign-service")) {
-  const form = byId("assign-service");
-  const team = form.dataset.team;
+// The forms of the team tree that give a service to another team, shown to administrators.
+for (const form of document.querySelectorAll("form.move-service")) {
+  const service = form.dataset.service;
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const service = form.elements.namedItem("service").value;
+    const team = form.elements.namedItem("team").value;
     attempt(async () => {
       if (!confirm("Give " + service + " to the team " + team + "? Only this team will write it.")) return;
       csrfToken = (await call("GET", "/session")).csrf_token;
       await call("PUT", "/admin/services/" + segment(service) + "/team", { team });
-      location.reload();
+      location.assign("/teams?team=" + segment(team) + "#team-" + segment(team));
     });
   });
 }

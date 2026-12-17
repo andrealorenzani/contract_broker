@@ -21,6 +21,7 @@ pub mod launcher;
 pub mod map;
 pub mod mcp;
 pub mod model;
+pub mod navigation;
 pub mod resolve;
 pub mod retention;
 pub mod rights;

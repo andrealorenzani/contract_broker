@@ -17,8 +17,10 @@ mvn -f example/producer/pom.xml package -Dcontractbroker.skip=true
 mvn -f example/consumer/pom.xml package -Dcontractbroker.skip=true
 ```
 
-Every POM runs the `verify` and `publish` goals in `package`, and these need a running broker.
-`-Dcontractbroker.skip=true` builds without one.
+Every POM runs the `verify` and `publish` goals in `package`, and these need a running broker. The
+plugin is off by default; these examples switch it on with `<contractbroker.skip>false</contractbroker.skip>`
+in their properties (a real project switches it on only for its release build).
+`-Dcontractbroker.skip=true` builds without a broker.
 
 ## Publish and verify
 

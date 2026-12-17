@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Andrea Lorenzani
+#
+# The broker with a MySQL database and its own certificate, for a developer machine. Nothing here
+# is a secret: the passwords come from `.env` (copy `.env.example`), and the certificate and its
+# keys are made on the first start into a named volume. No private key is in the repository.
+#
+#   cp .env.example .env     # then change the passwords
+#   docker compose up -d
+#
+# Guide: docs/usage-local-stack.md
+name: contract-broker-local
+
+services:
+  mysql:
+    # The latest MySQL. Its server certificate is made by the same local authority as the broker's
+    # (service `certificate-mysql`) and the broker checks it (VerifyIdentity, name `mysql`).
+    image: mysql:latest
+    restart: unless-stopped
+    command:
+      - mysqld
+      - --ssl-ca=/etc/mysql-tls/ca.crt
+      - --ssl-cert=/etc/mysql-tls/mysql.crt
+      - --ssl-key=/etc/mysql-tls/mysql.key
+      - --require-secure-transport=ON
+    depends_on:
+      mysql-tls:
+        condition: service_completed_successfully
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-contract_broker}
+      MYSQL_USER: ${MYSQL_USER:-broker}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - mysql-tls:/etc/mysql-tls:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # The volume of the certificate must belong to the account the broker image runs as (65532).
+  tls-volume:
+    image: busybox:1.37
+    command: ["sh", "-c", "chown 65532:65532 /tls && chmod 700 /tls"]
+    volumes:
+      - tls:/tls
+
+  # Makes the authority (ca.crt, which clients trust) and the server certificate with its chain
+  # (tls.crt) and key (tls.key). It runs at each start: a good authority is kept, so clients keep
+  # their ca.crt, and the server certificate is made again.
+  certificate:
+    image: ${BROKER_IMAGE:-ghcr.io/andrealorenzani/contract_broker:latest}
+    user: "65532:65532"
+    depends_on:
+      tls-volume:
+        condition: service_completed_successfully
+    command:
+      - certificate
+      - --force
+      - --ca=/tls/ca.crt
+      - --ca-key=/tls/ca.key
+      - --certificate=/tls/tls.crt
+      - --key=/tls/tls.key
+      - --name=localhost
+      - --name=127.0.0.1
+      - --name=broker
+    volumes:
+      - tls:/tls
+
+  # The certificate of the database, for the name `mysql`, from the same authority (kept by the
+  # service above, so it runs after it).
+  certificate-mysql:
+    image: ${BROKER_IMAGE:-ghcr.io/andrealorenzani/contract_broker:latest}
+    user: "65532:65532"
+    depends_on:
+      certificate:
+        condition: service_completed_successfully
+    command:
+      - certificate
+      - --force
+      - --ca=/tls/ca.crt
+      - --ca-key=/tls/ca.key
+      - --certificate=/tls/mysql.crt
+      - --key=/tls/mysql.key
+      - --name=mysql
+    volumes:
+      - tls:/tls
+
+  # MySQL runs as another account (999): it gets its own copy of the authority certificate, its
+  # certificate and its key, and nothing else (never the authority key).
+  mysql-tls:
+    image: busybox:1.37
+    depends_on:
+      certificate-mysql:
+        condition: service_completed_successfully
+    command:
+      - sh
+      - -c
+      - >
+        cp /tls/ca.crt /tls/mysql.crt /tls/mysql.key /out/ &&
+        chown 999:999 /out/ca.crt /out/mysql.crt /out/mysql.key &&
+        chmod 644 /out/ca.crt /out/mysql.crt && chmod 600 /out/mysql.key
+    volumes:
+      - tls:/tls:ro
+      - mysql-tls:/out
+
+  broker:
+    image: ${BROKER_IMAGE:-ghcr.io/andrealorenzani/contract_broker:latest}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      certificate:
+        condition: service_completed_successfully
+    environment:
+      CONTRACTBROKER_DATABASE_URL: mysql://${MYSQL_USER:-broker}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-contract_broker}?ssl-ca=/run/contract-broker/tls/ca.crt
+    ports:
+      # HTTPS only, on this machine only.
+      - "127.0.0.1:${BROKER_PORT:-8443}:8443"
+    volumes:
+      - tls:/run/contract-broker/tls:ro
+
+volumes:
+  mysql-data:
+  mysql-tls:
+  tls:

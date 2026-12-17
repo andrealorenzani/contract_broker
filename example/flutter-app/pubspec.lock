@@ -71,14 +71,14 @@ packages:
       path: "../../dart/contract_broker_annotations"
       relative: true
     source: path
-    version: "2.0.1"
+    version: "2.1.0"
   contract_broker_flutter:
     dependency: "direct dev"
     description:
       path: "../../dart/contract_broker_flutter"
       relative: true
     source: path
-    version: "2.0.1"
+    version: "2.1.0"
   convert:
     dependency: transitive
     description:

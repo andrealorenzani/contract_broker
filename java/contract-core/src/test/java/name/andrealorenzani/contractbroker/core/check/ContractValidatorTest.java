@@ -326,6 +326,30 @@ class ContractValidatorTest {
         "declares none");
   }
 
+  // covers: REQ-208
+  @Test
+  void aConsumerMayOmitOptionalInputButMustSendTheMandatoryOne() {
+    // The optional header and query parameter, and the optional body fields, are left out.
+    ok(Sent.to("GET", "/orders/{id}"));
+    ok(Sent.to("PUT", "/orders/{id}").body("{type: object, properties: {customer: {type: string}}}"));
+    // The mandatory parameter and the mandatory body field are named when they are missing.
+    broken(Sent.to("GET", "/strict").header("X-Request", "{}"), "requires the query parameter page");
+    broken(
+        Sent.to("PUT", "/orders/{id}").body("{type: object, properties: {quantity: {type: integer}}}"),
+        "request body.customer is required by the provider and is not sent");
+  }
+
+  // covers: REQ-209
+  @Test
+  void aProviderMayDeliverMoreThanTheConsumerReadsButNotLess() {
+    // The provider has id, total, count, lines, parent and more: the consumer reads one of them.
+    ok(Sent.to("GET", "/orders/{id}").reads("{type: object, properties: {count: {type: integer}}}"));
+    broken(
+        Sent.to("GET", "/orders/{id}")
+            .reads("{type: object, properties: {count: {type: integer}, gone: {type: string}}}"),
+        "response.gone is read but the provider no longer has it");
+  }
+
   @Test
   void additionsDoNotBreak() {
     ObjectNode grown = DOCUMENT.deepCopy();

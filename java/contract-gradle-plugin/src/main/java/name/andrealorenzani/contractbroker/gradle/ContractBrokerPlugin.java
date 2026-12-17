@@ -59,6 +59,10 @@ public class ContractBrokerPlugin implements Plugin<Project> {
         .getUnreachableBroker()
         .convention(providers.gradleProperty(PREFIX + "unreachableBroker").orElse("fail"));
     extension
+        .getSkip()
+        .convention(
+            providers.gradleProperty(PREFIX + "skip").map(Boolean::parseBoolean).orElse(true));
+    extension
         .getPublishBranch()
         .convention(providers.gradleProperty(PREFIX + "publishBranch").orElse("main"));
     extension
@@ -90,6 +94,7 @@ public class ContractBrokerPlugin implements Plugin<Project> {
             task -> {
               task.setGroup("verification");
               task.setDescription(description);
+              task.onlyIf("contractbroker.skip is false", t -> !extension.getSkip().get());
               SourceSet main =
                   project
                       .getExtensions()
